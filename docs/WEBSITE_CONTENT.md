@@ -616,5 +616,5 @@ Photos: pending from the partner. Not yet in the hero collage.
 Source: INTARCH profile (Word document) dated 19 November 2026.
 Meta line: Architecture / participatory design / lifelong learning
 Pillars: Earth (to confirm)
-Link: none supplied.
+Links: Website https://marienfaasse.com/intarch/ and LinkedIn https://www.linkedin.com/in/marien-faasse-60934716/
 Photos: three workshop photos in images/events/Intarch/.
