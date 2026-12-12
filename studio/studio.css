@@ -233,16 +233,17 @@ body.sheet-open { overflow: hidden; }
 @media (min-width: 900px) {
   body.in-app .wrap { width: min(100%, 1240px); padding: 24px 132px 48px 40px; }
   .tabbar { left: auto; right: 24px; top: 50%; bottom: auto; transform: translateY(-50%); width: 84px; height: auto; padding: 10px 6px; border-radius: 42px; grid-template-columns: 1fr; grid-auto-rows: 76px; }
-  #pane-home { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-areas: "search search" "recent recent" "progress attention" "progress tiles" "progress searches" "progress ."; column-gap: 28px; align-items: start; }
-  .a-search { grid-area: search; max-width: 640px; }
-  .a-recent { grid-area: recent; }
-  .a-progress { grid-area: progress; }
-  .a-attention { grid-area: attention; }
-  .a-tiles { grid-area: tiles; }
-  .a-searches { grid-area: searches; }
-  .recents { margin: 0; padding: 2px 0 6px; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); overflow: visible; }
+  /* Home: one column of full-width sections; inside each, cards wrap in a row on a shared
+     4-column rhythm (quarter cards and half cards), so every edge lines up. */
+  #pane-home { display: flex; flex-direction: column; gap: 28px; }
+  .a-search { max-width: 640px; width: 100%; }
+  .recents, .progress, .attention, .tiles { display: flex; flex-wrap: wrap; gap: 16px; margin: 0; padding: 0; overflow: visible; }
+  .recents > *, .tiles > * { flex: 0 0 calc((100% - 48px) / 4); }
+  .progress > *, .attention > * { flex: 0 0 calc((100% - 16px) / 2); }
   .recents .recent:nth-child(n+5) { display: none; }
-  .progress { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .recent { height: 168px; }
+  .attention .row-card { height: 100%; }
+  .attention > .hint { flex-basis: 100%; }
   #pane-forms .cards, #pane-insights .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #pane-forms, #pane-insights, #pane-form { max-width: 980px; }
   .actions { grid-template-columns: repeat(4, minmax(0, 1fr)); }

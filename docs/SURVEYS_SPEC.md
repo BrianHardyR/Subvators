@@ -61,7 +61,8 @@ Vercel Blob is no longer needed.
 **Studio's layout (design A, chosen December 2026).** Studio works like a phone app:
 - **Four tabs:** Home, Forms, Insights, and Team and settings. On phones they sit in a
   floating rounded bar at the bottom. From 900 px wide the bar becomes a floating rail
-  on the right, and Home spreads into two columns.
+  on the right. Home is one column of full-width sections whose cards wrap in rows
+  on a shared 4-column rhythm (quarter and half cards), so edges line up.
 - **Home** (`GET /api/home`) shows:
   - recent campaigns
   - live surveys in progress: answers today, the last 7 days, and progress towards the
