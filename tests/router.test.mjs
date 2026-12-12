@@ -52,3 +52,11 @@ test("the missing-database message names settings but never shows values", async
     assert.ok(!text.includes("secret-value-xyz"));
   } finally { for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k]; Object.assign(process.env, saved); }
 });
+
+test("with cleanUrls on, rewrites and the offline cache use clean addresses, never .html", () => {
+  const v = JSON.parse(readFileSync("vercel.json", "utf8"));
+  assert.equal(v.cleanUrls, true);
+  for (const r of v.rewrites) assert.ok(!/\.html$/.test(r.destination), r.destination);
+  const sw = readFileSync("s/sw.js", "utf8");
+  assert.ok(!sw.includes("index.html"), "Vercel redirects /s/index.html to /s, and a service worker can't serve a redirected page");
+});

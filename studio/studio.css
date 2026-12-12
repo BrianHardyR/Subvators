@@ -94,3 +94,9 @@ textarea { resize: vertical; line-height: 1.4; }
 .ed-status { flex-basis: 100%; margin: 8px 0 0; font-size: 14px; color: var(--muted); }
 .ed-status.ok { color: var(--forest); font-weight: 600; }
 .ed-status.bad { color: var(--burgundy); font-weight: 600; }
+
+/* Forms list: details above, actions below, so many actions never squeeze the title */
+#forms li { grid-template-columns: minmax(0, 1fr); }
+#forms .acts { justify-content: flex-start; gap: 0 16px; }
+#forms .acts a { color: var(--forest); font: 600 15px var(--sans); text-decoration: underline; text-underline-offset: 3px; padding: 8px 0; }
+#forms .who span { overflow-wrap: normal; }

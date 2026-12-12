@@ -32,11 +32,11 @@
     },
     {
       "source": "/s/:id",
-      "destination": "/s/index.html"
+      "destination": "/s"
     },
     {
       "source": "/insights/:id",
-      "destination": "/insights/index.html"
+      "destination": "/insights"
     }
   ],
   "functions": {

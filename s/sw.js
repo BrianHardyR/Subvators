@@ -1,6 +1,6 @@
 // Keeps the form usable without signal: the app files are cached, and so is each form once opened.
-const CACHE = "sv-forms-v1";
-const SHELL = ["/s/index.html", "/s/app.css", "/s/app.js", "/s/manifest.webmanifest", "/images/logo.PNG", "/favicon.ico"];
+const CACHE = "sv-forms-v2";
+const SHELL = ["/s", "/s/app.css", "/s/app.js", "/s/manifest.webmanifest", "/images/logo.PNG", "/favicon.ico"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -23,7 +23,7 @@ self.addEventListener("fetch", (e) => {
   }
   // Any form page is the same app shell.
   if (url.origin === location.origin && /^\/s\/[^/.]+\/?$/.test(url.pathname)) {
-    e.respondWith(fetch(e.request).catch(() => caches.match("/s/index.html")));
+    e.respondWith(fetch(e.request).catch(() => caches.match("/s")));
     return;
   }
   // App files and fonts: saved copy first, then the network (and save it for next time).
