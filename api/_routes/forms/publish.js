@@ -1,9 +1,9 @@
 // POST /api/forms/publish {id, version, override} - publish a draft version (team).
 // Unchecked translations or other warnings block publishing unless override is true.
-import { db } from "../_lib/db.js";
-import { requireUser } from "../_lib/auth.js";
-import { checkDefinition } from "../_lib/forms.js";
-import { json, error, readJson, logEvent } from "../_lib/http.js";
+import { db } from "../../_lib/db.js";
+import { requireUser } from "../../_lib/auth.js";
+import { checkDefinition } from "../../_lib/forms.js";
+import { json, error, readJson, logEvent } from "../../_lib/http.js";
 
 export async function POST(request) {
   let body;

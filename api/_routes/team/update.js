@@ -1,8 +1,8 @@
 // POST /api/team/update {email, action: "reset" | "disable" | "enable" | "make-admin" | "make-member"} (admins only)
 // "reset" returns a new temporary password, shown once.
-import { db } from "../_lib/db.js";
-import { BREAKGLASS, hashPassword, requireUser, temporaryPassword } from "../_lib/auth.js";
-import { json, error, readJson, logEvent } from "../_lib/http.js";
+import { db } from "../../_lib/db.js";
+import { BREAKGLASS, hashPassword, requireUser, temporaryPassword } from "../../_lib/auth.js";
+import { json, error, readJson, logEvent } from "../../_lib/http.js";
 
 export async function POST(request) {
   let body;

@@ -1,0 +1,53 @@
+// The one Vercel function for every /api/* address. Vercel's Hobby plan allows 12 functions per
+// deployment, so the handlers live in api/_routes (folders starting with "_" are not functions)
+// and vercel.json sends /api/<path> here as ?__path=<path>.
+import * as health from "./_routes/health.js";
+import * as aiStatus from "./_routes/ai/status.js";
+import * as login from "./_routes/auth/login.js";
+import * as logout from "./_routes/auth/logout.js";
+import * as me from "./_routes/auth/me.js";
+import * as password from "./_routes/auth/password.js";
+import * as forms from "./_routes/forms/index.js";
+import * as formGet from "./_routes/forms/get.js";
+import * as formPublish from "./_routes/forms/publish.js";
+import * as enumerators from "./_routes/forms/enumerators.js";
+import * as publicForm from "./_routes/public/form.js";
+import * as publicEnumerator from "./_routes/public/enumerator.js";
+import * as publicSubmit from "./_routes/public/submit.js";
+import * as team from "./_routes/team/index.js";
+import * as teamUpdate from "./_routes/team/update.js";
+
+const ROUTES = {
+  "health": health,
+  "ai/status": aiStatus,
+  "auth/login": login,
+  "auth/logout": logout,
+  "auth/me": me,
+  "auth/password": password,
+  "forms": forms,
+  "forms/get": formGet,
+  "forms/publish": formPublish,
+  "forms/enumerators": enumerators,
+  "public/form": publicForm,
+  "public/enumerator": publicEnumerator,
+  "public/submit": publicSubmit,
+  "team": team,
+  "team/update": teamUpdate,
+};
+
+export function routeFor(request) {
+  const url = new URL(request.url);
+  const path = (url.searchParams.get("__path") ?? url.pathname.replace(/^\/api\/?/, "")).replace(/^\/+|\/+$/g, "");
+  return ROUTES[path] || null;
+}
+
+async function handle(request) {
+  const mod = routeFor(request);
+  if (!mod) return Response.json({ error: "Not found." }, { status: 404 });
+  const handler = mod[request.method];
+  if (!handler) return Response.json({ error: "Method not allowed." }, { status: 405, headers: { allow: Object.keys(mod).filter((k) => /^[A-Z]+$/.test(k)).join(", ") } });
+  return handler(request);
+}
+
+export const GET = handle;
+export const POST = handle;

@@ -1,7 +1,7 @@
 // POST /api/auth/password {current, next} - change your own password (required after a temporary one).
-import { db } from "../_lib/db.js";
-import { checkPassword, hashPassword, makeSessionCookie, passwordProblem, readSession } from "../_lib/auth.js";
-import { json, error, readJson, isSecure, logEvent } from "../_lib/http.js";
+import { db } from "../../_lib/db.js";
+import { checkPassword, hashPassword, makeSessionCookie, passwordProblem, readSession } from "../../_lib/auth.js";
+import { json, error, readJson, isSecure, logEvent } from "../../_lib/http.js";
 
 export async function POST(request) {
   let body;

@@ -1,9 +1,9 @@
 // GET /api/public/form?id=...                - the published form, for respondents' phones (no sign-in)
 // GET /api/public/form?id=...&preview=N      - a draft version, for signed-in team members testing it
-import { db } from "../_lib/db.js";
-import { readSession } from "../_lib/auth.js";
-import { publicDefinition } from "../_lib/forms.js";
-import { json, error } from "../_lib/http.js";
+import { db } from "../../_lib/db.js";
+import { readSession } from "../../_lib/auth.js";
+import { publicDefinition } from "../../_lib/forms.js";
+import { json, error } from "../../_lib/http.js";
 
 export async function GET(request) {
   const url = new URL(request.url);

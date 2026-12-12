@@ -1,8 +1,8 @@
 // GET  /api/team                      - list team members (admins only)
 // POST /api/team {email, name, role}  - add a member; returns a temporary password shown once
-import { db } from "../_lib/db.js";
-import { BREAKGLASS, hashPassword, requireUser, temporaryPassword } from "../_lib/auth.js";
-import { json, error, readJson, logEvent } from "../_lib/http.js";
+import { db } from "../../_lib/db.js";
+import { BREAKGLASS, hashPassword, requireUser, temporaryPassword } from "../../_lib/auth.js";
+import { json, error, readJson, logEvent } from "../../_lib/http.js";
 
 export async function GET(request) {
   const c = await db();

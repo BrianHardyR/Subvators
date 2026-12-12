@@ -1,8 +1,8 @@
 // GET /api/forms/get?id=...&version=... - a form's definition (latest version if none given) and its versions (team)
-import { db } from "../_lib/db.js";
-import { requireUser } from "../_lib/auth.js";
-import { checkDefinition } from "../_lib/forms.js";
-import { json, error } from "../_lib/http.js";
+import { db } from "../../_lib/db.js";
+import { requireUser } from "../../_lib/auth.js";
+import { checkDefinition } from "../../_lib/forms.js";
+import { json, error } from "../../_lib/http.js";
 
 export async function GET(request) {
   const c = await db();

@@ -4,29 +4,20 @@ import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { existsSync, mkdirSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { pathToFileURL } from "node:url";
+import { GET as apiGet, POST as apiPost } from "../api/router.js";
 
 const root = process.cwd();
 const port = Number(process.env.PORT || 3000);
 if (!process.env.TURSO_DATABASE_URL) mkdirSync(".data", { recursive: true });
 const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".png": "image/png", ".PNG": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".ico": "image/x-icon", ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json" };
 
-async function apiModule(pathname) {
-  const rel = pathname.replace(/^\/api\//, "").replace(/\/$/, "");
-  for (const candidate of [rel + ".js", rel + "/index.js"]) {
-    const file = join(root, "api", candidate);
-    if (!rel.split("/").some((p) => p.startsWith("_")) && existsSync(file)) return import(pathToFileURL(file).href);
-  }
-  return null;
-}
-
 createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://localhost:${port}`);
     if (url.pathname.startsWith("/api/")) {
-      const mod = await apiModule(url.pathname);
-      const handler = mod && mod[req.method];
-      if (!handler) { res.writeHead(mod ? 405 : 404); return res.end(); }
+      // Same single function Vercel runs (see api/router.js).
+      const handler = req.method === "GET" ? apiGet : req.method === "POST" ? apiPost : null;
+      if (!handler) { res.writeHead(405); return res.end(); }
       const chunks = []; for await (const c of req) chunks.push(c);
       const request = new Request(url, { method: req.method, headers: req.headers, body: ["GET", "HEAD"].includes(req.method) ? undefined : Buffer.concat(chunks) });
       const response = await handler(request);

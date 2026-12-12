@@ -14,15 +14,15 @@ delete process.env.TURSO_DATABASE_URL;
 
 const { db, resetForTests } = await import("../api/_lib/db.js");
 const { checkDefinition, cleanAnswers } = await import("../api/_lib/forms.js");
-const login = await import("../api/auth/login.js");
-const password = await import("../api/auth/password.js");
-const forms = await import("../api/forms/index.js");
-const getForm = await import("../api/forms/get.js");
-const publish = await import("../api/forms/publish.js");
-const enumerators = await import("../api/forms/enumerators.js");
-const publicForm = await import("../api/public/form.js");
-const enumLogin = await import("../api/public/enumerator.js");
-const submit = await import("../api/public/submit.js");
+const login = await import("../api/_routes/auth/login.js");
+const password = await import("../api/_routes/auth/password.js");
+const forms = await import("../api/_routes/forms/index.js");
+const getForm = await import("../api/_routes/forms/get.js");
+const publish = await import("../api/_routes/forms/publish.js");
+const enumerators = await import("../api/_routes/forms/enumerators.js");
+const publicForm = await import("../api/_routes/public/form.js");
+const enumLogin = await import("../api/_routes/public/enumerator.js");
+const submit = await import("../api/_routes/public/submit.js");
 
 after(() => { resetForTests(); rmSync(dir, { recursive: true, force: true }); });
 

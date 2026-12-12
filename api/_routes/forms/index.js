@@ -1,9 +1,9 @@
 // GET  /api/forms                 - list forms with their latest version and response counts (team)
 // POST /api/forms {definition}    - save a definition: creates the form, or a new draft version (team)
-import { db } from "../_lib/db.js";
-import { requireUser } from "../_lib/auth.js";
-import { checkDefinition } from "../_lib/forms.js";
-import { json, error, readJson, logEvent } from "../_lib/http.js";
+import { db } from "../../_lib/db.js";
+import { requireUser } from "../../_lib/auth.js";
+import { checkDefinition } from "../../_lib/forms.js";
+import { json, error, readJson, logEvent } from "../../_lib/http.js";
 
 export async function GET(request) {
   const c = await db();

@@ -1,8 +1,8 @@
 // POST /api/auth/login {email, password} - team sign-in, including the break-glass admin.
-import { db } from "../_lib/db.js";
-import { BREAKGLASS, checkPassword, fingerprint, hashPassword, makeSessionCookie, sameText } from "../_lib/auth.js";
-import { json, error, readJson, isSecure, clientKey, logEvent } from "../_lib/http.js";
-import { explainCrash } from "../_lib/setup.js";
+import { db } from "../../_lib/db.js";
+import { BREAKGLASS, checkPassword, fingerprint, hashPassword, makeSessionCookie, sameText } from "../../_lib/auth.js";
+import { json, error, readJson, isSecure, clientKey, logEvent } from "../../_lib/http.js";
+import { explainCrash } from "../../_lib/setup.js";
 
 const WINDOW_MINUTES = 15;
 const MAX_FAILURES = 8;

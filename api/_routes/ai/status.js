@@ -1,9 +1,9 @@
 // GET /api/ai/status - checks the ANTHROPIC_API_KEY set in Vercel works, without using any tokens:
 // it only looks up the model, which is not billed. Team members only.
 import Anthropic from "@anthropic-ai/sdk";
-import { db } from "../_lib/db.js";
-import { requireUser } from "../_lib/auth.js";
-import { json, error } from "../_lib/http.js";
+import { db } from "../../_lib/db.js";
+import { requireUser } from "../../_lib/auth.js";
+import { json, error } from "../../_lib/http.js";
 
 export const MODEL = "claude-opus-5-5";
 

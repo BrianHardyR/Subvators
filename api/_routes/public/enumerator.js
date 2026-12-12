@@ -1,7 +1,7 @@
 // POST /api/public/enumerator {form, code} - an enumerator signs a phone in for one form; returns a token for sending.
-import { db } from "../_lib/db.js";
-import { checkPassword, signToken } from "../_lib/auth.js";
-import { json, error, readJson, clientKey } from "../_lib/http.js";
+import { db } from "../../_lib/db.js";
+import { checkPassword, signToken } from "../../_lib/auth.js";
+import { json, error, readJson, clientKey } from "../../_lib/http.js";
 
 const WINDOW_MINUTES = 15;
 const MAX_FAILURES = 10;

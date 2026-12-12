@@ -14,13 +14,13 @@ delete process.env.TURSO_DATABASE_URL;
 
 const { db, resetForTests } = await import("../api/_lib/db.js");
 const { MIGRATIONS } = await import("../api/_lib/migrations.js");
-const health = await import("../api/health.js");
-const login = await import("../api/auth/login.js");
-const me = await import("../api/auth/me.js");
-const logout = await import("../api/auth/logout.js");
-const password = await import("../api/auth/password.js");
-const team = await import("../api/team/index.js");
-const update = await import("../api/team/update.js");
+const health = await import("../api/_routes/health.js");
+const login = await import("../api/_routes/auth/login.js");
+const me = await import("../api/_routes/auth/me.js");
+const logout = await import("../api/_routes/auth/logout.js");
+const password = await import("../api/_routes/auth/password.js");
+const team = await import("../api/_routes/team/index.js");
+const update = await import("../api/_routes/team/update.js");
 
 after(() => { resetForTests(); rmSync(dir, { recursive: true, force: true }); });
 
@@ -164,7 +164,7 @@ test("sign-out clears the cookie", async () => {
 });
 
 test("AI status needs a signed-in team member and reports a missing key plainly", async () => {
-  const ai = await import("../api/ai/status.js");
+  const ai = await import("../api/_routes/ai/status.js");
   assert.equal((await ai.GET(req("/api/ai/status"))).status, 401);
   const saved = process.env.ANTHROPIC_API_KEY;
   delete process.env.ANTHROPIC_API_KEY;

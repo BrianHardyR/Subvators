@@ -1,10 +1,10 @@
 // POST /api/public/submit {form, responses: [...], test} - phones send saved interviews.
 // Interviewer-led forms need the enumerator token. Each response's uid makes resending safe.
 // Returns which uids were accepted (including ones already received) and which were refused, with reasons.
-import { db } from "../_lib/db.js";
-import { readSession, readToken } from "../_lib/auth.js";
-import { cleanAnswers } from "../_lib/forms.js";
-import { json, error, readJson, clientKey, logEvent } from "../_lib/http.js";
+import { db } from "../../_lib/db.js";
+import { readSession, readToken } from "../../_lib/auth.js";
+import { cleanAnswers } from "../../_lib/forms.js";
+import { json, error, readJson, clientKey, logEvent } from "../../_lib/http.js";
 
 const MAX_BATCH = 200;
 const SELF_PER_HOUR = 30;

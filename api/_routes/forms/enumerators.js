@@ -2,9 +2,9 @@
 // POST /api/forms/enumerators {form, name}        - issue a code, shown once (team)
 // POST /api/forms/enumerators {form, id, active}  - withdraw or restore a code (team)
 import { randomUUID } from "node:crypto";
-import { db } from "../_lib/db.js";
-import { enumeratorCode, hashPassword, requireUser } from "../_lib/auth.js";
-import { json, error, readJson, logEvent } from "../_lib/http.js";
+import { db } from "../../_lib/db.js";
+import { enumeratorCode, hashPassword, requireUser } from "../../_lib/auth.js";
+import { json, error, readJson, logEvent } from "../../_lib/http.js";
 
 export async function GET(request) {
   const c = await db();

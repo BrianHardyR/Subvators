@@ -45,6 +45,7 @@ Vercel Hobby, checked against Vercel's documentation in December 2026:
 | Function length | 5 minutes per call | AI drafting streams its reply |
 | Scheduled jobs | Once a day at most | Nightly tidy-up only |
 | Logs | 1 hour | The app records its own errors in the database |
+| Functions per deployment | 12 | One function (`api/router.js`) serves every `/api/*` address; handlers live in `api/_routes/`. The Python models function will be the second. A test fails if this passes 12. |
 
 Turso free plan (third-party figures; confirm in the Turso dashboard): several
 gigabytes of storage, about 500 million row reads and 10 million row writes a

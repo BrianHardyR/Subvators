@@ -1,8 +1,8 @@
 // GET /api/health - confirms the database is reachable and the Vercel settings are present. Shows no data or secret values.
-import { db } from "./_lib/db.js";
-import { MIGRATIONS } from "./_lib/migrations.js";
-import { json } from "./_lib/http.js";
-import { setupProblems, explainCrash } from "./_lib/setup.js";
+import { db } from "../_lib/db.js";
+import { MIGRATIONS } from "../_lib/migrations.js";
+import { json } from "../_lib/http.js";
+import { setupProblems, explainCrash } from "../_lib/setup.js";
 
 export async function GET() {
   const problems = setupProblems();
