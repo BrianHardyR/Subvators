@@ -33,6 +33,10 @@
     {
       "source": "/s/:id",
       "destination": "/s/index.html"
+    },
+    {
+      "source": "/insights/:id",
+      "destination": "/insights/index.html"
     }
   ],
   "functions": {

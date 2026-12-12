@@ -1,0 +1,56 @@
+// GET /api/insights/data?form=...&version=N|all&test=1 - everything the Insights dashboard needs (team only):
+// the form, its versions, the answers (consented answers only; refusals are counted, not sent), enumerators
+// and sample targets. Answers carry no names; locations are already rounded to about 100 m.
+import { db } from "../../_lib/db.js";
+import { requireUser } from "../../_lib/auth.js";
+import { json, error } from "../../_lib/http.js";
+
+export async function GET(request) {
+  const c = await db();
+  const { fail } = await requireUser(request, c);
+  if (fail) return error(...fail);
+  const url = new URL(request.url);
+  const formId = url.searchParams.get("form") || "";
+  const test = url.searchParams.get("test") === "1" ? 1 : 0;
+  const form = (await c.execute({ sql: "SELECT id, title, mode, status FROM forms WHERE id = ?", args: [formId] })).rows[0];
+  if (!form) return error(404, "No form with that id.");
+
+  const versions = (await c.execute({ sql: `SELECT v.version, v.status,
+      (SELECT COUNT(*) FROM responses r WHERE r.form_id = v.form_id AND r.version = v.version AND r.is_test = ?) AS n
+    FROM form_versions v WHERE v.form_id = ? ORDER BY v.version`, args: [test, formId] })).rows.map((v) => ({ version: Number(v.version), status: v.status, responses: Number(v.n) }));
+  const published = versions.filter((v) => v.status === "published").map((v) => v.version);
+  const latest = versions[versions.length - 1].version;
+  const param = url.searchParams.get("version");
+  const all = param === "all";
+  // Default: the newest version that has answers, else the newest published, else the newest.
+  const withAnswers = versions.filter((v) => v.responses > 0).map((v) => v.version);
+  const version = all ? (published.at(-1) || latest) : Number(param) || withAnswers.at(-1) || published.at(-1) || latest;
+  const defRow = (await c.execute({ sql: "SELECT definition FROM form_versions WHERE form_id = ? AND version = ?", args: [formId, version] })).rows[0];
+  if (!defRow) return error(404, "No such version.");
+
+  const where = all ? "form_id = ? AND is_test = ?" : "form_id = ? AND is_test = ? AND version = ?";
+  const args = all ? [formId, test] : [formId, test, version];
+  const counts = (await c.execute({ sql: `SELECT COUNT(*) AS total, SUM(consent = 0) AS refused, SUM(consent = 1 AND complete = 1) AS complete FROM responses WHERE ${where}`, args })).rows[0];
+  const rows = (await c.execute({ sql: `SELECT uid, version, lang, enumerator_id, started_at, finished_at, received_at, complete, lat, lng, answers
+    FROM responses WHERE ${where} AND consent = 1 ORDER BY received_at`, args })).rows;
+  const enumerators = (await c.execute({ sql: `SELECT e.id, e.name, e.active,
+      (SELECT COUNT(*) FROM responses r WHERE r.enumerator_id = e.id AND r.is_test = 0) AS n,
+      (SELECT MAX(received_at) FROM responses r WHERE r.enumerator_id = e.id AND r.is_test = 0) AS last
+    FROM enumerators e WHERE e.form_id = ? ORDER BY e.name`, args: [formId] })).rows;
+  const names = new Map(enumerators.map((e) => [e.id, e.name]));
+  const settings = (await c.execute({ sql: "SELECT targets FROM form_settings WHERE form_id = ?", args: [formId] })).rows[0];
+
+  return json({
+    form: { id: form.id, title: form.title, mode: form.mode, status: form.status },
+    definition: JSON.parse(defRow.definition),
+    version, allVersions: all, versions, test: Boolean(test),
+    counts: { total: Number(counts.total), refused: Number(counts.refused || 0), complete: Number(counts.complete || 0) },
+    responses: rows.map((r) => ({
+      uid: r.uid, v: Number(r.version), lang: r.lang, e: r.enumerator_id ? names.get(r.enumerator_id) || "Withdrawn code" : null,
+      started: r.started_at, finished: r.finished_at, received: r.received_at, complete: Boolean(Number(r.complete)),
+      lat: r.lat == null ? null : Number(r.lat), lng: r.lng == null ? null : Number(r.lng), a: JSON.parse(r.answers),
+    })),
+    enumerators: enumerators.map((e) => ({ name: e.name, active: Boolean(Number(e.active)), responses: Number(e.n), last: e.last })),
+    targets: settings && settings.targets ? JSON.parse(settings.targets) : null,
+  }, 200, { "cache-control": "private, no-store" });
+}

@@ -31,6 +31,7 @@ createServer(async (req, res) => {
     else if (!existsSync(file) && existsSync(file + ".html")) file += ".html";
     // Same as the vercel.json rewrite: /s/<form-id> serves the phone form when no file matches.
     if (!existsSync(file) && /^\/s\/[^/]+$/.test(url.pathname)) file = join(root, "s", "index.html");
+    if (!existsSync(file) && /^\/insights\/[^/]+$/.test(url.pathname)) file = join(root, "insights", "index.html");
     if (!existsSync(file)) { res.writeHead(404); return res.end("Not found"); }
     res.writeHead(200, { "content-type": types[extname(file)] || "application/octet-stream" });
     res.end(await readFile(file));

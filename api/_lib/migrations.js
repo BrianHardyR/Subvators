@@ -90,6 +90,18 @@ export const MIGRATIONS = [
       `CREATE INDEX idx_rate_events ON rate_events (key, at)`,
     ],
   },
+  {
+    id: 4,
+    name: "per-form settings such as sample targets",
+    sql: [
+      `CREATE TABLE form_settings (
+        form_id TEXT PRIMARY KEY REFERENCES forms(id) ON DELETE CASCADE,
+        targets TEXT CHECK (targets IS NULL OR json_valid(targets)),
+        updated_by TEXT,
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      )`,
+    ],
+  },
 ];
 
 export async function migrate(client) {

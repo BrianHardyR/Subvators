@@ -190,3 +190,29 @@ test("self-completed forms are limited per connection", async () => {
   assert.equal((await send(batch(30, 1))).status, 429);
   assert.equal((await enumerators.POST(req("/api/forms/enumerators", { form: "self-form", name: "X" }, admin))).status, 400, "no codes for self-completed forms");
 });
+
+test("deleting: drafts and unused forms can go, forms with real answers can't", async () => {
+  const del = await import("../api/_routes/forms/delete.js");
+  // A draft version on top of a live form can be discarded; the live version stays.
+  const changed = structuredClone(sample);
+  changed.title.en = "REF-FMKK v3 draft";
+  const v = (await (await forms.POST(req("/api/forms", { definition: changed }, admin))).json()).version;
+  assert.equal((await del.POST(req("/api/forms/delete", { id: "ref-fmkk-sample", version: 1 }, admin))).status, 409, "published versions stay");
+  assert.equal((await del.POST(req("/api/forms/delete", { id: "ref-fmkk-sample", version: v }, admin))).status, 200);
+  const list = await (await forms.GET(req("/api/forms", undefined, admin))).json();
+  assert.equal(list.forms.find((f) => f.id === "ref-fmkk-sample").latest, v - 1);
+  // A form with real answers can't be deleted.
+  const blocked = await del.POST(req("/api/forms/delete", { id: "ref-fmkk-sample" }, admin));
+  assert.equal(blocked.status, 409);
+  assert.match((await blocked.json()).error, /real answer/);
+  // A never-used form can, with its codes; and it needs a sign-in.
+  const d = structuredClone(sample); d.id = "throwaway";
+  await forms.POST(req("/api/forms", { definition: d }, admin));
+  await publish.POST(req("/api/forms/publish", { id: "throwaway", version: 1 }, admin));
+  await enumerators.POST(req("/api/forms/enumerators", { form: "throwaway", name: "Test" }, admin));
+  assert.equal((await del.POST(req("/api/forms/delete", { id: "throwaway" }))).status, 401);
+  assert.equal((await del.POST(req("/api/forms/delete", { id: "throwaway" }, admin))).status, 200);
+  assert.equal((await publicForm.GET(req("/api/public/form?id=throwaway"))).status, 404);
+  const left = (await (await db()).execute("SELECT COUNT(*) AS n FROM enumerators WHERE form_id = 'throwaway'")).rows[0].n;
+  assert.equal(Number(left), 0);
+});

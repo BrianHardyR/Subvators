@@ -13,10 +13,13 @@ import * as password from "./_routes/auth/password.js";
 import * as forms from "./_routes/forms/index.js";
 import * as formGet from "./_routes/forms/get.js";
 import * as formPublish from "./_routes/forms/publish.js";
+import * as formDelete from "./_routes/forms/delete.js";
 import * as enumerators from "./_routes/forms/enumerators.js";
 import * as publicForm from "./_routes/public/form.js";
 import * as publicEnumerator from "./_routes/public/enumerator.js";
 import * as publicSubmit from "./_routes/public/submit.js";
+import * as insightsData from "./_routes/insights/data.js";
+import * as insightsTargets from "./_routes/insights/targets.js";
 import * as team from "./_routes/team/index.js";
 import * as teamUpdate from "./_routes/team/update.js";
 
@@ -33,10 +36,13 @@ const ROUTES = {
   "forms": forms,
   "forms/get": formGet,
   "forms/publish": formPublish,
+  "forms/delete": formDelete,
   "forms/enumerators": enumerators,
   "public/form": publicForm,
   "public/enumerator": publicEnumerator,
   "public/submit": publicSubmit,
+  "insights/data": insightsData,
+  "insights/targets": insightsTargets,
   "team": team,
   "team/update": teamUpdate,
 };

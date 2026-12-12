@@ -126,7 +126,7 @@
 
   // ---------- forms ----------
   function linkTo(href, label) { var a = document.createElement("a"); a.href = href; a.textContent = label; a.target = "_blank"; a.rel = "noopener"; return a; }
-  function button(label, fn) { var b = document.createElement("button"); b.type = "button"; b.className = "link"; b.textContent = label; b.addEventListener("click", fn); return b; }
+  function button(label, fn, danger) { var b = document.createElement("button"); b.type = "button"; b.className = "link" + (danger ? " danger" : ""); b.textContent = label; b.addEventListener("click", fn); return b; }
 
   async function loadForms() {
     $("forms-error").hidden = true;
@@ -151,6 +151,14 @@
       acts.append(linkTo("/s/" + encodeURIComponent(f.id) + "?preview=" + f.latest, "Test on this phone"));
       if (f.published) acts.append(linkTo("/s/" + encodeURIComponent(f.id), "Open live form"));
       acts.append(button("Edit", function () { openEditor(f.id); }));
+      if (f.published && f.latest > f.published) acts.append(button("Discard draft version " + f.latest, async function () {
+        if (!window.confirm("Discard draft version " + f.latest + " of \u201c" + f.title + "\u201d? The live version " + f.published + " stays as it is.")) return;
+        try { await api("/api/forms/delete", { id: f.id, version: f.latest }); loadForms(); } catch (err) { alertInline(li, err.message); }
+      }, true));
+      if (!f.responses) acts.append(button("Delete form", async function () {
+        if (!window.confirm("Delete \u201c" + f.title + "\u201d completely? Its versions, enumerator codes and test answers are removed. This can't be undone.")) return;
+        try { await api("/api/forms/delete", { id: f.id }); loadForms(); } catch (err) { alertInline(li, err.message); }
+      }, true));
       if (f.published !== f.latest) acts.append(button("Publish version " + f.latest, function () { publish(f, false, li); }));
       if (f.mode === "interviewer" && f.published) acts.append(button("Enumerators", function () { toggleEnumerators(f, li); }));
       li.append(who, acts);
