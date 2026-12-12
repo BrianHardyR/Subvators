@@ -53,7 +53,7 @@
       <!-- Signed in -->
       <section id="view-home" hidden>
         <h1 id="hello">Studio</h1>
-        <p class="lead">Forms and results will appear here as they are built. For now you can manage who has access.</p>
+        <p class="lead">Forms and results. The form editor and AI drafting come next; for now you can load the REF-FMKK sample to try a form on a phone.</p>
 
         <section class="panel">
           <h2>Connections</h2>
@@ -61,6 +61,13 @@
             <li><span>Database</span><strong id="check-db">Checking…</strong></li>
             <li><span>AI drafting (Claude)</span><strong id="check-ai">Checking…</strong></li>
           </ul>
+        </section>
+
+        <section class="panel" id="forms-panel">
+          <h2>Forms</h2>
+          <ul class="members" id="forms"></ul>
+          <p class="error" id="forms-error" role="alert" hidden></p>
+          <button class="button outline" type="button" id="load-sample">Load the REF-FMKK sample form</button>
         </section>
 
         <section class="panel" id="team-panel" hidden>
@@ -84,6 +91,13 @@
           <p class="temp" id="temp-value"></p>
           <p>Shown only once. Give it to them in person or by phone. They must choose their own password when they first sign in.</p>
           <button class="link" type="button" id="temp-done">Done</button>
+        </section>
+        <section class="panel notice" id="code-panel" hidden aria-live="polite">
+          <h2>Enumerator code</h2>
+          <p id="code-for"></p>
+          <p class="temp" id="code-value"></p>
+          <p>Shown only once. Give it to the enumerator with the form link. They enter it once on their phone.</p>
+          <button class="link" type="button" id="code-done">Done</button>
         </section>
       </section>
     </main>

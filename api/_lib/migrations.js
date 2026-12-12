@@ -79,6 +79,17 @@ export const MIGRATIONS = [
       )`,
     ],
   },
+  {
+    id: 3,
+    name: "rate limiting for public forms",
+    sql: [
+      `CREATE TABLE rate_events (
+        key TEXT NOT NULL,
+        at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      )`,
+      `CREATE INDEX idx_rate_events ON rate_events (key, at)`,
+    ],
+  },
 ];
 
 export async function migrate(client) {

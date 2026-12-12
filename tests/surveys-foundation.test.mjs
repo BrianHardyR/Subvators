@@ -37,7 +37,7 @@ const signIn = (email, pw) => login.POST(req("/api/auth/login", { email, passwor
 test("health check applies every migration", async () => {
   const res = await health.GET(req("/api/health"));
   assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { ok: true, database: "reachable", schema: MIGRATIONS.length, expected: MIGRATIONS.length });
+  assert.deepEqual(await res.json(), { ok: true, database: "reachable", schema: MIGRATIONS.length, expected: MIGRATIONS.length, problems: [] });
   const c = await db();
   const tables = (await c.execute("SELECT name FROM sqlite_master WHERE type = 'table'")).rows.map((r) => r.name);
   for (const t of ["forms", "form_versions", "enumerators", "responses", "team_users", "login_attempts", "app_log"]) assert.ok(tables.includes(t), t);
@@ -172,4 +172,19 @@ test("AI status needs a signed-in team member and reports a missing key plainly"
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { ok: false, reason: "ANTHROPIC_API_KEY is not set for this deployment." });
   if (saved) process.env.ANTHROPIC_API_KEY = saved;
+});
+
+test("a missing or short Vercel setting is named in plain words instead of a bare server error", async () => {
+  const saved = process.env.SESSION_SECRET;
+  process.env.SESSION_SECRET = "too-short";
+  try {
+    const res = await signIn("breakglass", "anything-at-all-123");
+    // A wrong password still gets the normal answer; the setting only matters once a cookie is made.
+    assert.equal(res.status, 401);
+    const h = await health.GET(req("/api/health"));
+    assert.equal(h.status, 503);
+    const body = await h.json();
+    assert.match(body.problems.join(" "), /SESSION_SECRET is 9 characters; it needs at least 32/);
+    assert.ok(!JSON.stringify(body).includes("too-short"), "values are never shown");
+  } finally { process.env.SESSION_SECRET = saved; }
 });

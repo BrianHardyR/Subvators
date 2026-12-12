@@ -24,5 +24,11 @@
         }
       ]
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/s/:id",
+      "destination": "/s/index.html"
+    }
   ]
 }

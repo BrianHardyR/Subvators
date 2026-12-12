@@ -108,3 +108,31 @@ export async function requireUser(request, client, { admin = false } = {}) {
   if (admin && user.role !== "admin") return { fail: [403, "Only admins can do this."] };
   return { user };
 }
+
+// Signed tokens for enumerator phones (kept in the phone's storage, sent as "Authorization: Bearer ...").
+export function signToken(data, days = 30) {
+  const payload = Buffer.from(JSON.stringify({ ...data, exp: Date.now() + days * 864e5 })).toString("base64url");
+  return `${payload}.${sign(payload)}`;
+}
+
+export function readToken(request) {
+  const raw = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  const [payload, mac] = raw.split(".");
+  if (!payload || !mac) return null;
+  const good = Buffer.from(sign(payload));
+  const given = Buffer.from(mac);
+  if (good.length !== given.length || !timingSafeEqual(good, given)) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, "base64url").toString());
+    return data.exp && data.exp > Date.now() ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+// Short codes for enumerators: 3+3 characters, no look-alikes, e.g. "kx4-29p".
+export function enumeratorCode() {
+  const abc = "abcdefghjkmnpqrstuvwxyz23456789";
+  const part = () => Array.from({ length: 3 }, () => abc[randomInt(abc.length)]).join("");
+  return `${part()}-${part()}`;
+}

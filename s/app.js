@@ -1,0 +1,300 @@
+// The phone form: one question per screen, saved on the phone, sent when there is signal.
+(function () {
+  "use strict";
+
+  var app = document.getElementById("app");
+  var formId = decodeURIComponent((location.pathname.split("/")[2] || "").trim());
+  var params = new URLSearchParams(location.search);
+  var preview = Number(params.get("preview")) || 0;
+  var form = null;
+  var lang = null;
+  var state = null; // the interview in progress
+  var sending = false;
+
+  // ---------- small helpers ----------
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === "text") n.textContent = attrs[k];
+      else if (k === "on") Object.keys(attrs.on).forEach(function (ev) { n.addEventListener(ev, attrs.on[ev]); });
+      else if (attrs[k] !== null && attrs[k] !== undefined && attrs[k] !== false) n.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function (k) { if (k) n.append(k); });
+    return n;
+  }
+  function screen() { app.textContent = ""; for (var i = 0; i < arguments.length; i++) if (arguments[i]) app.append(arguments[i]); window.scrollTo(0, 0); var h = app.querySelector("h1, h2"); if (h) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); } }
+  function tr(t) { if (!t) return ""; if (typeof t === "string") return t; return t[lang] || t[form.languages[0]] || ""; }
+  function store(key, value) { try { if (value === undefined) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* private mode */ } }
+  function load(key) { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } }
+  function uid() { var b = new Uint8Array(16); crypto.getRandomValues(b); return btoa(String.fromCharCode.apply(null, b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+  var tokenKey = function () { return "sv-token:" + formId; };
+  var draftKey = function () { return "sv-draft:" + formId + (preview ? ":preview" : ""); };
+
+  // ---------- saved interviews (IndexedDB) ----------
+  var dbp = null;
+  function idb() {
+    if (!dbp) dbp = new Promise(function (resolve, reject) {
+      var r = indexedDB.open("sv-forms", 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore("queue", { keyPath: "uid" }); r.result.createObjectStore("refused", { keyPath: "uid" }); };
+      r.onsuccess = function () { resolve(r.result); };
+      r.onerror = function () { reject(r.error); };
+    });
+    return dbp;
+  }
+  function tx(storeName, mode, fn) {
+    return idb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var t = db.transaction(storeName, mode); var s = t.objectStore(storeName); var out = fn(s);
+        t.oncomplete = function () { resolve(out && out.result !== undefined ? out.result : out); };
+        t.onerror = function () { reject(t.error); };
+      });
+    });
+  }
+  function queued() { return tx("queue", "readonly", function (s) { return s.getAll(); }).then(function (all) { return all.filter(function (r) { return r.form === formId && Boolean(r.test) === Boolean(preview); }); }); }
+
+  // ---------- network ----------
+  function setNet() {
+    var n = document.getElementById("net");
+    n.textContent = navigator.onLine ? "Online" : "No signal, saving on phone";
+    n.className = "net" + (navigator.onLine ? "" : " off");
+  }
+  window.addEventListener("online", function () { setNet(); send(); });
+  window.addEventListener("offline", setNet);
+
+  function send() {
+    if (sending || !navigator.onLine || !form) return Promise.resolve();
+    sending = true;
+    return queued().then(function (items) {
+      if (!items.length) return null;
+      var headers = { "content-type": "application/json" };
+      var token = load(tokenKey());
+      if (token && token.token) headers.authorization = "Bearer " + token.token;
+      return fetch("/api/public/submit", { method: "POST", headers: headers, credentials: "same-origin", body: JSON.stringify({ form: formId, test: Boolean(preview), responses: items.slice(0, 200).map(function (i) { return i.payload; }) }) })
+        .then(function (res) {
+          return res.json().catch(function () { return {}; }).then(function (data) {
+            if (res.status === 401 && !preview) { store(tokenKey()); return null; }
+            if (!res.ok) throw new Error(data.error || "Could not send.");
+            var done = (data.accepted || []).concat((data.rejected || []).map(function (r) { return r.uid; }));
+            var refused = data.rejected || [];
+            return tx("queue", "readwrite", function (s) { done.forEach(function (u) { s.delete(u); }); })
+              .then(function () {
+                if (!refused.length) return null;
+                return tx("refused", "readwrite", function (s) { refused.forEach(function (r) { var item = items.find(function (i) { return i.uid === r.uid; }); if (item) s.put(Object.assign({}, item, { reason: r.reason })); }); });
+              });
+          });
+        });
+    }).catch(function () { /* stays saved; tried again when online */ })
+      .then(function () { sending = false; refreshQueue(); });
+  }
+  setInterval(function () { if (navigator.onLine) send(); }, 60000);
+
+  // ---------- start ----------
+  function boot() {
+    setNet();
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/s/sw.js").catch(function () {});
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
+    if (!formId) return screen(el("h1", { text: "Form not found" }), el("p", { class: "muted", text: "Check the link you were given." }));
+    var url = "/api/public/form?id=" + encodeURIComponent(formId) + (preview ? "&preview=" + preview : "");
+    fetch(url, { credentials: "same-origin" }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (x) {
+        if (!x.ok) throw new Error(x.d.error === "offline" ? "This form hasn't been opened on this phone with signal yet. Open it once with signal, then it works offline." : (x.d.error || "This form isn't available."));
+        form = x.d.form;
+        document.getElementById("form-title").textContent = form.title[form.languages[0]];
+        document.title = form.title[form.languages[0]] + " - Subvators";
+        lang = load("sv-lang:" + formId) || form.languages[0];
+        if (form.languages.indexOf(lang) < 0) lang = form.languages[0];
+        state = load(draftKey());
+        if (state && state.version !== form.version) state = null;
+        home();
+        send();
+      })
+      .catch(function (err) { screen(el("h1", { text: "Can't open the form" }), el("p", { class: "muted", text: err.message })); });
+  }
+
+  // ---------- home ----------
+  function langPicker() {
+    if (form.languages.length < 2) return null;
+    var names = { en: "English", sw: "Kiswahili", ar: "العربية", fr: "Français", so: "Soomaali", am: "አማርኛ" };
+    return el("div", {}, [
+      el("p", { class: "label", text: "Language" }),
+      el("div", { class: "langs", role: "radiogroup" }, form.languages.map(function (l) {
+        return el("button", { type: "button", class: "choice", role: "radio", "aria-checked": String(l === lang), on: { click: function () { lang = l; store("sv-lang:" + formId, l); if (state) state.lang = l; home(); } } }, [el("span", { class: "mark" }), el("span", { text: names[l] || l })]);
+      })),
+    ]);
+  }
+
+  var queueBox = null;
+  function refreshQueue() {
+    if (!queueBox || !document.body.contains(queueBox)) return;
+    queued().then(function (items) {
+      queueBox.querySelector("strong").textContent = String(items.length);
+      queueBox.querySelector("span").textContent = items.length === 1 ? "interview waiting to send" : "interviews waiting to send";
+      queueBox.querySelector("button").disabled = !items.length || !navigator.onLine;
+    });
+  }
+
+  function home() {
+    var needCode = form.mode === "interviewer" && !preview && !(load(tokenKey()) || {}).token;
+    if (needCode) return signIn();
+    var who = load(tokenKey());
+    queueBox = el("div", { class: "queue" }, [
+      el("div", {}, [el("strong", { text: "0" }), el("br"), el("span", { class: "muted", text: "interviews waiting to send" })]),
+      el("button", { type: "button", class: "button outline", text: "Send now", on: { click: send } }),
+    ]);
+    screen(
+      preview ? el("p", { class: "note", text: "Test mode: answers are kept apart from real results." }) : null,
+      el("h1", { text: tr(form.title) }),
+      form.intro ? el("p", { class: "muted", text: tr(form.intro) }) : null,
+      who && who.name ? el("p", { class: "muted", text: "Enumerator: " + who.name }) : null,
+      langPicker(),
+      el("button", { type: "button", class: "button", text: state ? "Continue the interview" : (form.mode === "interviewer" ? "Start an interview" : "Start"), on: { click: begin } }),
+      state ? el("button", { type: "button", class: "link", text: "Discard it and start again", on: { click: function () { state = null; store(draftKey()); begin(); } } }) : null,
+      queueBox,
+      who && who.name ? el("button", { type: "button", class: "link", text: "Not " + who.name + "? Sign out this phone", on: { click: function () { store(tokenKey()); home(); } } }) : null
+    );
+    refreshQueue();
+  }
+
+  function signIn() {
+    var err = el("p", { class: "error", role: "alert", hidden: "" });
+    var input = el("input", { type: "text", id: "code", autocomplete: "off", autocapitalize: "none", spellcheck: "false", inputmode: "text", placeholder: "abc-123" });
+    var f = el("form", { novalidate: "" }, [
+      el("label", { for: "code", class: "label", text: "Enumerator code" }), input, err,
+      el("button", { type: "submit", class: "button", text: "Sign in this phone" }),
+    ]);
+    f.addEventListener("submit", function (e) {
+      e.preventDefault(); err.hidden = true;
+      fetch("/api/public/enumerator", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ form: formId, code: input.value }) })
+        .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || "Could not sign in."); return d; }); })
+        .then(function (d) { store(tokenKey(), { token: d.token, name: d.name }); home(); send(); })
+        .catch(function (x) { err.textContent = navigator.onLine ? x.message : "Signing in needs signal once. After that the phone works offline."; err.hidden = false; });
+    });
+    screen(el("h1", { text: tr(form.title) }), el("p", { class: "muted", text: "Enter the code your supervisor gave you. You only need to do this once on this phone." }), f);
+  }
+
+  // ---------- the interview ----------
+  function isShown(q, answers) {
+    if (!q.showIf) return true;
+    var ref = Object.keys(q.showIf)[0]; var want = [].concat(q.showIf[ref]); var a = answers[ref];
+    return Array.isArray(a) ? a.some(function (v) { return want.indexOf(v) >= 0; }) : want.indexOf(a) >= 0;
+  }
+  function visible() { return form.questions.filter(function (q) { return isShown(q, state.answers); }); }
+  function save() { store(draftKey(), state); }
+
+  function begin() {
+    if (!state) {
+      state = { uid: uid(), version: form.version, lang: lang, started: new Date().toISOString(), answers: {}, at: 0 };
+      if (form.mode === "interviewer" && navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(function (p) { state.lat = p.coords.latitude; state.lng = p.coords.longitude; save(); }, function () {}, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+      }
+      save();
+    }
+    ask();
+  }
+
+  function answered(q) {
+    var a = state.answers[q.id];
+    if (a === undefined || a === null || a === "" || (Array.isArray(a) && !a.length)) return false;
+    var hasOther = a === "other" || (Array.isArray(a) && a.indexOf("other") >= 0);
+    return !(hasOther && !String(state.answers[q.id + "_other"] || "").trim());
+  }
+  function ends(q) { var a = state.answers[q.id]; return Boolean(q.endIf) && q.endIf.indexOf(a) >= 0; }
+
+  function ask() {
+    var list = visible();
+    if (state.at >= list.length) return finish(true);
+    var q = list[state.at];
+    var progress = document.getElementById("progress");
+    progress.hidden = false;
+    document.getElementById("progress-bar").style.width = Math.round((state.at / list.length) * 100) + "%";
+    var next = el("button", { type: "button", class: "button", on: { click: function () { if (ends(q)) return finish(false); state.at++; save(); ask(); } } });
+    function update() {
+      next.disabled = q.required && !answered(q);
+      next.textContent = ends(q) ? "Finish" : (state.at === list.length - 1 ? "Finish" : "Next");
+    }
+    var body = input(q, function () { save(); update(); });
+    update();
+    var back = el("button", { type: "button", class: "button outline", text: "Back", on: { click: function () { if (state.at === 0) { progress.hidden = true; return home(); } state.at--; save(); ask(); } } });
+    var stop = el("button", { type: "button", class: "link", text: "Stop the interview here", on: { click: function () {
+      if (stop.dataset.sure) return finish(false);
+      stop.dataset.sure = "1"; stop.textContent = "Tap again to stop and save what was answered";
+    } } });
+    screen(
+      el("p", { class: "label", text: "Question " + (state.at + 1) + " of " + list.length }),
+      el("h2", { text: tr(q.text), id: "qtext" }),
+      q.note ? el("p", { class: "note", text: tr(q.note) }) : null,
+      body,
+      el("div", { class: "nav" }, [back, next]),
+      state.at > 0 ? stop : null
+    );
+  }
+
+  function choiceList(q, multi, onChange) {
+    var opts = (q.options || []).map(function (o) { return { id: o.id, label: tr(o.label) }; });
+    if (q.other) opts.push({ id: "other", label: lang === "sw" ? "Nyingine" : "Other" });
+    var otherBox = q.other ? el("input", { type: "text", "aria-label": "Please specify", placeholder: "Please specify", value: state.answers[q.id + "_other"] || "" }) : null;
+    if (otherBox) otherBox.addEventListener("input", function () { state.answers[q.id + "_other"] = otherBox.value; onChange(); });
+    var wrap = el("div", { class: "choices", role: multi ? "group" : "radiogroup", "aria-labelledby": "qtext" });
+    function paint() {
+      var a = state.answers[q.id];
+      Array.prototype.forEach.call(wrap.children, function (b) { b.setAttribute("aria-checked", String(multi ? (a || []).indexOf(b.dataset.id) >= 0 : a === b.dataset.id)); });
+      if (otherBox) otherBox.hidden = !(multi ? (a || []).indexOf("other") >= 0 : a === "other");
+    }
+    opts.forEach(function (o) {
+      wrap.append(el("button", { type: "button", class: "choice" + (multi ? " multi" : ""), role: multi ? "checkbox" : "radio", "data-id": o.id, on: { click: function () {
+        if (multi) { var a = (state.answers[q.id] || []).slice(); var i = a.indexOf(o.id); if (i >= 0) a.splice(i, 1); else a.push(o.id); state.answers[q.id] = a; }
+        else state.answers[q.id] = o.id;
+        paint(); onChange();
+        if (otherBox && !otherBox.hidden && o.id === "other") otherBox.focus();
+      } } }, [el("span", { class: "mark" }), el("span", { text: o.label })]));
+    });
+    paint();
+    return el("div", { class: "choices" }, [wrap, otherBox]);
+  }
+
+  function input(q, onChange) {
+    if (q.type === "one" || q.type === "scale") return choiceList(q, false, onChange);
+    if (q.type === "many") return choiceList(q, true, onChange);
+    if (q.type === "consent") return choiceList({ id: q.id, options: [{ id: "yes", label: lang === "sw" ? "Ndiyo" : "Yes" }, { id: "no", label: lang === "sw" ? "Hapana" : "No" }] }, false, onChange);
+    if (q.type === "score") {
+      var grid = el("div", { class: "scores", role: "radiogroup", "aria-labelledby": "qtext" });
+      for (var n = 0; n <= 10; n++) (function (v) {
+        grid.append(el("button", { type: "button", class: "choice", role: "radio", "aria-checked": String(state.answers[q.id] === v), "aria-label": String(v), on: { click: function () { state.answers[q.id] = v; Array.prototype.forEach.call(grid.children, function (b, i) { b.setAttribute("aria-checked", String(i === v)); }); onChange(); } } }, [el("span", { class: "mark" }), el("span", { text: String(v) })]));
+      })(n);
+      return el("div", {}, [grid, el("div", { class: "ends" }, [el("span", { text: "0 Not at all" }), el("span", { text: "10 Extremely" })])]);
+    }
+    if (q.type === "number") {
+      var num = el("input", { type: "number", inputmode: "decimal", "aria-labelledby": "qtext", value: state.answers[q.id] != null ? state.answers[q.id] : "", min: q.min, max: q.max });
+      num.addEventListener("input", function () { state.answers[q.id] = num.value === "" ? undefined : Number(num.value); onChange(); });
+      return num;
+    }
+    var ta = el("textarea", { "aria-labelledby": "qtext" });
+    ta.value = state.answers[q.id] || "";
+    ta.addEventListener("input", function () { state.answers[q.id] = ta.value; onChange(); });
+    return ta;
+  }
+
+  function finish(complete) {
+    document.getElementById("progress").hidden = true;
+    var shown = visible();
+    var clean = {};
+    shown.forEach(function (q) { if (state.answers[q.id] !== undefined) clean[q.id] = state.answers[q.id]; if (state.answers[q.id + "_other"]) clean[q.id + "_other"] = state.answers[q.id + "_other"]; });
+    var payload = { uid: state.uid, version: state.version, lang: state.lang, started: state.started, finished: new Date().toISOString(), complete: complete, answers: clean, lat: state.lat, lng: state.lng };
+    var item = { uid: state.uid, form: formId, test: Boolean(preview), payload: payload, savedAt: payload.finished };
+    tx("queue", "readwrite", function (s) { s.put(item); }).then(function () {
+      state = null; store(draftKey());
+      screen(
+        el("div", { class: "done-mark", "aria-hidden": "true" }),
+        el("h1", { text: "Saved on this phone" }),
+        el("p", { class: "muted", text: navigator.onLine ? "Sending it now." : "It will be sent automatically when there is signal." }),
+        el("button", { type: "button", class: "button", text: form.mode === "interviewer" ? "Start the next interview" : "Done", on: { click: function () { if (form.mode === "interviewer") begin(); else home(); } } }),
+        el("button", { type: "button", class: "link", text: "Back to the start screen", on: { click: home } })
+      );
+      send();
+    }).catch(function () {
+      screen(el("h1", { text: "Couldn't save" }), el("p", { class: "error", text: "This phone wouldn't store the interview. Keep this screen open and contact your supervisor." }));
+    });
+  }
+
+  boot();
+})();

@@ -1,4 +1,4 @@
-// Studio: sign in, forced password change, team management.
+// Studio: sign in, forced password change, forms, team management.
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
@@ -16,7 +16,7 @@
     var res = await fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin" } : { credentials: "same-origin" });
     var data = {};
     try { data = await res.json(); } catch (e) { /* empty body */ }
-    if (!res.ok) throw Object.assign(new Error(data.error || "Something went wrong. Try again."), { status: res.status });
+    if (!res.ok) throw Object.assign(new Error(data.error || "Something went wrong. Try again."), { status: res.status, warnings: data.warnings, errors: data.errors });
     return data;
   }
 
@@ -24,12 +24,20 @@
   function busy(form, on) { form.querySelector("button[type=submit]").disabled = on; }
 
   function route(user) {
-    if (!user) return show("view-login");
+    if (!user) { showSetupProblems(); return show("view-login"); }
     if (user.mustReset) return show("view-reset");
     $("hello").textContent = "Hello, " + user.name.split(" ")[0];
     show("view-home");
     if (user.role === "admin") { $("team-panel").hidden = false; loadTeam(); }
     checkConnections();
+    loadForms();
+  }
+
+  async function showSetupProblems() {
+    try {
+      var h = await (await fetch("/api/health")).json();
+      if (h.problems && h.problems.length) { $("login-error").textContent = "Setup needed: " + h.problems.join(" "); $("login-error").hidden = false; }
+    } catch (e) { /* offline */ }
   }
 
   async function start() {
@@ -55,14 +63,16 @@
 
   $("signout").addEventListener("click", async function () {
     try { await api("/api/auth/logout", {}); } catch (e) { /* signed out anyway */ }
-    $("team-panel").hidden = true; $("temp-panel").hidden = true; route(null);
+    $("team-panel").hidden = true; $("temp-panel").hidden = true; $("code-panel").hidden = true; route(null);
   });
 
   function mark(id, ok, text) { $(id).textContent = text; $(id).className = ok ? "ok" : "bad"; }
 
   async function checkConnections() {
-    try { var h = await api("/api/health"); mark("check-db", h.ok, h.ok ? "Connected" : "Not reachable"); }
-    catch (e) { mark("check-db", false, "Not reachable"); }
+    try {
+      var h = await (await fetch("/api/health")).json();
+      mark("check-db", h.ok, h.ok ? "Connected" : (h.problems || []).join(" ") || "Not reachable");
+    } catch (e) { mark("check-db", false, "Not reachable"); }
     try { var a = await api("/api/ai/status"); mark("check-ai", a.ok, a.ok ? "Connected" : a.reason); }
     catch (e) { mark("check-ai", false, e.message); }
   }
@@ -112,6 +122,94 @@
       list.append(li);
     });
   }
+
+
+  // ---------- forms ----------
+  function linkTo(href, label) { var a = document.createElement("a"); a.href = href; a.textContent = label; a.target = "_blank"; a.rel = "noopener"; return a; }
+  function button(label, fn) { var b = document.createElement("button"); b.type = "button"; b.className = "link"; b.textContent = label; b.addEventListener("click", fn); return b; }
+
+  async function loadForms() {
+    $("forms-error").hidden = true;
+    var data;
+    try { data = await api("/api/forms"); } catch (err) { return fail("forms-error", err); }
+    var list = $("forms");
+    list.textContent = "";
+    $("load-sample").hidden = data.forms.some(function (f) { return f.id === "ref-fmkk-sample"; });
+    if (!data.forms.length) {
+      var empty = document.createElement("li"); empty.textContent = "No forms yet."; list.append(empty);
+    }
+    data.forms.forEach(function (f) {
+      var li = document.createElement("li");
+      var who = document.createElement("div"); who.className = "who";
+      var name = document.createElement("strong"); name.textContent = f.title;
+      var meta = document.createElement("span");
+      meta.textContent = (f.mode === "interviewer" ? "Interviewer-led" : "Self-completed") + " · " + f.responses + " responses (" + f.complete + " complete)";
+      var tag = document.createElement("span"); tag.className = "tag";
+      tag.textContent = f.published ? "Live: version " + f.published + (f.latest > f.published ? " · draft version " + f.latest + " not yet published" : "") : "Draft, not yet live";
+      who.append(name, meta, tag);
+      var acts = document.createElement("div"); acts.className = "acts";
+      acts.append(linkTo("/s/" + encodeURIComponent(f.id) + "?preview=" + f.latest, "Test on this phone"));
+      if (f.published) acts.append(linkTo("/s/" + encodeURIComponent(f.id), "Open live form"));
+      if (f.published !== f.latest) acts.append(button("Publish version " + f.latest, function () { publish(f, false, li); }));
+      if (f.mode === "interviewer" && f.published) acts.append(button("Enumerators", function () { toggleEnumerators(f, li); }));
+      li.append(who, acts);
+      list.append(li);
+    });
+  }
+
+  async function publish(f, override, li) {
+    try {
+      await api("/api/forms/publish", { id: f.id, version: f.latest, override: override });
+      loadForms();
+    } catch (err) {
+      if (err.status === 409 && !override && window.confirm(err.message + "\n\n" + (err.warnings || []).join("\n"))) return publish(f, true, li);
+      alertInline(li, err.message);
+    }
+  }
+
+  async function toggleEnumerators(f, li) {
+    var box = li.querySelector(".enumerators");
+    if (box) { box.remove(); return; }
+    box = document.createElement("div"); box.className = "enumerators";
+    li.append(box);
+    var data;
+    try { data = await api("/api/forms/enumerators?form=" + encodeURIComponent(f.id)); } catch (err) { return alertInline(li, err.message); }
+    var ul = document.createElement("ul"); ul.className = "plain";
+    data.enumerators.forEach(function (e) {
+      var row = document.createElement("li");
+      var t = document.createElement("span"); t.textContent = e.name + " · " + e.responses + " sent" + (e.active ? "" : " · withdrawn");
+      row.append(t, button(e.active ? "Withdraw code" : "Restore code", async function () {
+        try { await api("/api/forms/enumerators", { form: f.id, id: e.id, active: !e.active }); box.remove(); toggleEnumerators(f, li); } catch (err) { alertInline(li, err.message); }
+      }));
+      ul.append(row);
+    });
+    var form = document.createElement("form"); form.noValidate = true; form.className = "inline";
+    var label = document.createElement("label"); label.textContent = "Enumerator's name"; label.htmlFor = "enum-" + f.id;
+    var input = document.createElement("input"); input.id = "enum-" + f.id; input.type = "text"; input.autocomplete = "off";
+    var go = document.createElement("button"); go.type = "submit"; go.className = "button"; go.textContent = "Issue a code";
+    form.append(label, input, go);
+    form.addEventListener("submit", async function (ev) {
+      ev.preventDefault();
+      try {
+        var r = await api("/api/forms/enumerators", { form: f.id, name: input.value });
+        $("code-for").textContent = "For " + r.name + " (form link: " + location.origin + "/s/" + f.id + "):";
+        $("code-value").textContent = r.code;
+        $("code-panel").hidden = false; $("code-panel").scrollIntoView({ block: "center" });
+        box.remove(); toggleEnumerators(f, li);
+      } catch (err) { alertInline(li, err.message); }
+    });
+    box.append(ul, form);
+  }
+  $("code-done").addEventListener("click", function () { $("code-panel").hidden = true; $("code-value").textContent = ""; });
+
+  $("load-sample").addEventListener("click", async function () {
+    $("forms-error").hidden = true;
+    try {
+      var def = await (await fetch("/studio/samples/ref-fmkk-sample.json")).json();
+      await api("/api/forms", { definition: def });
+      loadForms();
+    } catch (err) { fail("forms-error", err); }
+  });
 
   function alertInline(li, message) {
     var p = li.querySelector(".error") || document.createElement("p");

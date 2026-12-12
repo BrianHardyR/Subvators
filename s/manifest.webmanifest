@@ -1,0 +1,10 @@
+{
+  "name": "Subvators surveys",
+  "short_name": "Surveys",
+  "start_url": "/s/",
+  "scope": "/s/",
+  "display": "standalone",
+  "background_color": "#fbfaf5",
+  "theme_color": "#01331a",
+  "icons": [{ "src": "/images/logo-favicon.PNG", "sizes": "512x512", "type": "image/png" }]
+}

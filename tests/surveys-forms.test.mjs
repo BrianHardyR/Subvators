@@ -1,0 +1,192 @@
+// Step 2 tests: form checks, drafts and publishing, enumerator codes, sending answers from phones.
+// Run with: npm test
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const dir = mkdtempSync(join(tmpdir(), "sv-forms-"));
+process.env.DATABASE_FILE = join(dir, "test.db");
+process.env.SESSION_SECRET = "test-secret-that-is-long-enough-1234567890";
+process.env.BREAKGLASS_PASSWORD = "vercel-breakglass-value-0002";
+delete process.env.TURSO_DATABASE_URL;
+
+const { db, resetForTests } = await import("../api/_lib/db.js");
+const { checkDefinition, cleanAnswers } = await import("../api/_lib/forms.js");
+const login = await import("../api/auth/login.js");
+const password = await import("../api/auth/password.js");
+const forms = await import("../api/forms/index.js");
+const getForm = await import("../api/forms/get.js");
+const publish = await import("../api/forms/publish.js");
+const enumerators = await import("../api/forms/enumerators.js");
+const publicForm = await import("../api/public/form.js");
+const enumLogin = await import("../api/public/enumerator.js");
+const submit = await import("../api/public/submit.js");
+
+after(() => { resetForTests(); rmSync(dir, { recursive: true, force: true }); });
+
+const sample = JSON.parse(readFileSync(new URL("../studio/samples/ref-fmkk-sample.json", import.meta.url)));
+const base = "https://subvators.test";
+let ip = 1;
+const req = (path, body, headers = {}) => new Request(base + path, {
+  method: body === undefined ? "GET" : "POST",
+  body: body === undefined ? undefined : JSON.stringify(body),
+  headers: { "content-type": "application/json", "x-forwarded-for": `198.51.100.${ip++}`, ...headers },
+});
+const cookieOf = (res) => (res.headers.get("set-cookie") || "").split(";")[0];
+const uid = (n) => "test-uid-" + String(n).padStart(6, "0");
+const full = { consent: "yes", gender: "female", age: "o_25_32", place: sample.questions.find((q) => q.id === "place").options[0].id, status: sample.questions.find((q) => q.id === "status").options[0].id, q1: sample.questions.find((q) => q.id === "q1").options.find((o) => o.id !== "never").id };
+
+let admin;
+test("setup: sign in as the team", async () => {
+  const first = await login.POST(req("/api/auth/login", { email: "breakglass", password: process.env.BREAKGLASS_PASSWORD }));
+  const changed = await password.POST(req("/api/auth/password", { current: process.env.BREAKGLASS_PASSWORD, next: "a long new admin passphrase" }, { cookie: cookieOf(first) }));
+  assert.equal(changed.status, 200);
+  admin = { cookie: cookieOf(changed) };
+});
+
+test("the REF-FMKK sample passes every check", () => {
+  assert.deepEqual(checkDefinition(sample), { errors: [], warnings: [] });
+});
+
+test("form checks catch real mistakes", () => {
+  const bad = structuredClone(sample);
+  bad.questions[1].options.push({ id: "female", label: { en: "Again" } });
+  bad.questions[3].showIf = { q15: "yes" }; // refers to a later question
+  bad.languages = ["en", "sw"];
+  const { errors, warnings } = checkDefinition(bad);
+  assert.ok(errors.some((e) => /female/.test(e)), errors.join("\n"));
+  assert.ok(errors.some((e) => /q15/.test(e)), errors.join("\n"));
+  assert.ok(warnings.length > 0, "missing Kiswahili text should warn");
+});
+
+test("answers are cleaned against the form", () => {
+  assert.ok(cleanAnswers(sample, { ...full, gender: "robot" }).error);
+  const { clean } = cleanAnswers(sample, { ...full, q6b: "hidden question" });
+  assert.equal(clean.q6b, undefined, "answers to questions that were not shown are dropped");
+});
+
+test("forms need a team sign-in", async () => {
+  assert.equal((await forms.GET(req("/api/forms"))).status, 401);
+  assert.equal((await forms.POST(req("/api/forms", { definition: sample }))).status, 401);
+});
+
+test("a draft is private until published, then a change becomes a new version", async () => {
+  const saved = await forms.POST(req("/api/forms", { definition: sample }, admin));
+  assert.equal(saved.status, 201);
+  assert.equal((await saved.json()).version, 1);
+  // Saving again edits the same draft.
+  assert.equal((await (await forms.POST(req("/api/forms", { definition: sample }, admin))).json()).version, 1);
+
+  assert.equal((await publicForm.GET(req("/api/public/form?id=ref-fmkk-sample"))).status, 404);
+  assert.equal((await publicForm.GET(req("/api/public/form?id=ref-fmkk-sample&preview=1"))).status, 401);
+  assert.equal((await publicForm.GET(req("/api/public/form?id=ref-fmkk-sample&preview=1", undefined, admin))).status, 200);
+
+  const pub = await publish.POST(req("/api/forms/publish", { id: "ref-fmkk-sample", version: 1 }, admin));
+  assert.equal(pub.status, 200);
+  const live = await (await publicForm.GET(req("/api/public/form?id=ref-fmkk-sample"))).json();
+  assert.equal(live.form.version, 1);
+  assert.equal(live.form.questions.length, sample.questions.length);
+
+  const changed = structuredClone(sample);
+  changed.title.en = "REF-FMKK listener survey (v2)";
+  assert.equal((await (await forms.POST(req("/api/forms", { definition: changed }, admin))).json()).version, 2);
+  assert.equal((await (await publicForm.GET(req("/api/public/form?id=ref-fmkk-sample"))).json()).form.version, 1, "the live form stays on version 1");
+  const got = await (await getForm.GET(req("/api/forms/get?id=ref-fmkk-sample&version=2", undefined, admin))).json();
+  assert.ok(JSON.stringify(got).includes("(v2)"));
+
+  const list = await (await forms.GET(req("/api/forms", undefined, admin))).json();
+  assert.deepEqual([list.forms[0].latest, list.forms[0].published], [2, 1]);
+});
+
+test("publishing with warnings needs a second confirmation", async () => {
+  const def = structuredClone(sample);
+  def.id = "warn-form";
+  def.languages = ["en", "sw"];
+  assert.equal((await forms.POST(req("/api/forms", { definition: def }, admin))).status, 201);
+  const first = await publish.POST(req("/api/forms/publish", { id: "warn-form", version: 1 }, admin));
+  assert.equal(first.status, 409);
+  assert.ok((await first.json()).warnings.length);
+  assert.equal((await publish.POST(req("/api/forms/publish", { id: "warn-form", version: 1, override: true }, admin))).status, 200);
+});
+
+let token;
+let enumId;
+test("enumerator codes: shown once, sign a phone in, can be withdrawn", async () => {
+  const issued = await enumerators.POST(req("/api/forms/enumerators", { form: "ref-fmkk-sample", name: "Amina" }, admin));
+  assert.equal(issued.status, 201);
+  const { code, id } = await issued.json();
+  enumId = id;
+  assert.match(code, /^[a-z2-9]{3}-[a-z2-9]{3}$/);
+  const listed = await (await enumerators.GET(req("/api/forms/enumerators?form=ref-fmkk-sample", undefined, admin))).json();
+  assert.ok(!JSON.stringify(listed).includes(code), "the code is never shown again");
+
+  assert.equal((await enumLogin.POST(req("/api/public/enumerator", { form: "ref-fmkk-sample", code: "zzz-000" }))).status, 401);
+  assert.equal((await enumLogin.POST(req("/api/public/enumerator", { form: "warn-form", code }))).status, 401, "a code only works for its own form");
+  const ok = await enumLogin.POST(req("/api/public/enumerator", { form: "ref-fmkk-sample", code: " " + code.toUpperCase() + " " }));
+  assert.equal(ok.status, 200);
+  const body = await ok.json();
+  assert.equal(body.name, "Amina");
+  token = { authorization: "Bearer " + body.token };
+});
+
+test("sending answers: needs the enumerator, is safe to resend, refuses bad answers", async () => {
+  const one = { uid: uid(1), version: 1, lang: "en", started: new Date().toISOString(), finished: new Date().toISOString(), complete: true, answers: full, lat: 3.73456, lng: 34.86789 };
+  assert.equal((await submit.POST(req("/api/public/submit", { form: "ref-fmkk-sample", responses: [one] }))).status, 401);
+
+  const sent = await submit.POST(req("/api/public/submit", { form: "ref-fmkk-sample", responses: [one, { ...one, uid: uid(2), answers: { ...full, gender: "robot" } }] }, token));
+  assert.equal(sent.status, 200);
+  const r = await sent.json();
+  assert.deepEqual(r.accepted, [uid(1)]);
+  assert.equal(r.rejected[0].uid, uid(2));
+
+  // Sending the same interview again (a phone that lost signal mid-send) doesn't make a duplicate.
+  const again = await (await submit.POST(req("/api/public/submit", { form: "ref-fmkk-sample", responses: [one] }, token))).json();
+  assert.deepEqual(again.accepted, [uid(1)]);
+  const c = await db();
+  const rows = (await c.execute({ sql: "SELECT * FROM responses WHERE form_id = 'ref-fmkk-sample'", args: [] })).rows;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].enumerator_id, enumId);
+  assert.equal(Number(rows[0].lat), 3.735, "location rounded to about 100 m");
+  assert.equal(Number(rows[0].complete), 1);
+  assert.equal(Number(rows[0].is_test), 0);
+});
+
+test("consent 'no' stores no answers", async () => {
+  const no = { uid: uid(3), version: 1, complete: false, answers: { consent: "no", gender: "male" } };
+  assert.deepEqual((await (await submit.POST(req("/api/public/submit", { form: "ref-fmkk-sample", responses: [no] }, token))).json()).accepted, [uid(3)]);
+  const row = (await (await db()).execute({ sql: "SELECT answers, consent, complete FROM responses WHERE uid = ?", args: [uid(3)] })).rows[0];
+  assert.deepEqual([row.answers, Number(row.consent), Number(row.complete)], ["{}", 0, 0]);
+});
+
+test("test answers need a team sign-in and are kept apart", async () => {
+  const t = { uid: uid(4), version: 2, complete: true, answers: full };
+  assert.equal((await submit.POST(req("/api/public/submit", { form: "ref-fmkk-sample", test: true, responses: [t] }))).status, 401);
+  assert.deepEqual((await (await submit.POST(req("/api/public/submit", { form: "ref-fmkk-sample", test: true, responses: [t] }, admin))).json()).accepted, [uid(4)]);
+  // Real answers can't be sent against the unpublished version 2.
+  const real = await (await submit.POST(req("/api/public/submit", { form: "ref-fmkk-sample", responses: [{ ...t, uid: uid(5) }] }, token))).json();
+  assert.equal(real.rejected[0].reason, "Unknown form version.");
+  const list = await (await forms.GET(req("/api/forms", undefined, admin))).json();
+  assert.equal(list.forms.find((f) => f.id === "ref-fmkk-sample").responses, 2, "test answers are not counted");
+});
+
+test("a withdrawn code stops sending", async () => {
+  await enumerators.POST(req("/api/forms/enumerators", { form: "ref-fmkk-sample", id: enumId, active: false }, admin));
+  const res = await submit.POST(req("/api/public/submit", { form: "ref-fmkk-sample", responses: [{ uid: uid(6), version: 1, answers: full }] }, token));
+  assert.equal(res.status, 403);
+});
+
+test("self-completed forms are limited per connection", async () => {
+  const def = structuredClone(sample);
+  def.id = "self-form";
+  def.mode = "self";
+  await forms.POST(req("/api/forms", { definition: def }, admin));
+  await publish.POST(req("/api/forms/publish", { id: "self-form", version: 1, override: true }, admin));
+  const fixed = { "x-forwarded-for": "192.0.2.77" };
+  const batch = (from, n) => Array.from({ length: n }, (_, i) => ({ uid: uid(1000 + from + i), version: 1, answers: full }));
+  const send = (list) => submit.POST(new Request(base + "/api/public/submit", { method: "POST", body: JSON.stringify({ form: "self-form", responses: list }), headers: { "content-type": "application/json", ...fixed } }));
+  assert.equal((await send(batch(0, 30))).status, 200);
+  assert.equal((await send(batch(30, 1))).status, 429);
+  assert.equal((await enumerators.POST(req("/api/forms/enumerators", { form: "self-form", name: "X" }, admin))).status, 400, "no codes for self-completed forms");
+});

@@ -1,0 +1,26 @@
+// POST /api/public/enumerator {form, code} - an enumerator signs a phone in for one form; returns a token for sending.
+import { db } from "../_lib/db.js";
+import { checkPassword, signToken } from "../_lib/auth.js";
+import { json, error, readJson, clientKey } from "../_lib/http.js";
+
+const WINDOW_MINUTES = 15;
+const MAX_FAILURES = 10;
+
+export async function POST(request) {
+  let body;
+  try { body = await readJson(request, 5_000); } catch (err) { return error(err.status || 400, err.message); }
+  const form = String(body.form || "");
+  const code = String(body.code || "").trim().toLowerCase().replace(/\s+/g, "");
+  if (!code) return error(400, "Enter your enumerator code.");
+  const c = await db();
+  const key = "enum|" + clientKey(request);
+  const since = new Date(Date.now() - WINDOW_MINUTES * 60e3).toISOString();
+  const recent = Number((await c.execute({ sql: "SELECT COUNT(*) AS n FROM login_attempts WHERE key = ? AND at > ?", args: [key, since] })).rows[0].n);
+  if (recent >= MAX_FAILURES) return error(429, `Too many attempts. Try again in ${WINDOW_MINUTES} minutes.`);
+  const rows = (await c.execute({ sql: "SELECT id, name, code_hash FROM enumerators WHERE form_id = ? AND active = 1", args: [form] })).rows;
+  for (const r of rows) {
+    if (await checkPassword(code, r.code_hash)) return json({ name: r.name, token: signToken({ kind: "enumerator", e: r.id, f: form }) });
+  }
+  await c.execute({ sql: "INSERT INTO login_attempts (key) VALUES (?)", args: [key] });
+  return error(401, "That code isn't valid for this form. Check it with your supervisor.");
+}

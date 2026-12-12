@@ -9,7 +9,7 @@ import { pathToFileURL } from "node:url";
 const root = process.cwd();
 const port = Number(process.env.PORT || 3000);
 if (!process.env.TURSO_DATABASE_URL) mkdirSync(".data", { recursive: true });
-const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".png": "image/png", ".PNG": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".ico": "image/x-icon", ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
+const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".png": "image/png", ".PNG": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".ico": "image/x-icon", ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json" };
 
 async function apiModule(pathname) {
   const rel = pathname.replace(/^\/api\//, "").replace(/\/$/, "");
@@ -37,6 +37,8 @@ createServer(async (req, res) => {
     if (!file.startsWith(root)) { res.writeHead(403); return res.end(); }
     if (existsSync(file) && (await stat(file)).isDirectory()) file = join(file, "index.html");
     else if (!existsSync(file) && existsSync(file + ".html")) file += ".html";
+    // Same as the vercel.json rewrite: /s/<form-id> serves the phone form when no file matches.
+    if (!existsSync(file) && /^\/s\/[^/]+$/.test(url.pathname)) file = join(root, "s", "index.html");
     if (!existsSync(file)) { res.writeHead(404); return res.end("Not found"); }
     res.writeHead(200, { "content-type": types[extname(file)] || "application/octet-stream" });
     res.end(await readFile(file));

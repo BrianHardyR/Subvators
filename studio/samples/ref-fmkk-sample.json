@@ -1,0 +1,650 @@
+{
+ "id": "ref-fmkk-sample",
+ "mode": "interviewer",
+ "languages": [
+  "en"
+ ],
+ "title": {
+  "en": "REF-FMKK listener survey (sample)"
+ },
+ "intro": {
+  "en": "Sample built from the REF-FMKK questionnaire. Check the locations and the 0 to 10 scale for question 15 before real fieldwork."
+ },
+ "questions": [
+  {
+   "id": "consent",
+   "type": "consent",
+   "text": {
+    "en": "We are asking listeners about REF-FMKK radio. The interview takes about 10 minutes. Your answers are confidential and you can stop at any time. Do you agree to take part?"
+   },
+   "required": true,
+   "endIf": [
+    "no"
+   ]
+  },
+  {
+   "id": "gender",
+   "type": "one",
+   "text": {
+    "en": "Gender of respondent"
+   },
+   "role": "gender",
+   "required": true,
+   "options": [
+    {
+     "id": "female",
+     "label": {
+      "en": "Female"
+     }
+    },
+    {
+     "id": "male",
+     "label": {
+      "en": "Male"
+     }
+    }
+   ]
+  },
+  {
+   "id": "age",
+   "type": "one",
+   "text": {
+    "en": "Age group"
+   },
+   "role": "age",
+   "required": true,
+   "options": [
+    {
+     "id": "o_15_24",
+     "label": {
+      "en": "15–24"
+     }
+    },
+    {
+     "id": "o_25_32",
+     "label": {
+      "en": "25–32"
+     }
+    },
+    {
+     "id": "o_33_54",
+     "label": {
+      "en": "33–54"
+     }
+    },
+    {
+     "id": "o_55",
+     "label": {
+      "en": "55+"
+     }
+    }
+   ]
+  },
+  {
+   "id": "place",
+   "type": "one",
+   "text": {
+    "en": "Where does the respondent live?"
+   },
+   "role": "place",
+   "required": true,
+   "options": [
+    {
+     "id": "kakuma_1",
+     "label": {
+      "en": "Kakuma 1"
+     }
+    },
+    {
+     "id": "kakuma_2",
+     "label": {
+      "en": "Kakuma 2"
+     }
+    },
+    {
+     "id": "kakuma_3",
+     "label": {
+      "en": "Kakuma 3"
+     }
+    },
+    {
+     "id": "kakuma_4",
+     "label": {
+      "en": "Kakuma 4"
+     }
+    },
+    {
+     "id": "kalobeyei",
+     "label": {
+      "en": "Kalobeyei"
+     }
+    },
+    {
+     "id": "host",
+     "label": {
+      "en": "Host community"
+     }
+    }
+   ],
+   "note": "Sample locations: replace with the agreed list before fieldwork."
+  },
+  {
+   "id": "status",
+   "type": "one",
+   "text": {
+    "en": "Is the respondent a refugee or from the host community?"
+   },
+   "role": "status",
+   "required": true,
+   "options": [
+    {
+     "id": "refugee",
+     "label": {
+      "en": "Refugee"
+     }
+    },
+    {
+     "id": "host_community",
+     "label": {
+      "en": "Host community"
+     }
+    }
+   ]
+  },
+  {
+   "id": "q1",
+   "type": "one",
+   "text": {
+    "en": "How often do you listen to the REF-FMKK Radio Station?"
+   },
+   "required": true,
+   "options": [
+    {
+     "id": "daily",
+     "label": {
+      "en": "Daily"
+     }
+    },
+    {
+     "id": "several_times_a_week",
+     "label": {
+      "en": "Several times a week"
+     }
+    },
+    {
+     "id": "weekly",
+     "label": {
+      "en": "Weekly"
+     }
+    },
+    {
+     "id": "rarely",
+     "label": {
+      "en": "Rarely"
+     }
+    },
+    {
+     "id": "never",
+     "label": {
+      "en": "Never"
+     }
+    }
+   ],
+   "endIf": [
+    "never"
+   ]
+  },
+  {
+   "id": "q2",
+   "type": "many",
+   "text": {
+    "en": "How do you access the REF-FMKK Radio Station? Select all that apply."
+   },
+   "required": true,
+   "other": true,
+   "options": [
+    {
+     "id": "personal_radio",
+     "label": {
+      "en": "Personal radio"
+     }
+    },
+    {
+     "id": "shared_community_radio",
+     "label": {
+      "en": "Shared community radio"
+     }
+    },
+    {
+     "id": "mobile_phone",
+     "label": {
+      "en": "Mobile phone"
+     }
+    }
+   ]
+  },
+  {
+   "id": "q3",
+   "type": "many",
+   "text": {
+    "en": "What times do you usually listen to the radio? Select all that apply."
+   },
+   "required": true,
+   "options": [
+    {
+     "id": "morning",
+     "label": {
+      "en": "Morning"
+     }
+    },
+    {
+     "id": "afternoon",
+     "label": {
+      "en": "Afternoon"
+     }
+    },
+    {
+     "id": "evening",
+     "label": {
+      "en": "Evening"
+     }
+    },
+    {
+     "id": "night",
+     "label": {
+      "en": "Night"
+     }
+    }
+   ]
+  },
+  {
+   "id": "q4",
+   "type": "many",
+   "text": {
+    "en": "Which programmes do you listen to most? Select all that apply."
+   },
+   "required": true,
+   "other": true,
+   "options": [
+    {
+     "id": "good_morning_kk",
+     "label": {
+      "en": "Good morning KK"
+     }
+    },
+    {
+     "id": "jasho_langu_entertainment_show",
+     "label": {
+      "en": "Jasho langu (Entertainment show)"
+     }
+    },
+    {
+     "id": "misalkher",
+     "label": {
+      "en": "Misalkher"
+     }
+    },
+    {
+     "id": "get_inspired_show",
+     "label": {
+      "en": "Get inspired show"
+     }
+    },
+    {
+     "id": "elimika_na_ref_kids_show",
+     "label": {
+      "en": "Elimika na ref kids show"
+     }
+    },
+    {
+     "id": "afro_countdown",
+     "label": {
+      "en": "Afro countdown"
+     }
+    },
+    {
+     "id": "sports_arena",
+     "label": {
+      "en": "Sports arena"
+     }
+    }
+   ]
+  },
+  {
+   "id": "q5",
+   "type": "many",
+   "text": {
+    "en": "Which of the following themes do you like most in our programmes? Select all that apply."
+   },
+   "required": true,
+   "options": [
+    {
+     "id": "news_and_current_affairs",
+     "label": {
+      "en": "News and Current Affairs"
+     }
+    },
+    {
+     "id": "health_and_hygiene",
+     "label": {
+      "en": "Health and Hygiene"
+     }
+    },
+    {
+     "id": "education_and_skills_training",
+     "label": {
+      "en": "Education and Skills Training"
+     }
+    },
+    {
+     "id": "peacebuilding_and_conflict_resolution",
+     "label": {
+      "en": "Peacebuilding and Conflict Resolution"
+     }
+    },
+    {
+     "id": "entertainment_music_drama",
+     "label": {
+      "en": "Entertainment (Music, Drama)"
+     }
+    },
+    {
+     "id": "sports",
+     "label": {
+      "en": "Sports"
+     }
+    }
+   ]
+  },
+  {
+   "id": "q6",
+   "type": "one",
+   "text": {
+    "en": "Have you learned new information or skills from the REF-FMKK Radio Station?"
+   },
+   "required": true,
+   "options": [
+    {
+     "id": "yes",
+     "label": {
+      "en": "Yes"
+     }
+    },
+    {
+     "id": "no",
+     "label": {
+      "en": "No"
+     }
+    }
+   ]
+  },
+  {
+   "id": "q6b",
+   "type": "many",
+   "text": {
+    "en": "If yes, what areas have you gained knowledge in? Select all that apply."
+   },
+   "showIf": {
+    "q6": "yes"
+   },
+   "other": true,
+   "options": [
+    {
+     "id": "health_and_hygiene",
+     "label": {
+      "en": "Health and Hygiene"
+     }
+    },
+    {
+     "id": "education_opportunities",
+     "label": {
+      "en": "Education Opportunities"
+     }
+    },
+    {
+     "id": "business_skills_and_livelihood_opportuni",
+     "label": {
+      "en": "Business Skills and Livelihood Opportunities"
+     }
+    },
+    {
+     "id": "rights_and_legal_awareness",
+     "label": {
+      "en": "Rights and Legal Awareness"
+     }
+    },
+    {
+     "id": "peacebuilding_and_conflict_resolution",
+     "label": {
+      "en": "Peacebuilding and Conflict Resolution"
+     }
+    },
+    {
+     "id": "news_current_affairs",
+     "label": {
+      "en": "News & Current Affairs"
+     }
+    }
+   ]
+  },
+  {
+   "id": "q7",
+   "type": "many",
+   "text": {
+    "en": "Has the REF-FMKK Radio Station influenced any of the following in your daily life? Select all that apply."
+   },
+   "other": true,
+   "options": [
+    {
+     "id": "improved_health_practices",
+     "label": {
+      "en": "Improved health practices"
+     }
+    },
+    {
+     "id": "increased_school_attendance_or_learning_",
+     "label": {
+      "en": "Increased school attendance or learning engagement"
+     }
+    },
+    {
+     "id": "adoption_of_new_livelihood_strategies",
+     "label": {
+      "en": "Adoption of new livelihood strategies"
+     }
+    },
+    {
+     "id": "improved_conflict_resolution_skills",
+     "label": {
+      "en": "Improved conflict resolution skills"
+     }
+    },
+    {
+     "id": "enhanced_communication_with_family_or_co",
+     "label": {
+      "en": "Enhanced communication with family or community"
+     }
+    },
+    {
+     "id": "knowledge_of_news_current_affairs",
+     "label": {
+      "en": "Knowledge of News & Current Affairs"
+     }
+    }
+   ]
+  },
+  {
+   "id": "q8",
+   "type": "one",
+   "text": {
+    "en": "Has the REF-FMKK Radio Station impacted your life in any way?"
+   },
+   "required": true,
+   "options": [
+    {
+     "id": "yes",
+     "label": {
+      "en": "Yes"
+     }
+    },
+    {
+     "id": "no",
+     "label": {
+      "en": "No"
+     }
+    },
+    {
+     "id": "not_sure",
+     "label": {
+      "en": "Not sure"
+     }
+    }
+   ]
+  },
+  {
+   "id": "q8b",
+   "type": "text",
+   "text": {
+    "en": "If yes, explain how the REF-FMKK Radio Station has impacted your life or your community."
+   },
+   "showIf": {
+    "q8": "yes"
+   }
+  },
+  {
+   "id": "q9",
+   "type": "one",
+   "text": {
+    "en": "Do you feel that the REF-FMKK Radio Station helps strengthen relationships between refugees and the host community?"
+   },
+   "required": true,
+   "options": [
+    {
+     "id": "yes",
+     "label": {
+      "en": "Yes"
+     }
+    },
+    {
+     "id": "no",
+     "label": {
+      "en": "No"
+     }
+    },
+    {
+     "id": "not_sure",
+     "label": {
+      "en": "Not sure"
+     }
+    }
+   ]
+  },
+  {
+   "id": "q10",
+   "type": "one",
+   "text": {
+    "en": "Does the REF-FMKK Radio Station provide content that reflects your culture and language?"
+   },
+   "required": true,
+   "options": [
+    {
+     "id": "yes",
+     "label": {
+      "en": "Yes"
+     }
+    },
+    {
+     "id": "no",
+     "label": {
+      "en": "No"
+     }
+    },
+    {
+     "id": "partially",
+     "label": {
+      "en": "Partially"
+     }
+    }
+   ]
+  },
+  {
+   "id": "q10b",
+   "type": "text",
+   "text": {
+    "en": "You said partially. Please explain."
+   },
+   "showIf": {
+    "q10": "partially"
+   }
+  },
+  {
+   "id": "q11",
+   "type": "scale",
+   "text": {
+    "en": "How effective is the REF-FMKK Radio Station in promoting peace and understanding in your community?"
+   },
+   "required": true,
+   "options": [
+    {
+     "id": "very_effective",
+     "label": {
+      "en": "Very effective"
+     }
+    },
+    {
+     "id": "effective",
+     "label": {
+      "en": "Effective"
+     }
+    },
+    {
+     "id": "neutral",
+     "label": {
+      "en": "Neutral"
+     }
+    },
+    {
+     "id": "ineffective",
+     "label": {
+      "en": "Ineffective"
+     }
+    },
+    {
+     "id": "very_ineffective",
+     "label": {
+      "en": "Very ineffective"
+     }
+    }
+   ]
+  },
+  {
+   "id": "q12",
+   "type": "text",
+   "text": {
+    "en": "What do you like most about the REF-FMKK Radio Station?"
+   }
+  },
+  {
+   "id": "q13",
+   "type": "text",
+   "text": {
+    "en": "What challenges do you face in accessing the REF-FMKK Radio Station or its programmes?"
+   }
+  },
+  {
+   "id": "q14",
+   "type": "text",
+   "text": {
+    "en": "What improvements or new programmes would you like to see from the REF-FMKK Radio Station?"
+   }
+  },
+  {
+   "id": "q15",
+   "type": "score",
+   "text": {
+    "en": "How likely are you to recommend the REF-FMKK Radio Station to others in your community? (0 = not at all likely, 10 = extremely likely)"
+   },
+   "required": true
+  }
+ ]
+}

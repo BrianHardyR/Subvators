@@ -2,12 +2,20 @@
 import { db } from "../_lib/db.js";
 import { BREAKGLASS, checkPassword, fingerprint, hashPassword, makeSessionCookie, sameText } from "../_lib/auth.js";
 import { json, error, readJson, isSecure, clientKey, logEvent } from "../_lib/http.js";
+import { explainCrash } from "../_lib/setup.js";
 
 const WINDOW_MINUTES = 15;
 const MAX_FAILURES = 8;
 const DUMMY = "scrypt$cGFkZGluZ3BhZGRpbmc$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
 export async function POST(request) {
+  try { return await signIn(request); } catch (err) {
+    console.error("sign-in failed", err);
+    return error(500, explainCrash(err));
+  }
+}
+
+async function signIn(request) {
   let body;
   try { body = await readJson(request, 10_000); } catch (err) { return error(err.status || 400, err.message); }
   const email = String(body.email || "").trim().toLowerCase();
