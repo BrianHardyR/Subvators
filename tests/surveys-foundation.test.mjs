@@ -162,3 +162,14 @@ test("sign-out clears the cookie", async () => {
   const out = await logout.POST(req("/api/auth/logout", {}));
   assert.match(out.headers.get("set-cookie"), /Max-Age=0/);
 });
+
+test("AI status needs a signed-in team member and reports a missing key plainly", async () => {
+  const ai = await import("../api/ai/status.js");
+  assert.equal((await ai.GET(req("/api/ai/status"))).status, 401);
+  const saved = process.env.ANTHROPIC_API_KEY;
+  delete process.env.ANTHROPIC_API_KEY;
+  const res = await ai.GET(req("/api/ai/status", undefined, adminCookie));
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ok: false, reason: "ANTHROPIC_API_KEY is not set for this deployment." });
+  if (saved) process.env.ANTHROPIC_API_KEY = saved;
+});

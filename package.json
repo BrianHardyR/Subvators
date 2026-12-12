@@ -25,6 +25,7 @@
     },
     "type": "module",
     "dependencies": {
+        "@anthropic-ai/sdk": "1.20.0",
         "@libsql/client": "0.18.0"
     }
 }

@@ -29,6 +29,7 @@
     $("hello").textContent = "Hello, " + user.name.split(" ")[0];
     show("view-home");
     if (user.role === "admin") { $("team-panel").hidden = false; loadTeam(); }
+    checkConnections();
   }
 
   async function start() {
@@ -56,6 +57,15 @@
     try { await api("/api/auth/logout", {}); } catch (e) { /* signed out anyway */ }
     $("team-panel").hidden = true; $("temp-panel").hidden = true; route(null);
   });
+
+  function mark(id, ok, text) { $(id).textContent = text; $(id).className = ok ? "ok" : "bad"; }
+
+  async function checkConnections() {
+    try { var h = await api("/api/health"); mark("check-db", h.ok, h.ok ? "Connected" : "Not reachable"); }
+    catch (e) { mark("check-db", false, "Not reachable"); }
+    try { var a = await api("/api/ai/status"); mark("check-ai", a.ok, a.ok ? "Connected" : a.reason); }
+    catch (e) { mark("check-ai", false, e.message); }
+  }
 
   function showTemp(name, value) {
     $("temp-for").textContent = "For " + name + ":";
