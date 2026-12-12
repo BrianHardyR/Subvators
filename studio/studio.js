@@ -150,7 +150,12 @@
       var acts = document.createElement("div"); acts.className = "acts";
       acts.append(linkTo("/s/" + encodeURIComponent(f.id) + "?preview=" + f.latest, "Test on this phone"));
       if (f.published) acts.append(linkTo("/s/" + encodeURIComponent(f.id), "Open live form"));
+      acts.append(linkTo("/insights/" + encodeURIComponent(f.id), "Insights"));
       acts.append(button("Edit", function () { openEditor(f.id); }));
+      acts.append(button("Add 300 made-up test answers", async function () {
+        try { var r = await api("/api/forms/sample-answers", { id: f.id, count: 300 }); window.open("/insights/" + encodeURIComponent(f.id) + "?test=1&version=" + r.version, "_blank", "noopener"); }
+        catch (err) { alertInline(li, err.message); }
+      }));
       if (f.published && f.latest > f.published) acts.append(button("Discard draft version " + f.latest, async function () {
         if (!window.confirm("Discard draft version " + f.latest + " of \u201c" + f.title + "\u201d? The live version " + f.published + " stays as it is.")) return;
         try { await api("/api/forms/delete", { id: f.id, version: f.latest }); loadForms(); } catch (err) { alertInline(li, err.message); }

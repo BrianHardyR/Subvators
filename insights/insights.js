@@ -1,0 +1,534 @@
+// Insights: live fieldwork progress and a click-to-filter dashboard for one form.
+// crossfilter holds the answers in the browser; dc.js draws charts that filter each other.
+(function () {
+  "use strict";
+
+  var app = document.getElementById("app");
+  var formId = decodeURIComponent((location.pathname.split("/")[2] || "").trim());
+  var params = new URLSearchParams(location.search);
+  var D = null;          // data from /api/insights/data
+  var ndx, all, charts = [], map = null, mapLayer = null, mapDim = null, mapFitted = false;
+  var Z = { 90: 1.645, 95: 1.96, 99: 2.576 };
+
+  // ---------- helpers ----------
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      var v = attrs[k];
+      if (k === "text") n.textContent = v;
+      else if (k === "on") Object.keys(v).forEach(function (ev) { n.addEventListener(ev, v[ev]); });
+      else if (k === "value") n.value = v == null ? "" : v;
+      else if (k === "checked" || k === "disabled" || k === "selected") n[k] = Boolean(v);
+      else if (v !== null && v !== undefined && v !== false) n.setAttribute(k, v);
+    });
+    (kids || []).forEach(function (c) { if (c) n.append(c); });
+    return n;
+  }
+  function main() { return D.definition.languages[0]; }
+  function tr(t) { return t ? t[main()] || "" : ""; }
+  function pct(v, base) { return base ? Math.round((v / base) * 100) + "%" : "0%"; }
+  function fmtDate(iso) { return iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "never"; }
+  function api(path, body) {
+    return fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin" } : { credentials: "same-origin" })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw Object.assign(new Error(d.error || "Something went wrong."), { status: r.status }); return d; }); });
+  }
+  var hasOptions = function (q) { return q.type === "one" || q.type === "many" || q.type === "scale"; };
+  function answerLabels(q) {
+    var m = {};
+    if (q.type === "consent") { m.yes = "Yes"; m.no = "No"; }
+    (q.options || []).forEach(function (o) { m[o.id] = tr(o.label) || o.id; });
+    if (q.other) m.other = "Other";
+    return m;
+  }
+  function answerOrder(q) {
+    if (q.type === "consent") return ["yes", "no"];
+    return (q.options || []).map(function (o) { return o.id; }).concat(q.other ? ["other"] : []);
+  }
+  // Ordered answers (scales, age groups, frequencies) keep their order; others sort by count.
+  function keepsOrder(q) { return q.type === "scale" || q.type === "consent" || q.role === "age" || q.role === "place" || (q.options || []).length <= 4; }
+
+  // ---------- load ----------
+  function load() {
+    var qs = "?form=" + encodeURIComponent(formId) + (params.get("version") ? "&version=" + encodeURIComponent(params.get("version")) : "") + (params.get("test") === "1" ? "&test=1" : "");
+    api("/api/insights/data" + qs).then(function (d) { D = d; render(); }).catch(function (err) {
+      app.textContent = "";
+      app.append(el("h1", { text: "Insights" }), el("p", { class: "error", text: err.message }));
+      if (err.status === 401 || err.status === 403) app.append(el("p", {}, [el("a", { href: "/studio", text: "Sign in to Studio first" })]));
+    });
+  }
+
+  function setParam(k, v) { if (v === null || v === "") params.delete(k); else params.set(k, v); history.replaceState(null, "", location.pathname + (params.toString() ? "?" + params : "")); load(); }
+
+  // ---------- page ----------
+  function render() {
+    charts = []; map = null; mapFitted = false; dc.chartRegistry.clear();
+    var def = D.definition;
+    document.title = tr(def.title) + " - Insights";
+    app.textContent = "";
+
+    var version = el("select", { "aria-label": "Form version" }, [el("option", { value: "all", text: "All versions together" })].concat(D.versions.slice().reverse().map(function (v) {
+      return el("option", { value: String(v.version), text: "Version " + v.version + (v.status === "published" ? "" : " (draft)") + " · " + v.responses + " interviews" });
+    })));
+    version.value = D.allVersions ? "all" : String(D.version);
+    version.addEventListener("change", function () { setParam("version", version.value); });
+    var test = el("label", { class: "check" }, [el("input", { type: "checkbox", checked: D.test, on: { change: function (e) { setParam("test", e.target.checked ? "1" : null); } } }), el("span", { text: "Show test answers instead" })]);
+
+    app.append(
+      el("h1", { text: tr(def.title) }),
+      el("p", { class: "lead", text: (D.form.mode === "interviewer" ? "Interviewer-led" : "Self-completed") + " · /s/" + D.form.id + (D.form.status === "published" ? "" : " · not published yet") }),
+      el("div", { class: "controls" }, [version, test]),
+      D.test ? el("p", { class: "note", text: "Showing test answers from team members trying the form. They are never mixed with real results." }) : null,
+      D.allVersions ? el("p", { class: "note", text: "Answers from all versions are shown together, matched by question id, using version " + D.version + "'s wording. If a question's wording or answers changed between versions, look at versions separately." }) : null
+    );
+    app.append(progressPanel());
+
+    if (!D.responses.length) {
+      app.append(el("section", { class: "panel" }, [el("h2", { text: "No answers yet" }), el("p", { class: "lead", text: "Charts appear here as interviews are sent." })]));
+      return;
+    }
+    buildDashboard();
+  }
+
+  // ---------- progress ----------
+  function progressPanel() {
+    var c = D.counts;
+    var consented = D.responses.length;
+    var incomplete = consented - c.complete;
+    var stats = el("div", { class: "stats" }, [
+      stat(c.total, "interviews received"),
+      stat(c.complete, "complete"),
+      stat(incomplete, "stopped early"),
+      stat(c.refused, "declined consent"),
+    ]);
+    var panel = el("section", { class: "panel" }, [el("h2", { text: "Fieldwork progress" }), stats]);
+    panel.append(targetsBlock());
+    if (D.form.mode === "interviewer" && D.enumerators.length) {
+      var t = el("table", { class: "plaintable" }, [el("thead", {}, [el("tr", {}, [el("th", { text: "Enumerator" }), el("th", { text: "Interviews" }), el("th", { text: "Last sent" })])])]);
+      var tb = el("tbody");
+      D.enumerators.forEach(function (e) { tb.append(el("tr", {}, [el("td", { text: e.name + (e.active ? "" : " (code withdrawn)") }), el("td", { text: String(e.responses) }), el("td", { text: fmtDate(e.last) })])); });
+      t.append(tb);
+      panel.append(el("h3", { text: "Enumerators" }), el("div", { class: "scroll" }, [t]));
+    }
+    return panel;
+  }
+  function stat(n, label) { return el("div", { class: "stat" }, [el("strong", { text: String(n) }), el("span", { text: label })]); }
+
+  function targetsBlock() {
+    var box = el("div", { class: "targets" });
+    var t = D.targets;
+    var done = D.responses.filter(function (r) { return r.complete; });
+    box.append(el("h3", { text: "Sample targets" }));
+    if (!t) {
+      box.append(el("p", { class: "hint", text: "Set how many complete interviews you need, overall and by group, to track progress here." }));
+    } else {
+      box.append(meter("All complete interviews", done.length, t.total));
+      if (t.by) {
+        var q = D.definition.questions.find(function (x) { return x.id === t.by; });
+        var labels = q ? answerLabels(q) : {};
+        Object.keys(t.groups).forEach(function (g) {
+          var n = done.filter(function (r) { var a = r.a[t.by]; return Array.isArray(a) ? a.indexOf(g) >= 0 : a === g; }).length;
+          box.append(meter(labels[g] || g, n, t.groups[g]));
+        });
+      }
+      if (t.calc && t.calc.population) box.append(el("p", { class: "hint", text: "Worked out for a population of " + t.calc.population.toLocaleString() + ", ±" + t.calc.margin + "% margin of error at " + t.calc.confidence + "% confidence." }));
+    }
+    box.append(el("details", { class: "edit-targets" }, [el("summary", { text: t ? "Change targets" : "Set targets" }), targetsEditor()]));
+    return box;
+  }
+  function meter(label, n, target) {
+    var share = target ? Math.min(1, n / target) : 0;
+    var bar = el("div", { class: "meter-bar" }, [el("span", { style: "width:" + (share * 100).toFixed(1) + "%" })]);
+    return el("div", { class: "meter", role: "group", "aria-label": label + ": " + n + " of " + target }, [
+      el("div", { class: "meter-head" }, [el("span", { text: label }), el("strong", { text: n + " of " + target + (n >= target ? " ✓" : "") })]),
+      bar,
+    ]);
+  }
+
+  function targetsEditor() {
+    var t = D.targets || { total: 0, by: null, groups: {}, calc: null };
+    var calc = t.calc || {};
+    var pop = el("input", { type: "number", min: "1", value: calc.population || "", inputmode: "numeric" });
+    var margin = el("input", { type: "number", min: "1", max: "20", step: "0.5", value: calc.margin || 5 });
+    var conf = el("select", {}, [90, 95, 99].map(function (c) { return el("option", { value: String(c), text: c + "%" }); }));
+    conf.value = String(calc.confidence || 95);
+    var total = el("input", { type: "number", min: "1", value: t.total || "", inputmode: "numeric" });
+    var work = el("button", { type: "button", class: "link", text: "Work out the total from these" });
+    var out = el("p", { class: "hint" });
+    work.addEventListener("click", function () {
+      var N = Number(pop.value), e = Number(margin.value) / 100, z = Z[conf.value];
+      if (!N || !e) { out.textContent = "Enter the population and margin of error first."; return; }
+      var n0 = (z * z * 0.25) / (e * e);
+      var n = Math.ceil(n0 / (1 + (n0 - 1) / N));
+      total.value = n;
+      out.textContent = "n = Z² × p(1 − p) / e² = " + Math.ceil(n0) + ", adjusted for a population of " + N.toLocaleString() + ": " + n + ". (p = 0.5)";
+      fillGroups();
+    });
+    var splitQs = D.definition.questions.filter(function (q) { return q.type === "one" && (q.options || []).length; });
+    var by = el("select", {}, [el("option", { value: "", text: "No split" })].concat(splitQs.map(function (q) { return el("option", { value: q.id, text: (q.role ? "★ " : "") + tr(q.text).slice(0, 60) }); })));
+    by.value = t.by || "";
+    var groupsBox = el("div", { class: "grid2" });
+    function fillGroups(keep) {
+      groupsBox.textContent = "";
+      var q = splitQs.find(function (x) { return x.id === by.value; });
+      if (!q) return;
+      var labels = answerLabels(q), ids = answerOrder(q).filter(function (k) { return k !== "other"; });
+      ids.forEach(function (k) {
+        var v = keep && t.by === q.id && t.groups[k] != null ? t.groups[k] : Math.ceil((Number(total.value) || 0) / ids.length);
+        var input = el("input", { type: "number", min: "0", value: v, "data-group": k, inputmode: "numeric" });
+        groupsBox.append(el("label", { class: "field" }, [el("span", { text: labels[k] }), input]));
+      });
+    }
+    by.addEventListener("change", function () { fillGroups(false); });
+    fillGroups(true);
+    var err = el("p", { class: "error", role: "alert", hidden: "" });
+    var save = el("button", { type: "button", class: "button", text: "Save targets" });
+    save.addEventListener("click", function () {
+      err.hidden = true;
+      var groups = {};
+      groupsBox.querySelectorAll("input").forEach(function (i) { groups[i.dataset.group] = Math.round(Number(i.value) || 0); });
+      api("/api/insights/targets", { form: formId, targets: { total: Math.round(Number(total.value) || 0), by: by.value || null, groups: groups, calc: pop.value ? { population: Number(pop.value), margin: Number(margin.value), confidence: Number(conf.value) } : null } })
+        .then(function (r) { D.targets = r.targets; render(); })
+        .catch(function (e) { err.textContent = e.message; err.hidden = false; });
+    });
+    return el("div", { class: "editor-box" }, [
+      el("p", { class: "label", text: "Work it out (optional)" }),
+      el("div", { class: "grid3" }, [lab("Population size", pop), lab("Margin of error (%)", margin), lab("Confidence", conf)]),
+      work, out,
+      lab("Total complete interviews needed", total),
+      lab("Split the target by", by),
+      el("p", { class: "hint", text: "Group targets start as an equal split; change them to match your sampling plan." }),
+      groupsBox, err, save,
+    ]);
+  }
+  function lab(text, input) { return el("label", { class: "field" }, [el("span", { text: text }), input]); }
+
+  // ---------- dashboard ----------
+  function buildDashboard() {
+    var def = D.definition;
+    var qById = {};
+    def.questions.forEach(function (q) { qById[q.id] = q; });
+    var rows = D.responses.map(function (r) {
+      return { r: r, day: (r.started || r.received || "").slice(0, 10), e: r.e || "(no enumerator)", done: r.complete ? "Finished" : "Stopped early", lang: r.lang };
+    });
+    ndx = crossfilter(rows); all = ndx.groupAll();
+
+    var bar = el("div", { class: "filterbar", role: "region", "aria-label": "Filters" }, [
+      el("span", { id: "count" }),
+      el("div", { id: "chips", "aria-live": "polite" }),
+      el("button", { type: "button", id: "clear", class: "button outline small", text: "Clear filters", on: { click: function () { dc.filterAll(); if (mapDim) mapDim.filterAll(); dc.redrawAll(); } } }),
+      el("button", { type: "button", class: "button outline small", text: "Download shown answers (CSV)", on: { click: downloadCsv } }),
+      el("p", { class: "hint", text: "Click any bar, or an answer in a chart's table, to filter every chart. Percentages are of the respondents who answered that question and match your other filters." }),
+    ]);
+    var grid = el("section", { class: "cards", id: "cards" });
+    app.append(bar, grid);
+
+    // Fieldwork charts
+    if (new Set(rows.map(function (x) { return x.day; })).size > 1) addDayChart(grid);
+    if (D.form.mode === "interviewer") addSimpleRow(grid, "e", "Interviews by enumerator", "Who sent them", function (d) { return d.e; });
+    addSimpleRow(grid, "done", "Finished or stopped early", "Interviews stopped early still count for the questions they reached", function (d) { return d.done; });
+    if (def.languages.length > 1) addSimpleRow(grid, "lang", "Interview language", "", function (d) { return (def.languageNames && def.languageNames[d.lang]) || d.lang; });
+    if (rows.some(function (x) { return x.r.lat != null; })) addMap(grid);
+
+    // One card per question
+    def.questions.forEach(function (q, i) {
+      var tag = "Q" + (i + 1);
+      if (q.type === "consent") return; // only consenting interviews are analysed; refusals are counted under progress
+      if (q.type === "text") return addQuotes(grid, q, tag);
+      if (q.type === "number") return addNumber(grid, q, tag);
+      if (q.type === "score") return addScore(grid, q, tag);
+      addAnswers(grid, q, tag);
+    });
+
+    dc.chartRegistry.list().forEach(function (c) { c.on("filtered.sync", sync); });
+    var ro = new ResizeObserver(function () { clearTimeout(ro.t); ro.t = setTimeout(size, 120); });
+    ro.observe(grid);
+    size();
+  }
+
+  function card(grid, title, sub, opts) {
+    opts = opts || {};
+    var host = el("div", { class: "chart" });
+    var reset = el("button", { type: "button", class: "link reset", text: "Reset", hidden: "" });
+    var base = el("p", { class: "base" });
+    var c = el("article", { class: "card" + (opts.wide ? " wide" : "") }, [reset, el("h2", { text: title }), sub ? el("p", { class: "sub", text: sub }) : null, base, host]);
+    grid.append(c);
+    return { host: host, reset: reset, base: base, card: c };
+  }
+
+  // A reducer that counts each respondent once, even on several-answer questions, where crossfilter
+  // otherwise counts a respondent once per answer they chose.
+  function respondentBase(dim, answered) {
+    return dim.groupAll().reduce(
+      function (p, d) { if (!answered(d)) return p; var k = d.r.uid; p.seen[k] = (p.seen[k] || 0) + 1; if (p.seen[k] === 1) p.n++; return p; },
+      function (p, d) { if (!answered(d)) return p; var k = d.r.uid; p.seen[k]--; if (p.seen[k] === 0) { p.n--; delete p.seen[k]; } return p; },
+      function () { return { n: 0, seen: {} }; }
+    );
+  }
+  // A group with a fixed list of keys (answers nobody chose still show as 0) and without "no answer".
+  function fixedGroup(group, keys) {
+    return { all: function () { var m = {}; group.all().forEach(function (g) { m[g.key] = g.value; }); return keys.map(function (k) { return { key: k, value: m[k] || 0 }; }); } };
+  }
+
+  function registerTable(entry, c, labels, baseFn) {
+    entry.table = el("details", { class: "datatable" }, [el("summary", { text: "Show as a table" })]);
+    entry.card.append(entry.table);
+    entry.chart = c; entry.labels = labels; entry.baseFn = baseFn;
+    entry.reset.addEventListener("click", function () { c.filterAll(); dc.redrawAll(); });
+    charts.push(entry);
+  }
+
+  function rowChart(entry, dim, group, labels, baseFn, order) {
+    var c = new dc.RowChart(entry.host).dimension(dim).group(group).elasticX(true).gap(6).fixedBarHeight(26).labelOffsetX(8)
+      .margins({ top: 0, right: 12, bottom: 22, left: 6 }).transitionDuration(200)
+      .keyAccessor(function (d) { return d.key; })
+      .label(function (d) { return (labels[d.key] || d.key) + "  ·  " + pct(d.value, baseFn()); })
+      .title(function (d) { return (labels[d.key] || d.key) + ": " + d.value + " of " + baseFn() + " respondents (" + pct(d.value, baseFn()) + ")"; });
+    if (order) c.ordering(function (d) { return order.indexOf(d.key); }); else c.ordering(function (d) { return -d.value; });
+    c.xAxis().ticks(4);
+    registerTable(entry, c, labels, baseFn);
+    return c;
+  }
+
+  function addSimpleRow(grid, key, title, sub, fn) {
+    var dim = ndx.dimension(fn);
+    var base = dim.groupAll().reduceCount();
+    var entry = card(grid, title, sub);
+    entry.kind = "row"; entry.title = title;
+    rowChart(entry, dim, dim.group(), {}, function () { return base.value(); }, null);
+  }
+
+  function addAnswers(grid, q, tag) {
+    var multi = q.type === "many";
+    var labels = answerLabels(q);
+    var order = answerOrder(q);
+    var answered = function (d) { var a = d.r.a[q.id]; return multi ? Array.isArray(a) && a.length > 0 : a != null && a !== ""; };
+    var dim = ndx.dimension(function (d) { var a = d.r.a[q.id]; return multi ? (Array.isArray(a) ? a : []) : (a == null || a === "" ? "__none" : a); }, multi);
+    var baseG = multi ? respondentBase(dim, answered) : dim.groupAll().reduceSum(function (d) { return answered(d) ? 1 : 0; });
+    var baseFn = multi ? function () { return baseG.value().n; } : function () { return baseG.value(); };
+    var sub = tag + " · " + (multi ? "several answers allowed; percentages can add up to more than 100%" : q.type === "scale" ? "scale" : q.type === "consent" ? "yes or no" : "one answer");
+    var entry = card(grid, tr(q.text), sub, { wide: order.length > 7 });
+    entry.title = tr(q.text); entry.q = q;
+    rowChart(entry, dim, fixedGroup(dim.group(), order), labels, baseFn, keepsOrder(q) ? order : null);
+    if (q.other) addOtherList(entry, q);
+  }
+
+  function addOtherList(entry, q) {
+    var box = el("details", { class: "others" }, [el("summary", { text: "“Other” answers" })]);
+    var list = el("ul", { class: "quotes small" });
+    box.append(list);
+    entry.card.append(box);
+    entry.others = { q: q, list: list, summary: box.querySelector("summary") };
+  }
+
+  function addScore(grid, q, tag) {
+    var keys = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    var dim = ndx.dimension(function (d) { var a = d.r.a[q.id]; return typeof a === "number" ? a : -1; });
+    var base = dim.groupAll().reduceSum(function (d) { return typeof d.r.a[q.id] === "number" ? 1 : 0; });
+    var mean = dim.groupAll().reduce(function (p, d) { var a = d.r.a[q.id]; if (typeof a === "number") { p.s += a; p.n++; } return p; }, function (p, d) { var a = d.r.a[q.id]; if (typeof a === "number") { p.s -= a; p.n--; } return p; }, function () { return { s: 0, n: 0 }; });
+    var entry = card(grid, tr(q.text), tag + " · score from 0 to 10; click scores to filter", { wide: true });
+    entry.title = tr(q.text); entry.q = q;
+    var labels = {}; keys.forEach(function (k) { labels[k] = String(k); });
+    var c = new dc.BarChart(entry.host).dimension(dim).group(fixedGroup(dim.group(), keys))
+      .x(d3.scaleBand()).xUnits(dc.units.ordinal).brushOn(false).elasticY(true).barPadding(0.18).outerPadding(0.05)
+      .margins({ top: 10, right: 8, bottom: 28, left: 36 }).transitionDuration(200)
+      .title(function (d) { return "Score " + d.key + ": " + d.value + " of " + base.value() + " (" + pct(d.value, base.value()) + ")"; });
+    c.yAxis().ticks(4);
+    c.ordering(function (d) { return d.key; });
+    entry.extra = function () { var m = mean.value(); return m.n ? "Average " + (m.s / m.n).toFixed(1) + " out of 10" : ""; };
+    registerTable(entry, c, labels, function () { return base.value(); });
+  }
+
+  function addNumber(grid, q, tag) {
+    var vals = D.responses.map(function (r) { return r.a[q.id]; }).filter(function (v) { return typeof v === "number"; });
+    var entry = card(grid, tr(q.text), tag + " · number");
+    entry.title = tr(q.text); entry.q = q;
+    if (!vals.length) { entry.base.textContent = "No answers yet."; return; }
+    var bins = d3.bin().thresholds(Math.min(10, new Set(vals).size))(vals);
+    var keys = bins.map(function (b) { return b.x0; });
+    var labels = {}; bins.forEach(function (b, i) { labels[b.x0] = i === bins.length - 1 || b.x1 === b.x0 ? b.x0 + "+" : b.x0 + "–" + (b.x1 - (Number.isInteger(b.x1) ? 1 : 0)); });
+    var binOf = function (v) { for (var i = bins.length - 1; i >= 0; i--) if (v >= bins[i].x0) return bins[i].x0; return bins[0].x0; };
+    var dim = ndx.dimension(function (d) { var a = d.r.a[q.id]; return typeof a === "number" ? binOf(a) : -Infinity; });
+    var base = dim.groupAll().reduceSum(function (d) { return typeof d.r.a[q.id] === "number" ? 1 : 0; });
+    rowChart(entry, dim, fixedGroup(dim.group(), keys), labels, function () { return base.value(); }, keys);
+  }
+
+  function addDayChart(grid) {
+    var dim = ndx.dimension(function (d) { return d.day; });
+    var days = [];
+    var ks = dim.group().all().map(function (g) { return g.key; }).filter(Boolean).sort();
+    for (var t = new Date(ks[0] + "T00:00:00Z"); t <= new Date(ks[ks.length - 1] + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + 1)) days.push(t.toISOString().slice(0, 10));
+    var base = dim.groupAll().reduceCount();
+    var entry = card(grid, "Interviews per day", "By the day the interview started; click days to filter", { wide: true });
+    entry.title = "Day";
+    var labels = {}; days.forEach(function (d) { labels[d] = new Date(d + "T00:00:00Z").toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" }); });
+    var c = new dc.BarChart(entry.host).dimension(dim).group(fixedGroup(dim.group(), days))
+      .x(d3.scaleBand()).xUnits(dc.units.ordinal).brushOn(false).elasticY(true).barPadding(0.18).outerPadding(0.05)
+      .margins({ top: 10, right: 8, bottom: 28, left: 36 }).transitionDuration(200)
+      .title(function (d) { return labels[d.key] + ": " + d.value + " interviews"; });
+    c.yAxis().ticks(4);
+    c.xAxis().tickFormat(function (k) { return labels[k]; });
+    entry.days = days;
+    c.ordering(function (d) { return d.key; });
+    registerTable(entry, c, labels, function () { return base.value(); });
+  }
+
+  function addMap(grid) {
+    var entry = card(grid, "Where interviews took place", "Locations rounded to about 100 m. Shows the respondents matching your filters.", { wide: true });
+    entry.host.classList.add("map");
+    mapDim = ndx.dimension(function (d) { return d.r.lat == null ? [999, 999] : [d.r.lat, d.r.lng]; });
+    var btn = el("button", { type: "button", class: "link", text: "Filter to the area shown" });
+    btn.addEventListener("click", function () {
+      var b = map.getBounds();
+      mapDim.filterFunction(function (p) { return p[0] !== 999 && b.contains(p); });
+      entry.reset.hidden = false;
+      dc.redrawAll(); sync();
+    });
+    entry.reset.addEventListener("click", function () { mapDim.filterAll(); entry.reset.hidden = true; dc.redrawAll(); sync(); });
+    entry.card.append(btn);
+    setTimeout(function () {
+      map = L.map(entry.host, { scrollWheelZoom: false });
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "© OpenStreetMap contributors" }).addTo(map);
+      mapLayer = L.layerGroup().addTo(map);
+      drawMap();
+    });
+    charts.push({ kind: "map", entry: entry });
+  }
+  function drawMap() {
+    if (!map) return;
+    mapLayer.clearLayers();
+    var pts = [];
+    ndx.allFiltered().forEach(function (d) {
+      if (d.r.lat == null) return;
+      pts.push([d.r.lat, d.r.lng]);
+      L.circleMarker([d.r.lat, d.r.lng], { radius: 6, weight: 2, color: "#ffffff", fillColor: "#1B4E21", fillOpacity: 0.85 }).addTo(mapLayer);
+    });
+    if (!mapFitted && pts.length) { map.fitBounds(pts, { padding: [24, 24], maxZoom: 15 }); mapFitted = true; }
+  }
+
+  function who(r) {
+    var parts = [];
+    D.definition.questions.forEach(function (q) {
+      if (!q.role) return;
+      var a = r.a[q.id];
+      if (a == null) return;
+      var labels = answerLabels(q);
+      parts.push(labels[a] || a);
+    });
+    return parts.join(", ");
+  }
+
+  function addQuotes(grid, q, tag) {
+    var entry = card(grid, tr(q.text), tag + " · written answers from the respondents matching your filters", { wide: true });
+    entry.title = tr(q.text);
+    var list = el("ul", { class: "quotes" });
+    var more = el("button", { type: "button", class: "link", text: "Show more" });
+    entry.host.append(list, more);
+    entry.quotes = { q: q, list: list, more: more, shown: 8 };
+    more.addEventListener("click", function () { entry.quotes.shown += 12; drawQuotes(entry); });
+    charts.push({ kind: "quotes", entry: entry });
+  }
+  function drawQuotes(entry) {
+    var Q = entry.quotes;
+    var items = ndx.allFiltered().filter(function (d) { var a = d.r.a[Q.q.id]; return typeof a === "string" && a.trim(); });
+    Q.list.textContent = "";
+    items.slice(-Q.shown).reverse().forEach(function (d) {
+      Q.list.append(el("li", {}, [el("q", { text: d.r.a[Q.q.id] }), el("span", { class: "who", text: who(d.r) })]));
+    });
+    entry.base.textContent = items.length + " written answer" + (items.length === 1 ? "" : "s");
+    Q.more.hidden = items.length <= Q.shown;
+    if (!items.length) Q.list.append(el("li", { class: "hint", text: "No written answers match these filters." }));
+  }
+
+  // ---------- keeping everything in step ----------
+  function sync() {
+    var n = all.value(), t = ndx.size();
+    var count = document.getElementById("count");
+    count.textContent = "";
+    if (n === t) count.append("All ", el("strong", { text: String(t) }), " respondents");
+    else count.append(el("strong", { text: String(n) }), " of " + t + " respondents");
+    var chips = document.getElementById("chips");
+    chips.textContent = "";
+    var any = false;
+    charts.forEach(function (entry) {
+      if (entry.kind === "quotes") return drawQuotes(entry.entry);
+      if (entry.kind === "map") { drawMap(); if (mapDim && !entry.entry.reset.hidden) { any = true; chips.append(chip("Map area", function () { mapDim.filterAll(); entry.entry.reset.hidden = true; dc.redrawAll(); sync(); })); } return; }
+      var f = entry.chart.filters();
+      entry.reset.hidden = !f.length;
+      f.forEach(function (v) {
+        any = true;
+        chips.append(chip(short(entry.title) + ": " + (entry.labels[v] || v), function () { entry.chart.filter(v); dc.redrawAll(); }));
+      });
+      var base = entry.baseFn();
+      entry.base.textContent = "Base: " + base + " respondent" + (base === 1 ? "" : "s") + (entry.extra ? " · " + entry.extra() : "");
+      drawTable(entry, base);
+      if (entry.others) drawOthers(entry);
+    });
+    document.getElementById("clear").disabled = !any;
+  }
+  function short(s) { s = String(s || ""); return s.length > 32 ? s.slice(0, 30) + "…" : s; }
+  function chip(text, onRemove) { return el("button", { type: "button", class: "fchip", "aria-label": "Remove filter " + text, on: { click: onRemove } }, [el("span", { text: text }), el("span", { "aria-hidden": "true", text: " ✕" })]); }
+
+  // The table view: the same numbers as the chart, and keyboard-friendly filtering.
+  function drawTable(entry, base) {
+    var open = entry.table.open;
+    var t = el("table", { class: "plaintable" }, [el("thead", {}, [el("tr", {}, [el("th", { text: "Answer" }), el("th", { text: "Respondents" }), el("th", { text: "%" })])])]);
+    var tb = el("tbody");
+    var filters = entry.chart.filters();
+    entry.chart.group().all().forEach(function (g) {
+      var on = filters.indexOf(g.key) >= 0;
+      var b = el("button", { type: "button", class: "link", "aria-pressed": String(on), text: (entry.labels[g.key] != null ? entry.labels[g.key] : g.key), on: { click: function () { entry.chart.filter(g.key); dc.redrawAll(); } } });
+      tb.append(el("tr", {}, [el("td", {}, [b]), el("td", { text: String(g.value) }), el("td", { text: pct(g.value, base) })]));
+    });
+    t.append(tb);
+    entry.table.textContent = "";
+    entry.table.append(el("summary", { text: "Show as a table" }), el("div", { class: "scroll" }, [t]));
+    entry.table.open = open;
+  }
+  function drawOthers(entry) {
+    var O = entry.others, key = O.q.id + "_other";
+    var items = ndx.allFiltered().map(function (d) { return d.r.a[key]; }).filter(function (v) { return typeof v === "string" && v.trim(); });
+    O.summary.textContent = "“Other” answers (" + items.length + ")";
+    O.list.textContent = "";
+    var counts = {};
+    items.forEach(function (v) { var k = v.trim().toLowerCase(); counts[k] = counts[k] || { text: v.trim(), n: 0 }; counts[k].n++; });
+    Object.values(counts).sort(function (a, b) { return b.n - a.n; }).slice(0, 40).forEach(function (c) { O.list.append(el("li", { text: c.text + (c.n > 1 ? " (" + c.n + ")" : "") })); });
+  }
+
+  function size() {
+    charts.forEach(function (entry) {
+      if (!entry.chart) return;
+      var w = entry.host.clientWidth;
+      if (entry.chart instanceof dc.RowChart) entry.chart.width(w).height(entry.chart.group().all().length * 32 + 26);
+      else entry.chart.width(w).height(210);
+      // Thin out date labels so they never overlap: about one per 56px.
+      if (entry.days) { var every = Math.max(1, Math.ceil((entry.days.length * 56) / Math.max(1, w - 44))); entry.chart.xAxis().tickValues(entry.days.filter(function (d, i) { return i % every === 0; })); }
+    });
+    dc.renderAll();
+    if (map) map.invalidateSize();
+    sync();
+  }
+
+  // ---------- CSV of the respondents currently shown ----------
+  function downloadCsv() {
+    var def = D.definition;
+    var head = ["interview_id", "version", "language", "enumerator", "started", "finished", "complete", "lat", "lng"];
+    def.questions.forEach(function (q) { head.push(q.id); if (q.other) head.push(q.id + "_other"); });
+    var lines = [head];
+    ndx.allFiltered().forEach(function (d) {
+      var r = d.r;
+      var row = [r.uid, r.v, r.lang, r.e || "", r.started || "", r.finished || "", r.complete ? "yes" : "no", r.lat == null ? "" : r.lat, r.lng == null ? "" : r.lng];
+      def.questions.forEach(function (q) {
+        var a = r.a[q.id], labels = answerLabels(q);
+        row.push(a == null ? "" : Array.isArray(a) ? a.map(function (x) { return labels[x] || x; }).join("; ") : (labels[a] != null && hasOptions(q) || q.type === "consent" ? labels[a] || a : a));
+        if (q.other) row.push(r.a[q.id + "_other"] || "");
+      });
+      lines.push(row);
+    });
+    var csv = "﻿" + lines.map(function (l) { return l.map(function (v) { v = String(v); return /[",\n;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(","); }).join("\r\n");
+    var a = el("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })), download: formId + (D.test ? "-test" : "") + "-" + new Date().toISOString().slice(0, 10) + ".csv" });
+    document.body.append(a); a.click(); a.remove();
+  }
+
+  if (!formId) app.textContent = "Open Insights from Studio.";
+  else load();
+})();

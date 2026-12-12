@@ -142,6 +142,20 @@ For local work, `FAKE_AI=1 npm run dev` gives the AI buttons canned replies.
   work with current versions, a small map that redraws on each filter change
   replaces it.
 
+**How it is built (step 4).** `/insights/<form-id>` (team only) loads
+`/api/insights/data`: the form, its versions and the consenting interviews
+(refusals are counted, never sent). Defaults to the newest version with answers;
+"all versions together" matches questions by id. Several-answer bases count
+each respondent once (crossfilter's own count is per answer, so a custom
+reducer is used). Every chart has a table view whose answers are buttons, so
+filtering also works from the keyboard. The map redraws with the filters and
+"Filter to the area shown" filters by the visible area. Sample targets are
+stored per form (`form_settings`) and use the formula above. "Download shown
+answers" gives a CSV of the filtered respondents. Studio's "Add 300 made-up test
+answers" fills a form with test answers to try all this before fieldwork; test
+answers never appear in real results. Open-answer grouping with AI and the
+breakdown toggle move to step 5 with the crosstabs.
+
 ## 7. Analysis and models
 
 **In the browser, instant, respecting the filters**

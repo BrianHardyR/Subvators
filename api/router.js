@@ -14,6 +14,7 @@ import * as forms from "./_routes/forms/index.js";
 import * as formGet from "./_routes/forms/get.js";
 import * as formPublish from "./_routes/forms/publish.js";
 import * as formDelete from "./_routes/forms/delete.js";
+import * as formSample from "./_routes/forms/sample-answers.js";
 import * as enumerators from "./_routes/forms/enumerators.js";
 import * as publicForm from "./_routes/public/form.js";
 import * as publicEnumerator from "./_routes/public/enumerator.js";
@@ -37,6 +38,7 @@ const ROUTES = {
   "forms/get": formGet,
   "forms/publish": formPublish,
   "forms/delete": formDelete,
+  "forms/sample-answers": formSample,
   "forms/enumerators": enumerators,
   "public/form": publicForm,
   "public/enumerator": publicEnumerator,
