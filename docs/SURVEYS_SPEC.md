@@ -1,0 +1,277 @@
+# Subvators Surveys: specification
+
+Status: agreed direction, December 2026. Nothing is built yet.
+
+Subvators Surveys adds questionnaires, live results and analysis to the
+Subvators website. It replaces the outside survey app used for the Bidibidi FM
+and REF-FMKK impact assessments, which Subvators could not access once its
+password expired.
+
+## 1. Decisions already made
+
+| Topic | Decision |
+| --- | --- |
+| Where it lives | This repository and the same Vercel project as the website. |
+| Hosting plan | Vercel Hobby. Use is non-commercial: questionnaires only. |
+| Who creates forms | The Subvators team. |
+| Who answers | Mostly on mobile phones. Every screen is designed for a phone first. |
+| Languages | English by default. Each form can add more languages. |
+| Software | Open source only, plus Vercel and the Anthropic API for AI drafting. No other hosted services. |
+| AI | Claude Opus 5.5 through the Anthropic API, with a key the team creates. |
+
+## 2. Parts and addresses
+
+All parts share the website's colours, fonts and design rules (`DESIGN.md`).
+
+| Part | Address | Who uses it |
+| --- | --- | --- |
+| Website | `/` | Public, unchanged |
+| Form | `/s/<form-id>` | Respondents, or enumerators interviewing them |
+| Studio | `/studio` | Team: create, translate, test and publish forms; manage enumerator codes |
+| Insights | `/insights/<form-id>` | Team: live progress, dashboard, analysis, models, exports |
+| API | `/api/*` | Vercel Functions used by the parts above |
+
+Studio and Insights need a team login. Forms are reached by link.
+
+## 3. Vercel Hobby limits that shape the design
+
+Checked against Vercel's documentation in December 2026.
+
+| Resource (per month) | Hobby allowance | Design response |
+| --- | --- | --- |
+| Function calls | 1,000,000 | No concern |
+| Function CPU | 4 hours | Statistics run in the browser where possible; models run on demand only |
+| Function length | 5 minutes per call | AI drafting streams its reply |
+| Blob storage | 1 GB | Text answers only, no photos or audio |
+| Blob uploads and listings | 2,000 | The main limit (see below) |
+| Blob reads | 10,000 | Insights caches data; refreshes at most every few minutes |
+| Scheduled jobs | Once a day at most | Nightly summary only |
+| Logs | 1 hour | The app records its own errors |
+
+Going over a limit locks that feature for 30 days and Hobby cannot buy more.
+The app therefore counts its own Blob uploads, warns the team at 70% and 90%,
+and stops sending before the limit. Phones keep unsent answers until sending is
+allowed again.
+
+**Upload budget in practice:**
+- Interviewer-led forms send each phone's waiting interviews as one file per
+  send. 25 enumerators sending a few times a day for 3 days use a few hundred
+  uploads for about 1,000 interviews.
+- Self-completed forms cost one upload per respondent, because each respondent
+  sends once from their own phone. Allow about 1,500 self-completed responses
+  a month across all forms.
+- If either is too tight later, the fix is the Pro plan, not a redesign.
+
+## 4. Form creation (Studio)
+
+1. **Start** from a Word or PDF document, pasted text, or a short description.
+2. **AI drafts the form** (Claude Opus 5.5, structured output that must match
+   the form format in section 8):
+   - each question with its type and options
+   - follow-up questions shown only when they apply
+   - "Other, please specify" where needed
+   - one-tap blocks for consent and standard respondent details: gender, age
+     band, location, refugee or host status, interview language
+3. **AI review notes**, which the team accepts or ignores. For example: a
+   question with no answer scale (REF-FMKK Q15), or one that asks two things at
+   once.
+4. **Edit on screen.** Questions appear as respondents will see them. Tap to
+   change wording or options, allow several answers, set "only show if",
+   reorder or delete. "Add a question about…" drafts a new one with AI.
+5. **Languages.** English is the default. Adding a language lets AI draft every
+   text in it. Each translated text is marked "needs check" until a team member
+   confirms it. A form cannot be published with unchecked translations unless
+   the team overrides it.
+6. **Mode**, chosen per form:
+   - **Interviewer-led:** enumerators sign in with a code issued in Studio.
+     Location is recorded, rounded to about 100 m.
+   - **Self-completion:** anyone with the link answers on their own phone. No
+     location is recorded. Repeat answers from the same phone are flagged, not
+     blocked.
+7. **Sample targets.** Enter population, margin of error and confidence, and
+   optionally a split by group (for example gender). The app uses the formula
+   from Lucy's sample-size report:
+   `n = Z² × p(1 − p) / e²`, adjusted `n / (1 + (n − 1) / N)`, with p = 0.5.
+8. **Test** the form on a phone. Test answers are kept apart from real data.
+9. **Publish.** Once answers exist, any edit creates a new version. Answers
+   always record the version they came from, so results never mix two
+   wordings of a question.
+
+## 5. Answering a form (phone first)
+
+- One question per screen, large tap targets, progress bar, back button.
+- Language picker on the first screen; enumerators can switch mid-interview.
+- Consent first. "No" ends the form and records only that consent was
+  declined.
+- Screening questions can end a form early (Bidibidi: "Do you listen?").
+  Early finishes are kept and marked incomplete.
+- **Works without signal.** The form is cached on the phone and answers are
+  saved there until they can be sent. A counter shows how many are waiting.
+- Interviewer-led phones should send at least daily. iPhones can clear stored
+  data from a web app that goes unused, and the app warns when interviews are
+  waiting.
+- Answers are stored as option codes, not text. Translated forms therefore
+  combine into one set of results.
+
+## 6. Insights: live progress and dashboard
+
+**Live progress, during fieldwork**
+- interviews received, complete and incomplete
+- progress against each sample target (for example women 366 of 366)
+- per-enumerator counts and last send time
+- map of interview locations (rounded), for interviewer-led forms
+
+**Dashboard: click to filter**
+- Built on dc.js, crossfilter and D3, the approach shown in the working demo
+  of December 2026.
+- One chart per question, generated from the form definition.
+- Clicking any answer filters every chart. Filters show as removable chips with
+  a live count ("101 of 920 respondents").
+- Several-answer questions are handled correctly; their percentages are stated
+  as "of respondents" and may add up to more than 100%.
+- Every chart states its base: the respondents matching the other filters.
+- Open answers appear as a filtered list of quotes. "Other, please specify"
+  answers are grouped, by hand or with AI suggestions.
+- Breakdown toggle: show a chart split by gender, age band or location.
+- Map that filters with the charts. dc.leaflet (Apache-2.0) is the first
+  choice; it was written for older versions of D3 and Leaflet, so if it does not
+  work with current versions, a small map that redraws on each filter change
+  replaces it.
+
+## 7. Analysis and models
+
+**In the browser, instant, respecting the filters**
+- Crosstab of any two questions, with chi-square test and Cramér's V.
+- Spearman correlation between ordered answers (frequency, scales, 0 to 10).
+- Correlation grid of key questions, adjusted for multiple tests
+  (Benjamini–Hochberg), with the adjustment stated.
+- Warnings when groups are too small for a test to be trusted.
+- Probability maths from jStat (MIT, per its repository).
+
+**Models, on a Vercel Python function, run on request**
+- statsmodels, SciPy, pandas and NumPy (all BSD). Measured at 262 MB
+  installed, within Vercel's 500 MB limit for Python functions. After an idle
+  spell the first run waits about 3 seconds while the libraries load. A model on
+  920 respondents then fits in about 0.02 seconds.
+- The team picks an outcome and factors from menus. The model follows the
+  outcome's question type:
+
+| Outcome type | Model | Result |
+| --- | --- | --- |
+| Yes or no | Logistic regression | Odds ratios with 95% confidence intervals |
+| Ordered scale | Ordinal logistic regression | Odds ratios for a higher answer |
+| 0 to 10 score | Linear regression | Difference in points per factor |
+| One answer of a several-answers question | Logistic regression per answer | One row per answer |
+
+- Each result shows how many respondents it used, how many were dropped for
+  missing answers, and warnings for too few cases or overlapping factors.
+- Optional weighting to known population shares (for example Bidibidi's gender
+  split of 34% women against 39% interviewed).
+- Results are worded "associated with", never "caused by". Every result notes
+  that the sample was quota-based, so p-values are approximate.
+- Optional: Claude drafts a plain-English paragraph from a model's results
+  table. Only the table is sent, never individual answers.
+
+## 8. Data
+
+**Form definition** (stored per published version):
+
+```json
+{
+  "id": "ref-fmkk-2026",
+  "version": 3,
+  "mode": "interviewer",
+  "languages": ["en", "sw"],
+  "title": { "en": "REF-FMKK listener survey", "sw": "..." },
+  "targets": { "by": "gender", "groups": { "female": 366, "male": 698 } },
+  "questions": [
+    { "id": "q1", "type": "one", "required": true,
+      "text": { "en": "How often do you listen to REF-FMKK?" },
+      "options": [ { "id": "daily", "label": { "en": "Daily" } } ] },
+    { "id": "q2", "type": "many", "other": true, "text": { "en": "..." }, "options": [] },
+    { "id": "q6b", "type": "many", "showIf": { "q6": "yes" }, "text": { "en": "..." }, "options": [] }
+  ]
+}
+```
+
+Question types: `one`, `many`, `text`, `number`, `scale` (labelled points),
+`score` (0 to 10), `consent`, `location`. A role (`gender`, `age`, `place`,
+`status`) marks the questions that drive targets and breakdowns.
+
+**Answer record:**
+
+```json
+{
+  "uid": "made on the phone, prevents double counting",
+  "form": "ref-fmkk-2026", "version": 3, "lang": "en",
+  "started": "...", "finished": "...", "complete": true, "consent": true,
+  "enumerator": "code id or null", "lat": 3.384, "lng": 31.392,
+  "answers": { "q1": "daily", "q2": ["radio", "phone"], "q2_other": "car radio" }
+}
+```
+
+**Storage:** a private Vercel Blob store, reachable only through the API.
+Form versions are JSON files; answers arrive as batch files. Insights reads
+them through an authenticated function and caches the combined data.
+
+**Privacy:**
+- no names or phone numbers unless a form explicitly asks
+- locations rounded to about 100 m, and only for interviewer-led forms
+- the team can delete any answer, and a whole form's data
+- exports are CSV, generated on request, never public
+
+## 9. Logins and keys
+
+- **Team:** a small list of team members, with hashed passwords kept in a Vercel
+  environment variable, and signed session cookies.
+- **Enumerators:** a code per person per form, issued and withdrawn in Studio.
+- **Anthropic API key:** created by Subvators in the Claude Console and stored
+  only as the Vercel environment variable `ANTHROPIC_API_KEY`. Used only by
+  server functions. Set a monthly spend limit in the Console.
+  - Estimated cost: about $0.20 to $0.30 to draft a full form from a document,
+    and a few cents for each translation pass, added question or results
+    explanation. These are estimates, to be measured during testing.
+
+## 10. Open-source parts
+
+| Part | Licence | Use |
+| --- | --- | --- |
+| dc.js 4.2.7 | Apache-2.0 | Linked dashboard charts |
+| crossfilter2 1.5.4 | Apache-2.0 | Filtering engine |
+| D3 7 | ISC | Chart drawing |
+| Leaflet 1.9.4 | BSD-2-Clause | Map |
+| dc.leaflet 0.5.6 | Apache-2.0 | Map linked to filters (if compatible) |
+| jStat 1.9.6 | MIT | Test statistics in the browser |
+| statsmodels, SciPy, pandas, NumPy | BSD | Models |
+| @vercel/blob 2.9 | Apache-2.0 | Storage client |
+| @anthropic-ai/sdk 1.20 | Apache-2.0 | AI drafting |
+| Besley, Figtree | SIL Open Font License | Brand fonts, served from the site so forms work offline |
+
+Libraries are copied into the repository at pinned versions, so the site never
+depends on another site at run time. dc.js is looking for new maintainers; it
+is stable, and the pinned copy can be maintained here if needed.
+
+## 11. Build order
+
+1. **Foundation:** API layout, team login, Blob store, upload counter.
+2. **Forms:** form format, phone form with offline saving, languages, consent
+   and screening, sending.
+3. **Studio:** create, edit, AI drafting and translation, testing, publishing,
+   enumerator codes, sample targets.
+4. **Insights:** live progress, click-to-filter dashboard, map, exports.
+5. **Analysis:** crosstabs and correlations in the browser; models on the
+   Python function; optional AI explanations.
+6. **Pilot:** rebuild the REF-FMKK questionnaire and test it on real phones
+   without signal, before any fieldwork.
+
+Each step is tested on phone and desktop widths before the next begins. The
+public website stays unchanged throughout.
+
+## 12. Still open
+
+- Phones used by enumerators: Android, iPhone or a mix.
+- Team members who need Studio and Insights logins.
+- Which outcomes Lucy most wants to explain in models (Q8 impact and Q15
+  recommendation are the likely first).
+- Whether to request the raw Bidibidi and Kakuma data from the previous
+  developer, so the new dashboard can be checked against the published report.
