@@ -1,10 +1,11 @@
-// POST /api/auth/login {email, password} - team sign-in. Slows down repeated failures.
+// POST /api/auth/login {email, password} - team sign-in, including the break-glass admin.
 import { db } from "../_lib/db.js";
-import { checkPassword, makeSessionCookie, teamUsers } from "../_lib/auth.js";
+import { BREAKGLASS, checkPassword, fingerprint, hashPassword, makeSessionCookie, sameText } from "../_lib/auth.js";
 import { json, error, readJson, isSecure, clientKey, logEvent } from "../_lib/http.js";
 
 const WINDOW_MINUTES = 15;
 const MAX_FAILURES = 8;
+const DUMMY = "scrypt$cGFkZGluZ3BhZGRpbmc$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
 export async function POST(request) {
   let body;
@@ -19,13 +20,38 @@ export async function POST(request) {
   const recent = Number((await c.execute({ sql: "SELECT COUNT(*) AS n FROM login_attempts WHERE key = ? AND at > ?", args: [key, since] })).rows[0].n);
   if (recent >= MAX_FAILURES) return error(429, `Too many attempts. Try again in ${WINDOW_MINUTES} minutes.`);
 
-  const user = teamUsers().find((u) => u.email.toLowerCase() === email);
-  const ok = user ? await checkPassword(password, user.hash) : await checkPassword(password, "scrypt$x$x").then(() => false);
+  let row = (await c.execute({ sql: "SELECT * FROM team_users WHERE email = ?", args: [email] })).rows[0];
+  let ok = false;
+
+  if (email === BREAKGLASS) {
+    const envPassword = process.env.BREAKGLASS_PASSWORD || "";
+    const fresh = envPassword.length >= 16 && (!row || row.env_fingerprint !== fingerprint(envPassword));
+    if (fresh && sameText(password, envPassword)) {
+      // First use, or the Vercel value was changed to recover access: accept it once, force a new password.
+      const hash = await hashPassword(envPassword);
+      await c.execute({
+        sql: `INSERT INTO team_users (email, name, role, hash, must_reset, env_fingerprint, created_by)
+              VALUES (?, 'Break-glass admin', 'admin', ?, 1, ?, 'vercel')
+              ON CONFLICT(email) DO UPDATE SET hash = excluded.hash, must_reset = 1, disabled = 0, role = 'admin',
+                env_fingerprint = excluded.env_fingerprint, pw_version = pw_version + 1,
+                updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+        args: [BREAKGLASS, hash, fingerprint(envPassword)],
+      });
+      row = (await c.execute({ sql: "SELECT * FROM team_users WHERE email = ?", args: [email] })).rows[0];
+      await logEvent(c, "warn", "break-glass password from Vercel used", {});
+      ok = true;
+    }
+  }
+  if (!ok) ok = row && !Number(row.disabled) ? await checkPassword(password, row.hash) : await checkPassword(password, DUMMY).then(() => false);
+
   if (!ok) {
     await c.execute({ sql: "INSERT INTO login_attempts (key) VALUES (?)", args: [key] });
     await logEvent(c, "warn", "failed sign-in", { email });
     return error(401, "That email and password don't match.");
   }
   await c.execute({ sql: "DELETE FROM login_attempts WHERE key = ? OR at < ?", args: [key, since] });
-  return json({ email: user.email, name: user.name || user.email }, 200, { "set-cookie": makeSessionCookie(user, isSecure(request)) });
+  return json(
+    { email: row.email, name: row.name, role: row.role, mustReset: Boolean(Number(row.must_reset)) },
+    200, { "set-cookie": makeSessionCookie(row, isSecure(request)) },
+  );
 }

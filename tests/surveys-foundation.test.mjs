@@ -1,5 +1,6 @@
-// Step 1 tests: migrations, health check, team sign-in. Run with: npm test
-import { test, before, after } from "node:test";
+// Step 1 tests: migrations, health check, break-glass admin, forced password change, team management.
+// Run with: npm test
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,83 +9,156 @@ import { join } from "node:path";
 const dir = mkdtempSync(join(tmpdir(), "sv-test-"));
 process.env.DATABASE_FILE = join(dir, "test.db");
 process.env.SESSION_SECRET = "test-secret-that-is-long-enough-1234567890";
+process.env.BREAKGLASS_PASSWORD = "vercel-breakglass-value-0001";
 delete process.env.TURSO_DATABASE_URL;
 
-const { hashPassword } = await import("../api/_lib/auth.js");
 const { db, resetForTests } = await import("../api/_lib/db.js");
+const { MIGRATIONS } = await import("../api/_lib/migrations.js");
 const health = await import("../api/health.js");
 const login = await import("../api/auth/login.js");
 const me = await import("../api/auth/me.js");
 const logout = await import("../api/auth/logout.js");
+const password = await import("../api/auth/password.js");
+const team = await import("../api/team/index.js");
+const update = await import("../api/team/update.js");
 
-const base = "https://subvators.test";
-const post = (path, body, headers = {}) => new Request(base + path, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.5", ...headers } });
-const cookieOf = (res) => (res.headers.get("set-cookie") || "").split(";")[0];
-
-before(async () => {
-  process.env.TEAM_USERS = JSON.stringify([{ email: "lucy@example.org", name: "Lucy", hash: await hashPassword("correct horse battery") }]);
-});
 after(() => { resetForTests(); rmSync(dir, { recursive: true, force: true }); });
 
-test("health check creates every table and reports the schema version", async () => {
-  const res = await health.GET(new Request(base + "/api/health"));
-  const body = await res.json();
-  assert.equal(res.status, 200);
-  assert.deepEqual(body, { ok: true, database: "reachable", schema: 1, expected: 1 });
-  const c = await db();
-  const tables = (await c.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")).rows.map((r) => r.name);
-  for (const t of ["forms", "form_versions", "enumerators", "responses", "login_attempts", "app_log", "_migrations"]) assert.ok(tables.includes(t), t);
+const base = "https://subvators.test";
+let ip = 1;
+const req = (path, body, cookie, fixedIp) => new Request(base + path, {
+  method: body === undefined ? "GET" : "POST",
+  body: body === undefined ? undefined : JSON.stringify(body),
+  headers: { "content-type": "application/json", "x-forwarded-for": fixedIp || `203.0.113.${ip++}`, ...(cookie ? { cookie } : {}) },
 });
+const cookieOf = (res) => (res.headers.get("set-cookie") || "").split(";")[0];
+const signIn = (email, pw) => login.POST(req("/api/auth/login", { email, password: pw }));
 
-test("migrations are applied once only", async () => {
+test("health check applies every migration", async () => {
+  const res = await health.GET(req("/api/health"));
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ok: true, database: "reachable", schema: MIGRATIONS.length, expected: MIGRATIONS.length });
+  const c = await db();
+  const tables = (await c.execute("SELECT name FROM sqlite_master WHERE type = 'table'")).rows.map((r) => r.name);
+  for (const t of ["forms", "form_versions", "enumerators", "responses", "team_users", "login_attempts", "app_log"]) assert.ok(tables.includes(t), t);
   resetForTests();
-  await health.GET(new Request(base + "/api/health"));
-  const c = await db();
-  assert.equal(Number((await c.execute("SELECT COUNT(*) AS n FROM _migrations")).rows[0].n), 1);
+  await health.GET(req("/api/health"));
+  assert.equal(Number((await (await db()).execute("SELECT COUNT(*) AS n FROM _migrations")).rows[0].n), MIGRATIONS.length);
 });
 
-test("sign-in works, the session is recognised, and sign-out clears it", async () => {
-  const res = await login.POST(post("/api/auth/login", { email: "Lucy@Example.org", password: "correct horse battery" }));
+let adminCookie;
+
+test("break-glass: the Vercel password works once and forces a new password", async () => {
+  const first = await signIn("breakglass", process.env.BREAKGLASS_PASSWORD);
+  assert.equal(first.status, 200);
+  const body = await first.json();
+  assert.equal(body.mustReset, true);
+  assert.match(first.headers.get("set-cookie"), /HttpOnly.*SameSite=Lax.*Secure|HttpOnly; SameSite=Lax; Max-Age=\d+; Secure/);
+
+  // Until the password is changed, nothing else is allowed.
+  const blocked = await team.GET(req("/api/team", undefined, cookieOf(first)));
+  assert.equal(blocked.status, 403);
+
+  // Weak or reused passwords are refused.
+  const weak = await password.POST(req("/api/auth/password", { current: process.env.BREAKGLASS_PASSWORD, next: "short" }, cookieOf(first)));
+  assert.equal(weak.status, 400);
+  const reuse = await password.POST(req("/api/auth/password", { current: process.env.BREAKGLASS_PASSWORD, next: process.env.BREAKGLASS_PASSWORD }, cookieOf(first)));
+  assert.equal(reuse.status, 400);
+
+  const changed = await password.POST(req("/api/auth/password", { current: process.env.BREAKGLASS_PASSWORD, next: "a long new admin passphrase" }, cookieOf(first)));
+  assert.equal(changed.status, 200);
+  adminCookie = cookieOf(changed);
+
+  // The old session no longer works, the Vercel value no longer works, the new password does.
+  assert.equal((await me.GET(req("/api/auth/me", undefined, cookieOf(first)))).status, 401);
+  assert.equal((await signIn("breakglass", process.env.BREAKGLASS_PASSWORD)).status, 401);
+  const again = await signIn("breakglass", "a long new admin passphrase");
+  assert.equal(again.status, 200);
+  assert.equal((await again.json()).mustReset, false);
+});
+
+test("break-glass recovery: changing the Vercel value works once more", async () => {
+  process.env.BREAKGLASS_PASSWORD = "vercel-breakglass-value-0002";
+  const res = await signIn("breakglass", "vercel-breakglass-value-0002");
   assert.equal(res.status, 200);
-  const setCookie = res.headers.get("set-cookie");
-  assert.match(setCookie, /HttpOnly/); assert.match(setCookie, /Secure/); assert.match(setCookie, /SameSite=Lax/);
-  const who = await me.GET(new Request(base + "/api/auth/me", { headers: { cookie: cookieOf(res) } }));
-  assert.equal(who.status, 200);
-  assert.equal((await who.json()).name, "Lucy");
-  const out = await logout.POST(new Request(base + "/api/auth/logout", { method: "POST" }));
-  assert.match(out.headers.get("set-cookie"), /Max-Age=0/);
+  assert.equal((await res.json()).mustReset, true);
+  const changed = await password.POST(req("/api/auth/password", { current: "vercel-breakglass-value-0002", next: "another long admin passphrase" }, cookieOf(res)));
+  assert.equal(changed.status, 200);
+  adminCookie = cookieOf(changed);
+  // The earlier password no longer works after recovery.
+  assert.equal((await signIn("breakglass", "a long new admin passphrase")).status, 401);
 });
 
-test("wrong passwords and unknown people are refused with the same message", async () => {
-  const a = await login.POST(post("/api/auth/login", { email: "lucy@example.org", password: "wrong" }));
-  const b = await login.POST(post("/api/auth/login", { email: "nobody@example.org", password: "wrong" }));
+test("a short Vercel value is never accepted", async () => {
+  const saved = process.env.BREAKGLASS_PASSWORD;
+  process.env.BREAKGLASS_PASSWORD = "too-short";
+  assert.equal((await signIn("breakglass", "too-short")).status, 401);
+  process.env.BREAKGLASS_PASSWORD = saved;
+});
+
+test("admins add members, who must change their temporary password", async () => {
+  const add = await team.POST(req("/api/team", { name: "Lucy Den Teuling", email: "Lucy@Example.org", role: "admin" }, adminCookie));
+  assert.equal(add.status, 201);
+  const { temporaryPassword } = await add.json();
+  assert.match(temporaryPassword, /^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/);
+  assert.equal((await team.POST(req("/api/team", { name: "Lucy", email: "lucy@example.org" }, adminCookie))).status, 409);
+
+  const first = await signIn("lucy@example.org", temporaryPassword);
+  assert.equal((await first.json()).mustReset, true);
+  const changed = await password.POST(req("/api/auth/password", { current: temporaryPassword, next: "green hills of yumbe" }, cookieOf(first)));
+  assert.equal(changed.status, 200);
+  const list = await team.GET(req("/api/team", undefined, cookieOf(changed)));
+  assert.equal(list.status, 200);
+  assert.equal((await list.json()).members.length, 2);
+});
+
+test("members cannot manage the team", async () => {
+  const add = await team.POST(req("/api/team", { name: "Field Lead", email: "lead@example.org" }, adminCookie));
+  const { temporaryPassword } = await add.json();
+  const first = await signIn("lead@example.org", temporaryPassword);
+  const changed = await password.POST(req("/api/auth/password", { current: temporaryPassword, next: "a sensible member passphrase" }, cookieOf(first)));
+  assert.equal((await team.GET(req("/api/team", undefined, cookieOf(changed)))).status, 403);
+});
+
+test("reset and disable end existing sessions at once", async () => {
+  const s = await signIn("lead@example.org", "a sensible member passphrase");
+  const cookie = cookieOf(s);
+  const r = await update.POST(req("/api/team/update", { email: "lead@example.org", action: "reset" }, adminCookie));
+  assert.equal(r.status, 200);
+  const { temporaryPassword } = await r.json();
+  assert.equal((await me.GET(req("/api/auth/me", undefined, cookie))).status, 401);
+  assert.equal((await signIn("lead@example.org", "a sensible member passphrase")).status, 401);
+  assert.equal((await (await signIn("lead@example.org", temporaryPassword)).json()).mustReset, true);
+
+  assert.equal((await update.POST(req("/api/team/update", { email: "lead@example.org", action: "disable" }, adminCookie))).status, 200);
+  assert.equal((await signIn("lead@example.org", temporaryPassword)).status, 401);
+});
+
+test("admins cannot lock themselves out", async () => {
+  const self = await update.POST(req("/api/team/update", { email: "breakglass", action: "make-member" }, adminCookie));
+  assert.equal(self.status, 400);
+  const selfDisable = await update.POST(req("/api/team/update", { email: "breakglass", action: "disable" }, adminCookie));
+  assert.equal(selfDisable.status, 400);
+});
+
+test("tampered cookies are refused", async () => {
+  const [name, value] = adminCookie.split("=");
+  const [, mac] = value.split(".");
+  const forged = Buffer.from(JSON.stringify({ email: "breakglass", pv: 99, exp: Date.now() + 1e9 })).toString("base64url");
+  assert.equal((await me.GET(req("/api/auth/me", undefined, `${name}=${forged}.${mac}`))).status, 401);
+});
+
+test("wrong passwords get the same answer for known and unknown people, and repeats are slowed", async () => {
+  const a = await signIn("lucy@example.org", "wrong password here");
+  const b = await signIn("nobody@example.org", "wrong password here");
   assert.equal(a.status, 401); assert.equal(b.status, 401);
   assert.equal((await a.json()).error, (await b.json()).error);
-});
-
-test("a tampered or expired cookie is not accepted", async () => {
-  const res = await login.POST(post("/api/auth/login", { email: "lucy@example.org", password: "correct horse battery" }));
-  const [name, value] = cookieOf(res).split("=");
-  const [payload, mac] = value.split(".");
-  const forged = Buffer.from(JSON.stringify({ email: "lucy@example.org", name: "Lucy", exp: Date.now() + 1e9 })).toString("base64url");
-  const r1 = await me.GET(new Request(base + "/api/auth/me", { headers: { cookie: `${name}=${forged}.${mac}` } }));
-  assert.equal(r1.status, 401);
-  const r2 = await me.GET(new Request(base + "/api/auth/me", { headers: { cookie: `${name}=${payload}.x${mac.slice(1)}` } }));
-  assert.equal(r2.status, 401);
-});
-
-test("someone removed from the team loses access straight away", async () => {
-  const res = await login.POST(post("/api/auth/login", { email: "lucy@example.org", password: "correct horse battery" }));
-  const saved = process.env.TEAM_USERS;
-  process.env.TEAM_USERS = "[]";
-  const r = await me.GET(new Request(base + "/api/auth/me", { headers: { cookie: cookieOf(res) } }));
-  process.env.TEAM_USERS = saved;
-  assert.equal(r.status, 401);
-});
-
-test("repeated failures are slowed down", async () => {
-  const req = () => post("/api/auth/login", { email: "lucy@example.org", password: "nope" }, { "x-forwarded-for": "198.51.100.9" });
   let last;
-  for (let i = 0; i < 9; i++) last = await login.POST(req());
+  for (let i = 0; i < 9; i++) last = await login.POST(req("/api/auth/login", { email: "lucy@example.org", password: "nope nope nope" }, null, "198.51.100.9"));
   assert.equal(last.status, 429);
+});
+
+test("sign-out clears the cookie", async () => {
+  const out = await logout.POST(req("/api/auth/logout", {}));
+  assert.match(out.headers.get("set-cookie"), /Max-Age=0/);
 });

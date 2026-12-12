@@ -213,6 +213,7 @@ Tables:
 | `form_versions` | Every saved version of a form's definition (JSON), draft or published |
 | `enumerators` | Enumerator codes per form (hashed), active or withdrawn |
 | `responses` | One row per interview: the answer record above, plus received time and a test flag |
+| `team_users` | Team members: name, role, password hash, must-change-password flag |
 | `login_attempts` | Recent failed sign-ins, used to slow down password guessing |
 | `app_log` | Errors and notable events, since Vercel keeps logs for one hour only |
 
@@ -228,8 +229,18 @@ SQLite host.
 
 ## 9. Logins and keys
 
-- **Team:** a small list of team members, with hashed passwords kept in a Vercel
-  environment variable, and signed session cookies.
+- **Team:** team members are stored in the database with scrypt password
+  hashes. Sessions are signed cookies (`SESSION_SECRET`) and are re-checked on
+  every request, so a disabled person or a changed password ends them at once.
+- **Break-glass admin:** no terminal is needed to set up access. Set
+  `BREAKGLASS_PASSWORD` (16 or more characters) in Vercel, then sign in at
+  `/studio` with the name `breakglass`. A new password is forced at once and
+  only its hash is stored; the Vercel value then stops working. Changing the
+  Vercel value later recovers access the same way.
+- **Adding people:** admins add team members in `/studio`. Each gets a
+  temporary password, shown once, that must be changed at first sign-in.
+  Admins can reset passwords, disable people and change roles; the last
+  active admin cannot be removed.
 - **Enumerators:** a code per person per form, issued and withdrawn in Studio.
 - **Anthropic API key:** created by Subvators in the Claude Console and stored
   only as the Vercel environment variable `ANTHROPIC_API_KEY`. Used only by
@@ -276,7 +287,6 @@ public website stays unchanged throughout.
 ## 12. Still open
 
 - Phones used by enumerators: Android, iPhone or a mix.
-- Team members who need Studio and Insights logins.
 - Which outcomes Lucy most wants to explain in models (Q8 impact and Q15
   recommendation are the likely first).
 - Whether to request the raw Bidibidi and Kakuma data from the previous

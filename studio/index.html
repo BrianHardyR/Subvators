@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="robots" content="noindex">
+    <title>Studio - Subvators Hub</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Besley:wght@500&family=Figtree:wght@400;600&display=swap">
+    <link rel="stylesheet" href="/studio/studio.css">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="/"><img src="/images/logo.PNG" alt="" width="40" height="40"><span>Subvators Hub <small>Studio</small></span></a>
+      <button class="link" type="button" id="signout" hidden>Sign out</button>
+    </header>
+
+    <main class="wrap">
+      <p class="status" id="loading">Loading…</p>
+
+      <!-- Sign in -->
+      <section class="panel" id="view-login" hidden>
+        <h1>Sign in</h1>
+        <p class="lead">For the Subvators team. First time here? Use the name <strong>breakglass</strong> and the break-glass password set in Vercel.</p>
+        <form id="form-login" novalidate>
+          <label for="login-email">Email</label>
+          <input id="login-email" name="email" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+          <label for="login-password">Password</label>
+          <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+          <p class="error" id="login-error" role="alert" hidden></p>
+          <button class="button" type="submit">Sign in</button>
+        </form>
+      </section>
+
+      <!-- Forced password change -->
+      <section class="panel" id="view-reset" hidden>
+        <h1>Choose a new password</h1>
+        <p class="lead">You signed in with a temporary password. Choose your own before continuing. Use at least 12 characters; a short sentence works well.</p>
+        <form id="form-reset" novalidate>
+          <label for="reset-current">Temporary password</label>
+          <input id="reset-current" type="password" autocomplete="current-password" required>
+          <label for="reset-next">New password</label>
+          <input id="reset-next" type="password" autocomplete="new-password" minlength="12" required>
+          <label for="reset-again">New password again</label>
+          <input id="reset-again" type="password" autocomplete="new-password" minlength="12" required>
+          <p class="error" id="reset-error" role="alert" hidden></p>
+          <button class="button" type="submit">Save new password</button>
+        </form>
+      </section>
+
+      <!-- Signed in -->
+      <section id="view-home" hidden>
+        <h1 id="hello">Studio</h1>
+        <p class="lead">Forms and results will appear here as they are built. For now you can manage who has access.</p>
+
+        <section class="panel" id="team-panel" hidden>
+          <h2>Team</h2>
+          <ul class="members" id="members"></ul>
+          <h3>Add a team member</h3>
+          <form id="form-add" novalidate>
+            <label for="add-name">Name</label>
+            <input id="add-name" type="text" autocomplete="off" required>
+            <label for="add-email">Email</label>
+            <input id="add-email" type="email" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+            <label class="check"><input id="add-admin" type="checkbox"> Admin (can manage the team)</label>
+            <p class="error" id="add-error" role="alert" hidden></p>
+            <button class="button" type="submit">Add and create temporary password</button>
+          </form>
+        </section>
+
+        <section class="panel notice" id="temp-panel" hidden aria-live="polite">
+          <h2>Temporary password</h2>
+          <p id="temp-for"></p>
+          <p class="temp" id="temp-value"></p>
+          <p>Shown only once. Give it to them in person or by phone. They must choose their own password when they first sign in.</p>
+          <button class="link" type="button" id="temp-done">Done</button>
+        </section>
+      </section>
+    </main>
+
+    <script src="/studio/studio.js"></script>
+  </body>
+</html>

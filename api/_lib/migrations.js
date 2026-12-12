@@ -60,6 +60,25 @@ export const MIGRATIONS = [
       )`,
     ],
   },
+  {
+    id: 2,
+    name: "team members in the database",
+    sql: [
+      `CREATE TABLE team_users (
+        email TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('admin', 'member')),
+        hash TEXT NOT NULL,
+        must_reset INTEGER NOT NULL DEFAULT 1,
+        pw_version INTEGER NOT NULL DEFAULT 1,
+        disabled INTEGER NOT NULL DEFAULT 0,
+        env_fingerprint TEXT,
+        created_by TEXT,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      )`,
+    ],
+  },
 ];
 
 export async function migrate(client) {
