@@ -5,6 +5,7 @@ import { readFile, stat } from "node:fs/promises";
 import { existsSync, mkdirSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { GET as apiGet, POST as apiPost } from "../api/router.js";
+if (process.env.FAKE_AI === "1") { process.env.ANTHROPIC_API_KEY ||= "fake"; await import("./fake-ai.mjs"); }
 
 const root = process.cwd();
 const port = Number(process.env.PORT || 3000);

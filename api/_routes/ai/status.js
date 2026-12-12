@@ -5,7 +5,8 @@ import { db } from "../../_lib/db.js";
 import { requireUser } from "../../_lib/auth.js";
 import { json, error } from "../../_lib/http.js";
 
-export const MODEL = "claude-opus-5-5";
+export { MODEL } from "../../_lib/ai.js";
+import { MODEL } from "../../_lib/ai.js";
 
 export async function GET(request) {
   const { fail } = await requireUser(request, await db());

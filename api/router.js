@@ -3,6 +3,9 @@
 // and vercel.json sends /api/<path> here as ?__path=<path>.
 import * as health from "./_routes/health.js";
 import * as aiStatus from "./_routes/ai/status.js";
+import * as aiDraft from "./_routes/ai/draft.js";
+import * as aiQuestion from "./_routes/ai/question.js";
+import * as aiTranslate from "./_routes/ai/translate.js";
 import * as login from "./_routes/auth/login.js";
 import * as logout from "./_routes/auth/logout.js";
 import * as me from "./_routes/auth/me.js";
@@ -20,6 +23,9 @@ import * as teamUpdate from "./_routes/team/update.js";
 const ROUTES = {
   "health": health,
   "ai/status": aiStatus,
+  "ai/draft": aiDraft,
+  "ai/question": aiQuestion,
+  "ai/translate": aiTranslate,
   "auth/login": login,
   "auth/logout": logout,
   "auth/me": me,

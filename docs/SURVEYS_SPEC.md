@@ -91,6 +91,16 @@ Vercel Blob is no longer needed.
    always record the version they came from, so results never mix two
    wordings of a question.
 
+**How it is built (step 3).** Studio's editor calls three team-only endpoints:
+`/api/ai/draft` (description, pasted questionnaire or PDF up to 3 MB),
+`/api/ai/question` ("Add a question about…") and `/api/ai/translate`. Each asks
+Claude Opus 5.5 for JSON matching a fixed schema (structured outputs, adaptive
+thinking, server-side refusal fallback), then the server tidies ids and runs the
+same checks as a hand-made form. `needsCheck` lists AI-translated languages not
+yet confirmed by a team member; each one is a publishing warning. The team
+shares a cap of 100 AI requests a day. Token counts are written to the app log.
+For local work, `FAKE_AI=1 npm run dev` gives the AI buttons canned replies.
+
 ## 5. Answering a form (phone first)
 
 - One question per screen, large tap targets, progress bar, back button.
@@ -176,6 +186,8 @@ Vercel Blob is no longer needed.
   "version": 3,
   "mode": "interviewer",
   "languages": ["en", "sw"],
+  "languageNames": { "sw": "Kiswahili" },
+  "needsCheck": ["sw"],
   "title": { "en": "REF-FMKK listener survey", "sw": "..." },
   "targets": { "by": "gender", "groups": { "female": 366, "male": 698 } },
   "questions": [

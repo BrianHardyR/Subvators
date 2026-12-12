@@ -70,6 +70,8 @@ export function checkDefinition(def) {
     }
     if (q && q.id) seen.set(q.id, q);
   });
+  if (def.needsCheck !== undefined && !Array.isArray(def.needsCheck)) err("needsCheck must be a list of language codes.");
+  for (const l of Array.isArray(def.needsCheck) ? def.needsCheck : []) if ((langs || []).includes(l)) warnings.push(`The ${l} translation was drafted by AI and hasn't been checked by a team member yet.`);
   if (def.mode === "interviewer" && !def.questions.some((q) => q.type === "consent")) warnings.push("Interviewer-led forms should start with a consent question.");
   return { errors, warnings };
 }
@@ -123,5 +125,5 @@ export function cleanAnswers(def, answers) {
 
 // Strips nothing secret today, but keeps the public shape explicit for the phone form.
 export function publicDefinition(def, version) {
-  return { id: def.id, version, mode: def.mode, languages: def.languages, title: def.title, intro: def.intro || null, questions: def.questions };
+  return { id: def.id, version, mode: def.mode, languages: def.languages, languageNames: def.languageNames || {}, title: def.title, intro: def.intro || null, questions: def.questions };
 }

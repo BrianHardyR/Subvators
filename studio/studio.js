@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
-  var views = ["view-login", "view-reset", "view-home"];
+  var views = ["view-login", "view-reset", "view-home", "view-editor"];
 
   function show(id) {
     $("loading").hidden = true;
@@ -150,6 +150,7 @@
       var acts = document.createElement("div"); acts.className = "acts";
       acts.append(linkTo("/s/" + encodeURIComponent(f.id) + "?preview=" + f.latest, "Test on this phone"));
       if (f.published) acts.append(linkTo("/s/" + encodeURIComponent(f.id), "Open live form"));
+      acts.append(button("Edit", function () { openEditor(f.id); }));
       if (f.published !== f.latest) acts.append(button("Publish version " + f.latest, function () { publish(f, false, li); }));
       if (f.mode === "interviewer" && f.published) acts.append(button("Enumerators", function () { toggleEnumerators(f, li); }));
       li.append(who, acts);
@@ -200,6 +201,10 @@
     });
     box.append(ul, form);
   }
+  function openEditor(id) { show("view-editor"); window.scrollTo(0, 0); if (id) window.SVEditor.open(id); else window.SVEditor.create(); }
+  window.SVEditor.init($("view-editor"), function () { show("view-home"); loadForms(); window.scrollTo(0, 0); });
+  $("new-form").addEventListener("click", function () { openEditor(null); });
+
   $("code-done").addEventListener("click", function () { $("code-panel").hidden = true; $("code-value").textContent = ""; });
 
   $("load-sample").addEventListener("click", async function () {

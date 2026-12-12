@@ -53,7 +53,7 @@
       <!-- Signed in -->
       <section id="view-home" hidden>
         <h1 id="hello">Studio</h1>
-        <p class="lead">Forms and results. The form editor and AI drafting come next; for now you can load the REF-FMKK sample to try a form on a phone.</p>
+        <p class="lead">Create forms with AI, test them on a phone, publish, and hand out enumerator codes. Results dashboards come next.</p>
 
         <section class="panel">
           <h2>Connections</h2>
@@ -67,7 +67,10 @@
           <h2>Forms</h2>
           <ul class="members" id="forms"></ul>
           <p class="error" id="forms-error" role="alert" hidden></p>
-          <button class="button outline" type="button" id="load-sample">Load the REF-FMKK sample form</button>
+          <div class="row">
+            <button class="button" type="button" id="new-form">New form</button>
+            <button class="button outline" type="button" id="load-sample">Load the REF-FMKK sample form</button>
+          </div>
         </section>
 
         <section class="panel" id="team-panel" hidden>
@@ -100,8 +103,12 @@
           <button class="link" type="button" id="code-done">Done</button>
         </section>
       </section>
+
+      <!-- Form editor (studio/editor.js) -->
+      <section id="view-editor" class="editor" hidden></section>
     </main>
 
+    <script src="/studio/editor.js"></script>
     <script src="/studio/studio.js"></script>
   </body>
 </html>

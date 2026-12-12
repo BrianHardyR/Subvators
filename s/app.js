@@ -22,7 +22,7 @@
     (kids || []).forEach(function (k) { if (k) n.append(k); });
     return n;
   }
-  function screen() { app.textContent = ""; for (var i = 0; i < arguments.length; i++) if (arguments[i]) app.append(arguments[i]); window.scrollTo(0, 0); var h = app.querySelector("h1, h2"); if (h) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); } }
+  function screen() { document.documentElement.lang = lang || "en"; document.documentElement.dir = lang === "ar" ? "rtl" : "ltr"; app.textContent = ""; for (var i = 0; i < arguments.length; i++) if (arguments[i]) app.append(arguments[i]); window.scrollTo(0, 0); var h = app.querySelector("h1, h2"); if (h) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); } }
   function tr(t) { if (!t) return ""; if (typeof t === "string") return t; return t[lang] || t[form.languages[0]] || ""; }
   function store(key, value) { try { if (value === undefined) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* private mode */ } }
   function load(key) { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } }
@@ -114,7 +114,7 @@
   // ---------- home ----------
   function langPicker() {
     if (form.languages.length < 2) return null;
-    var names = { en: "English", sw: "Kiswahili", ar: "العربية", fr: "Français", so: "Soomaali", am: "አማርኛ" };
+    var names = Object.assign({ en: "English", sw: "Kiswahili", ar: "العربية", fr: "Français", so: "Soomaali", am: "አማርኛ" }, form.languageNames || {});
     return el("div", {}, [
       el("p", { class: "label", text: "Language" }),
       el("div", { class: "langs", role: "radiogroup" }, form.languages.map(function (l) {
@@ -150,9 +150,19 @@
       el("button", { type: "button", class: "button", text: state ? "Continue the interview" : (form.mode === "interviewer" ? "Start an interview" : "Start"), on: { click: begin } }),
       state ? el("button", { type: "button", class: "link", text: "Discard it and start again", on: { click: function () { state = null; store(draftKey()); begin(); } } }) : null,
       queueBox,
+      iphoneHint(),
       who && who.name ? el("button", { type: "button", class: "link", text: "Not " + who.name + "? Sign out this phone", on: { click: function () { store(tokenKey()); home(); } } }) : null
     );
     refreshQueue();
+  }
+
+  // Safari can delete a website's saved data after about 7 days without a visit, which could include
+  // interviews not yet sent. A form added to the home screen keeps its data, so ask enumerators on iPhone to do that.
+  function iphoneHint() {
+    var ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    var installed = window.navigator.standalone === true || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+    if (!ios || installed || form.mode !== "interviewer") return null;
+    return el("p", { class: "note", text: "On iPhone: tap the Share button, then “Add to Home Screen”, and open the form from there. Otherwise Safari may delete interviews that haven't been sent after about a week." });
   }
 
   function signIn() {

@@ -49,3 +49,48 @@ input[type=text], input[type=email], input[type=password] { font: 16px var(--san
 .plain { list-style: none; padding: 0; margin: 0 0 10px; }
 .plain li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 6px 0; }
 #forms-panel .acts a { font-weight: 600; }
+
+/* ---------- form editor ---------- */
+.row { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: center; }
+.button.outline, a.button.outline { background: var(--white); color: var(--forest); border: 1px solid var(--forest); }
+.button.outline:hover { background: var(--shade); }
+a.button { display: inline-flex; align-items: center; text-decoration: none; }
+select, textarea, input[type=number] { font: 16px var(--sans); padding: 12px; border: 1px solid var(--ink); border-radius: var(--radius); background: var(--white); color: var(--ink); width: 100%; }
+textarea { resize: vertical; line-height: 1.4; }
+.editor { display: grid; gap: 16px; padding-bottom: 96px; }
+.editor h1 { overflow-wrap: anywhere; }
+.editor .back { justify-self: start; }
+.field { display: grid; gap: 4px; margin-top: 12px; }
+.field:first-child { margin-top: 0; }
+.hint { color: var(--muted); font-size: 14px; margin: 0; }
+.label { font-weight: 600; font-size: 14px; margin: 8px 0 4px; }
+.note { font-size: 15px; background: var(--shade); border-radius: var(--radius); padding: 10px 12px; }
+.pair { display: grid; gap: 4px; }
+.pair .source { margin: 0; font-size: 14px; color: var(--muted); border-left: 3px solid var(--line); padding-left: 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.chip { display: inline-flex; flex-direction: column; align-items: flex-start; min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--white); font: 600 14px var(--sans); color: var(--ink); cursor: pointer; }
+.chip[aria-checked=true] { border-color: var(--forest); box-shadow: inset 0 0 0 1px var(--forest); background: var(--shade); }
+.chip small { color: var(--burgundy); font-weight: 600; font-size: 12px; }
+.notes { list-style: none; padding: 0; margin: 0; }
+.notes li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: start; padding: 10px 0; border-top: 1px solid var(--line); }
+.questions { display: grid; gap: 12px; }
+.questions > h2 { margin: 8px 0 0; }
+.qcard { background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+.qhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 8px; }
+.qhead .qid { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; flex: 1 1 140px; }
+.qtools { display: flex; gap: 0 14px; }
+.link.danger { color: var(--burgundy); }
+.link[disabled] { opacity: .4; cursor: default; }
+.grid2 { display: grid; gap: 0 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.options { display: grid; gap: 6px; margin-top: 12px; }
+.optrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.checksrow { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 10px; align-items: center; }
+.checksrow .label, .checksrow .hint { flex-basis: 100%; margin-bottom: 0; }
+.check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 400; font-size: 15px; margin: 0; }
+.more { margin-top: 12px; border-top: 1px dashed var(--line); padding-top: 8px; }
+.more summary { cursor: pointer; font-weight: 600; color: var(--forest); min-height: 44px; display: flex; align-items: center; }
+.problems ul { margin: 0; padding-left: 20px; }
+.bar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 0 10px; align-items: center; padding: 4px 16px 14px; margin: 0 -16px; background: color-mix(in srgb, var(--paper) 94%, transparent); border-top: 1px solid var(--line); }
+.ed-status { flex-basis: 100%; margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+.ed-status.ok { color: var(--forest); font-weight: 600; }
+.ed-status.bad { color: var(--burgundy); font-weight: 600; }
