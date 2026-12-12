@@ -1,0 +1,76 @@
+// Numbered database changes. Never edit one that has shipped: add a new one instead.
+export const MIGRATIONS = [
+  {
+    id: 1,
+    name: "initial tables",
+    sql: [
+      `CREATE TABLE forms (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        mode TEXT NOT NULL CHECK (mode IN ('interviewer', 'self')),
+        status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'closed')),
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      )`,
+      `CREATE TABLE form_versions (
+        form_id TEXT NOT NULL REFERENCES forms(id) ON DELETE CASCADE,
+        version INTEGER NOT NULL,
+        definition TEXT NOT NULL CHECK (json_valid(definition)),
+        status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published')),
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        PRIMARY KEY (form_id, version)
+      )`,
+      `CREATE TABLE enumerators (
+        id TEXT PRIMARY KEY,
+        form_id TEXT NOT NULL REFERENCES forms(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        code_hash TEXT NOT NULL,
+        active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      )`,
+      `CREATE TABLE responses (
+        uid TEXT PRIMARY KEY,
+        form_id TEXT NOT NULL REFERENCES forms(id) ON DELETE CASCADE,
+        version INTEGER NOT NULL,
+        lang TEXT NOT NULL DEFAULT 'en',
+        enumerator_id TEXT REFERENCES enumerators(id) ON DELETE SET NULL,
+        started_at TEXT,
+        finished_at TEXT,
+        complete INTEGER NOT NULL DEFAULT 0,
+        consent INTEGER NOT NULL DEFAULT 0,
+        lat REAL,
+        lng REAL,
+        answers TEXT NOT NULL CHECK (json_valid(answers)),
+        is_test INTEGER NOT NULL DEFAULT 0,
+        received_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      )`,
+      `CREATE INDEX idx_responses_form ON responses (form_id, is_test, received_at)`,
+      `CREATE TABLE login_attempts (
+        key TEXT NOT NULL,
+        at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      )`,
+      `CREATE INDEX idx_login_attempts ON login_attempts (key, at)`,
+      `CREATE TABLE app_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        level TEXT NOT NULL,
+        message TEXT NOT NULL,
+        detail TEXT,
+        at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      )`,
+    ],
+  },
+];
+
+export async function migrate(client) {
+  await client.execute(`CREATE TABLE IF NOT EXISTS _migrations (
+    id INTEGER PRIMARY KEY, name TEXT NOT NULL,
+    applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')))`);
+  const done = new Set((await client.execute("SELECT id FROM _migrations")).rows.map((r) => Number(r.id)));
+  for (const m of MIGRATIONS) {
+    if (done.has(m.id)) continue;
+    // Each migration and its record are applied together, or not at all.
+    await client.batch([...m.sql, { sql: "INSERT INTO _migrations (id, name) VALUES (?, ?)", args: [m.id, m.name] }], "write");
+  }
+  return MIGRATIONS.length;
+}

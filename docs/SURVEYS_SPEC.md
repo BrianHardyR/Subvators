@@ -16,7 +16,8 @@ password expired.
 | Who creates forms | The Subvators team. |
 | Who answers | Mostly on mobile phones. Every screen is designed for a phone first. |
 | Languages | English by default. Each form can add more languages. |
-| Software | Open source only, plus Vercel and the Anthropic API for AI drafting. No other hosted services. |
+| Software | Open-source libraries, Vercel, Turso (database, through the Vercel Marketplace) and the Anthropic API for AI drafting. |
+| Database | Turso (libSQL, an open-source SQLite fork, MIT). Connected to the Vercel project through the Vercel Marketplace. |
 | AI | Claude Opus 5.5 through the Anthropic API, with a key the team creates. |
 
 ## 2. Parts and addresses
@@ -33,34 +34,26 @@ All parts share the website's colours, fonts and design rules (`DESIGN.md`).
 
 Studio and Insights need a team login. Forms are reached by link.
 
-## 3. Vercel Hobby limits that shape the design
+## 3. Hosting and database limits
 
-Checked against Vercel's documentation in December 2026.
+Vercel Hobby, checked against Vercel's documentation in December 2026:
 
 | Resource (per month) | Hobby allowance | Design response |
 | --- | --- | --- |
 | Function calls | 1,000,000 | No concern |
 | Function CPU | 4 hours | Statistics run in the browser where possible; models run on demand only |
 | Function length | 5 minutes per call | AI drafting streams its reply |
-| Blob storage | 1 GB | Text answers only, no photos or audio |
-| Blob uploads and listings | 2,000 | The main limit (see below) |
-| Blob reads | 10,000 | Insights caches data; refreshes at most every few minutes |
-| Scheduled jobs | Once a day at most | Nightly summary only |
-| Logs | 1 hour | The app records its own errors |
+| Scheduled jobs | Once a day at most | Nightly tidy-up only |
+| Logs | 1 hour | The app records its own errors in the database |
 
-Going over a limit locks that feature for 30 days and Hobby cannot buy more.
-The app therefore counts its own Blob uploads, warns the team at 70% and 90%,
-and stops sending before the limit. Phones keep unsent answers until sending is
-allowed again.
+Turso free plan (third-party figures; confirm in the Turso dashboard): several
+gigabytes of storage, about 500 million row reads and 10 million row writes a
+month. A survey of 1,000 interviews uses a few megabytes and a few thousand
+writes, so the database is not the limiting factor. Going over a Vercel Hobby
+limit still locks that feature for 30 days, so Insights caches results instead
+of re-reading the database on every view.
 
-**Upload budget in practice:**
-- Interviewer-led forms send each phone's waiting interviews as one file per
-  send. 25 enumerators sending a few times a day for 3 days use a few hundred
-  uploads for about 1,000 interviews.
-- Self-completed forms cost one upload per respondent, because each respondent
-  sends once from their own phone. Allow about 1,500 self-completed responses
-  a month across all forms.
-- If either is too tight later, the fix is the Pro plan, not a redesign.
+Vercel Blob is no longer needed.
 
 ## 4. Form creation (Studio)
 
@@ -210,9 +203,22 @@ Question types: `one`, `many`, `text`, `number`, `scale` (labelled points),
 }
 ```
 
-**Storage:** a private Vercel Blob store, reachable only through the API.
-Form versions are JSON files; answers arrive as batch files. Insights reads
-them through an authenticated function and caches the combined data.
+**Storage:** the Turso database, reachable only from Vercel Functions using
+`TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`, which the Vercel integration sets.
+Tables:
+
+| Table | Holds |
+| --- | --- |
+| `forms` | One row per form: id, title, mode, status |
+| `form_versions` | Every saved version of a form's definition (JSON), draft or published |
+| `enumerators` | Enumerator codes per form (hashed), active or withdrawn |
+| `responses` | One row per interview: the answer record above, plus received time and a test flag |
+| `login_attempts` | Recent failed sign-ins, used to slow down password guessing |
+| `app_log` | Errors and notable events, since Vercel keeps logs for one hour only |
+
+Database changes are applied by numbered migrations kept in the repository.
+The data can be exported as a single SQLite file and moved to any libSQL or
+SQLite host.
 
 **Privacy:**
 - no names or phone numbers unless a form explicitly asks
@@ -243,7 +249,7 @@ them through an authenticated function and caches the combined data.
 | dc.leaflet 0.5.6 | Apache-2.0 | Map linked to filters (if compatible) |
 | jStat 1.9.6 | MIT | Test statistics in the browser |
 | statsmodels, SciPy, pandas, NumPy | BSD | Models |
-| @vercel/blob 2.9 | Apache-2.0 | Storage client |
+| @libsql/client 0.18 | MIT | Database client |
 | @anthropic-ai/sdk 1.20 | Apache-2.0 | AI drafting |
 | Besley, Figtree | SIL Open Font License | Brand fonts, served from the site so forms work offline |
 
@@ -253,7 +259,7 @@ is stable, and the pinned copy can be maintained here if needed.
 
 ## 11. Build order
 
-1. **Foundation:** API layout, team login, Blob store, upload counter.
+1. **Foundation:** API layout, database migrations, team login, health check.
 2. **Forms:** form format, phone form with offline saving, languages, consent
    and screening, sending.
 3. **Studio:** create, edit, AI drafting and translation, testing, publishing,

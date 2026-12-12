@@ -9,3 +9,6 @@ node_modules/
 *.log
 .env
 .env.*
+scripts/
+tests/
+.data/
