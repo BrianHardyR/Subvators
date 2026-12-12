@@ -1,9 +1,14 @@
 // Plain-language checks of the Vercel settings. Reports names only, never values.
+import { tursoSettings } from "./db.js";
 export function setupProblems() {
   const env = process.env;
   const problems = [];
-  if (env.VERCEL && !env.TURSO_DATABASE_URL) problems.push("TURSO_DATABASE_URL is not set for this deployment. Connect the Turso integration to this project for Preview and Production, then redeploy.");
-  if (env.TURSO_DATABASE_URL && !env.TURSO_AUTH_TOKEN) problems.push("TURSO_AUTH_TOKEN is not set for this deployment.");
+  const turso = tursoSettings(env);
+  if (env.VERCEL && !turso) {
+    const seen = Object.keys(env).filter((k) => /TURSO|LIBSQL|DATABASE|DB_/i.test(k)).sort();
+    problems.push(`No Turso database address is set for this ${env.VERCEL_ENV || ""} deployment. In Vercel, open Storage, select the Turso database, then Connect Project and tick this environment (Preview as well as Production), then redeploy. Database-related settings this deployment can see: ${seen.length ? seen.join(", ") : "none"}.`);
+  }
+  if (turso && !turso.tokenName) problems.push(`${turso.urlName} is set but no matching TURSO_AUTH_TOKEN was found.`);
   if (!env.SESSION_SECRET) problems.push("SESSION_SECRET is not set for this deployment.");
   else if (env.SESSION_SECRET.length < 32) problems.push(`SESSION_SECRET is ${env.SESSION_SECRET.length} characters; it needs at least 32.`);
   if (!env.BREAKGLASS_PASSWORD) problems.push("BREAKGLASS_PASSWORD is not set for this deployment.");

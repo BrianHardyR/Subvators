@@ -31,3 +31,24 @@ test("the router finds handlers by rewritten or plain address", async () => {
   assert.equal((await GET(new Request("https://x.test/api/router?__path=nope"))).status, 404);
   assert.equal((await GET(new Request("https://x.test/api/router?__path=auth/login"))).status, 405);
 });
+
+test("Turso settings are found with or without a prefix", async () => {
+  const { tursoSettings } = await import("../api/_lib/db.js");
+  assert.equal(tursoSettings({}), null);
+  assert.deepEqual(tursoSettings({ TURSO_DATABASE_URL: "libsql://a", TURSO_AUTH_TOKEN: "t" }), { urlName: "TURSO_DATABASE_URL", tokenName: "TURSO_AUTH_TOKEN", url: "libsql://a", authToken: "t" });
+  const p = tursoSettings({ STORAGE_TURSO_DATABASE_URL: "libsql://b", STORAGE_TURSO_AUTH_TOKEN: "u" });
+  assert.deepEqual([p.urlName, p.tokenName, p.url, p.authToken], ["STORAGE_TURSO_DATABASE_URL", "STORAGE_TURSO_AUTH_TOKEN", "libsql://b", "u"]);
+});
+
+test("the missing-database message names settings but never shows values", async () => {
+  const { setupProblems } = await import("../api/_lib/setup.js");
+  const saved = { ...process.env };
+  try {
+    for (const k of Object.keys(process.env)) if (/TURSO|LIBSQL/.test(k)) delete process.env[k];
+    process.env.VERCEL = "1"; process.env.VERCEL_ENV = "preview"; process.env.MY_DATABASE_THING = "secret-value-xyz";
+    const text = setupProblems().join(" ");
+    assert.match(text, /preview deployment/);
+    assert.match(text, /MY_DATABASE_THING/);
+    assert.ok(!text.includes("secret-value-xyz"));
+  } finally { for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k]; Object.assign(process.env, saved); }
+});
