@@ -1,0 +1,7 @@
+# Built server binary and its data (never commit survey data)
+server/pocketbase
+server/pb_data/
+pb_data/
+*.db
+*.db-shm
+*.db-wal
