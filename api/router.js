@@ -2,6 +2,7 @@
 // deployment, so the handlers live in api/_routes (folders starting with "_" are not functions)
 // and vercel.json sends /api/<path> here as ?__path=<path>.
 import * as health from "./_routes/health.js";
+import * as home from "./_routes/home.js";
 import * as aiStatus from "./_routes/ai/status.js";
 import * as aiDraft from "./_routes/ai/draft.js";
 import * as aiQuestion from "./_routes/ai/question.js";
@@ -26,6 +27,7 @@ import * as teamUpdate from "./_routes/team/update.js";
 
 const ROUTES = {
   "health": health,
+  "home": home,
   "ai/status": aiStatus,
   "ai/draft": aiDraft,
   "ai/question": aiQuestion,

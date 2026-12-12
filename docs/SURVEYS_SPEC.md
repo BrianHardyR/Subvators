@@ -58,6 +58,24 @@ Vercel Blob is no longer needed.
 
 ## 4. Form creation (Studio)
 
+**Studio's layout (design A, chosen December 2026).** Studio works like a phone app:
+- **Four tabs:** Home, Forms, Insights, and Team and settings. On phones they sit in a
+  floating rounded bar at the bottom. From 900 px wide the bar becomes a floating rail
+  on the right, and Home spreads into two columns.
+- **Home** (`GET /api/home`) shows:
+  - recent campaigns
+  - live surveys in progress: answers today, the last 7 days, and progress towards the
+    sample target
+  - what needs attention: unchecked AI translations, quiet enumerators, drafts to
+    publish, live forms with no answers, targets reached, and team members who haven't
+    set a password
+  - quick tiles, and recent searches
+- **Each form** has its own screen with large action buttons and its enumerator codes.
+- **Search** opens as a sheet (the "/" key on a laptop). It matches forms, people and
+  settings instantly on the device. It also asks `/api/search` for matches by meaning
+  in questions and written answers (see section 6).
+
+
 1. **Start** from a Word or PDF document, pasted text, or a short description.
 2. **AI drafts the form** (Claude Opus 5.5, structured output that must match
    the form format in section 8):

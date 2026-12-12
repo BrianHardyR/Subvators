@@ -14,9 +14,12 @@ export async function GET(request) {
       (SELECT MAX(version) FROM form_versions v WHERE v.form_id = f.id) AS latest,
       (SELECT MAX(version) FROM form_versions v WHERE v.form_id = f.id AND v.status = 'published') AS published,
       (SELECT COUNT(*) FROM responses r WHERE r.form_id = f.id AND r.is_test = 0) AS responses,
-      (SELECT COUNT(*) FROM responses r WHERE r.form_id = f.id AND r.is_test = 0 AND r.complete = 1) AS complete
-    FROM forms f ORDER BY f.created_at DESC`)).rows;
-  return json({ forms: rows.map((r) => ({ id: r.id, title: r.title, mode: r.mode, status: r.status, latest: Number(r.latest), published: r.published == null ? null : Number(r.published), responses: Number(r.responses), complete: Number(r.complete) })) });
+      (SELECT COUNT(*) FROM responses r WHERE r.form_id = f.id AND r.is_test = 0 AND r.complete = 1) AS complete,
+      MAX(f.created_at,
+        COALESCE((SELECT MAX(created_at) FROM form_versions v WHERE v.form_id = f.id), ''),
+        COALESCE((SELECT MAX(received_at) FROM responses r WHERE r.form_id = f.id AND r.is_test = 0), '')) AS updated
+    FROM forms f ORDER BY updated DESC`)).rows;
+  return json({ forms: rows.map((r) => ({ id: r.id, title: r.title, mode: r.mode, status: r.status, latest: Number(r.latest), published: r.published == null ? null : Number(r.published), responses: Number(r.responses), complete: Number(r.complete), updated: r.updated })) });
 }
 
 export async function POST(request) {
@@ -39,7 +42,7 @@ export async function POST(request) {
   else stmts.push({ sql: "UPDATE forms SET title = ?, mode = ? WHERE id = ?", args: [title, def.mode, def.id] });
   stmts.push({
     sql: `INSERT INTO form_versions (form_id, version, definition, status, created_by) VALUES (?, ?, ?, 'draft', ?)
-          ON CONFLICT(form_id, version) DO UPDATE SET definition = excluded.definition, created_by = excluded.created_by`,
+          ON CONFLICT(form_id, version) DO UPDATE SET definition = excluded.definition, created_by = excluded.created_by, created_at = excluded.created_at`,
     args: [def.id, version, JSON.stringify(def), user.email],
   });
   await c.batch(stmts, "write");

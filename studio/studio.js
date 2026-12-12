@@ -1,14 +1,52 @@
-// Studio: sign in, forced password change, forms, team management.
+// Studio: sign in, forced password change, and the signed-in app (Home, Forms, Insights, Team),
+// with a search sheet. The form editor lives in editor.js.
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var views = ["view-login", "view-reset", "view-home", "view-editor"];
+  var me = null, forms = [], members = [], formsFilter = null;
 
+  // Icons: fixed markup only, never built from user text.
+  var ICONS = {
+    home: '<path d="M4 11 12 4l8 7v9H4z"/><path d="M10 20v-5h4v5"/>',
+    forms: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+    chart: '<path d="M5 20V10M12 20V4M19 20v-7"/>',
+    team: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
+    person: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    phone: '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/>',
+    open: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+    edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+    publish: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 20h14"/>',
+    flask: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 15h9"/>',
+    trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+    undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
+    key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/>',
+    share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/>',
+    lang: '<path d="M4 5h9M8.5 3v2M6 5c0 4 3 7 6 8M11 5c0 4-3 8-7 9"/><path d="m13 21 4-9 4 9M14.5 18h5"/>',
+    clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+    quote: '<path d="M5 6h14v10H9l-4 4z"/><path d="M9 10h6"/>',
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    spark: '<path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z"/><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z"/>',
+    chevron: '<path d="m9 6 6 6-6 6"/>',
+    history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
+  };
+  function icon(name) {
+    var s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", "i"); s.setAttribute("aria-hidden", "true");
+    s.innerHTML = ICONS[name] || "";
+    return s;
+  }
+  function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+
+  // ---------- basics ----------
   function show(id) {
     $("loading").hidden = true;
     views.forEach(function (v) { $(v).hidden = v !== id; });
-    $("signout").hidden = id === "view-login";
-    var first = $(id).querySelector("input");
+    $("top").hidden = id === "view-home";
+    document.body.classList.toggle("in-app", id === "view-home");
+    var first = id === "view-home" ? null : $(id).querySelector("input");
     if (first) first.focus();
   }
 
@@ -23,14 +61,39 @@
   function fail(id, err) { $(id).textContent = err.message; $(id).hidden = false; }
   function busy(form, on) { form.querySelector("button[type=submit]").disabled = on; }
 
+  function ago(iso) {
+    if (!iso) return "";
+    var s = (Date.now() - Date.parse(iso)) / 1000;
+    if (s < 90) return "just now";
+    if (s < 3600) return Math.round(s / 60) + " min ago";
+    if (s < 86400) return Math.round(s / 3600) + " h ago";
+    if (s < 172800) return "yesterday";
+    if (s < 30 * 86400) return Math.round(s / 86400) + " days ago";
+    return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  }
+  function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
+  function statusOf(f) {
+    if (!f.published) return { text: "Draft", live: false };
+    if (f.latest > f.published) return { text: "Live · draft v" + f.latest, live: true };
+    return { text: "Live", live: true };
+  }
+  function formLink(f) { return location.origin + "/s/" + encodeURIComponent(f.id); }
+
+  // ---------- sign in ----------
   function route(user) {
+    me = user;
     if (!user) { showSetupProblems(); return show("view-login"); }
-    if (user.mustReset) return show("view-reset");
+    if (user.mustReset) return showReset(false);
     $("hello").textContent = "Hello, " + user.name.split(" ")[0];
+    var initials = user.name.split(/\s+/).map(function (w) { return w[0] || ""; }).join("").slice(0, 2).toUpperCase();
+    $("avatar").textContent = initials || "?";
+    $("you").textContent = user.name + (user.email === "breakglass" ? " · recovery account" : " · " + user.email) + (user.role === "admin" ? " · admin" : "");
     show("view-home");
-    if (user.role === "admin") { $("team-panel").hidden = false; loadTeam(); }
+    $("team-panel").hidden = user.role !== "admin";
+    if (user.role === "admin") loadTeam();
     checkConnections();
-    loadForms();
+    refresh();
+    openTab(location.hash);
   }
 
   async function showSetupProblems() {
@@ -52,6 +115,18 @@
     busy(this, false);
   });
 
+  // The same screen serves the forced change after a temporary password and a voluntary change.
+  function showReset(voluntary) {
+    $("reset-lead").textContent = voluntary
+      ? "Use at least 12 characters; a short sentence works well."
+      : "You signed in with a temporary password. Choose your own before continuing. Use at least 12 characters; a short sentence works well.";
+    $("reset-current-label").textContent = voluntary ? "Current password" : "Temporary password";
+    $("reset-cancel").hidden = !voluntary;
+    show("view-reset");
+  }
+  $("reset-cancel").addEventListener("click", function () { $("form-reset").reset(); $("reset-error").hidden = true; show("view-home"); });
+  $("change-password").addEventListener("click", function () { showReset(true); });
+
   $("form-reset").addEventListener("submit", async function (e) {
     e.preventDefault(); $("reset-error").hidden = true;
     if ($("reset-next").value !== $("reset-again").value) return fail("reset-error", new Error("The two new passwords don't match."));
@@ -63,9 +138,284 @@
 
   $("signout").addEventListener("click", async function () {
     try { await api("/api/auth/logout", {}); } catch (e) { /* signed out anyway */ }
-    $("team-panel").hidden = true; $("temp-panel").hidden = true; $("code-panel").hidden = true; route(null);
+    $("temp-panel").hidden = true; $("code-panel").hidden = true; closeSearch(); route(null);
   });
 
+  // ---------- tabs ----------
+  function openTab(hash) {
+    var h = String(hash || "").replace(/^#/, "");
+    var m = /^form\/(.+)$/.exec(h);
+    var pane = m ? "pane-form" : ({ forms: "pane-forms", insights: "pane-insights", team: "pane-team" })[h] || "pane-home";
+    if (h !== "forms") formsFilter = null;
+    document.querySelectorAll("#view-home .pane").forEach(function (p) { p.hidden = p.id !== pane; });
+    var tab = $(pane).dataset.tab;
+    document.querySelectorAll(".tabbar a").forEach(function (a) {
+      if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
+    if (pane === "pane-form") renderFormDetail(decodeURIComponent(m[1]));
+    if (pane === "pane-forms") renderForms();
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener("hashchange", function () { if (!$("view-home").hidden) openTab(location.hash); });
+  function go(hash) { if (location.hash === hash) openTab(hash); else location.hash = hash; }
+  $("avatar").addEventListener("click", function () { go("#team"); });
+
+  async function refresh() {
+    await Promise.all([loadForms(), loadHome()]);
+    if (!$("pane-form").hidden) openTab(location.hash);
+  }
+
+  // ---------- home ----------
+  async function loadHome() {
+    var data;
+    try { data = await api("/api/home?tz=" + new Date().getTimezoneOffset()); } catch (err) { return; }
+    renderRecents(data.recent);
+    renderProgress(data.inProgress);
+    renderAttention(data.attention);
+  }
+
+  function renderRecents(list) {
+    var box = $("recents"); box.textContent = "";
+    if (!list.length) {
+      var empty = el("div", "recent empty"); empty.setAttribute("role", "listitem");
+      empty.append(el("strong", null, "No forms yet"), el("span", null, "Start with New form below, or let AI draft one from a brief."));
+      box.append(empty);
+      return;
+    }
+    list.forEach(function (f, i) {
+      var st = statusOf(f);
+      var card = el("a", "recent" + (i === 0 ? " lead" : "")); card.href = "#form/" + encodeURIComponent(f.id); card.setAttribute("role", "listitem");
+      var top = el("span", "recenttop");
+      top.append(icon(f.mode === "interviewer" ? "team" : "forms"), el("span", "badge" + (st.live ? " live" : ""), st.text));
+      card.append(top, el("strong", null, f.title), el("span", "meta", plural(f.responses, "answer", "answers") + " · " + ago(f.updated)));
+      box.append(card);
+    });
+  }
+
+  function renderProgress(list) {
+    $("progress-sect").hidden = !list.length;
+    var box = $("progress"); box.textContent = "";
+    list.forEach(function (f) {
+      var card = el("article", "pcard"); card.setAttribute("role", "listitem");
+      var head = el("div", "phead");
+      head.append(el("span", "livedot", "Live"), el("h3", null, f.title));
+      var nums = el("div", "pnums");
+      var big = el("span", "big", String(f.today));
+      nums.append(big, el("span", null, f.today === 1 ? "answer today" : "answers today"));
+      var spark = el("div", "spark"); spark.setAttribute("role", "img");
+      spark.setAttribute("aria-label", "Answers per day over the last 7 days: " + f.week.join(", "));
+      var max = Math.max.apply(null, f.week.concat([1]));
+      f.week.forEach(function (n, i) {
+        var b = el("span", i === 6 ? "today" : ""); b.style.height = Math.max(4, Math.round(n / max * 100)) + "%"; spark.append(b);
+      });
+      nums.append(spark);
+      card.append(head, nums);
+      if (f.target) {
+        var pct = Math.min(100, Math.round(f.responses / f.target * 100));
+        var meter = el("div", "meter"); meter.setAttribute("role", "progressbar");
+        meter.setAttribute("aria-valuemin", "0"); meter.setAttribute("aria-valuemax", String(f.target)); meter.setAttribute("aria-valuenow", String(f.responses));
+        meter.setAttribute("aria-label", "Progress towards the sample target");
+        var fill = el("span"); fill.style.width = pct + "%"; meter.append(fill);
+        card.append(meter, el("p", "pmeta", f.responses + " of " + f.target + " towards the sample target" + (f.lastAnswer ? " · last answer " + ago(f.lastAnswer) : "")));
+      } else {
+        card.append(el("p", "pmeta", plural(f.responses, "answer", "answers") + " in total" + (f.lastAnswer ? " · last " + ago(f.lastAnswer) : "") + " · no target set yet"));
+      }
+      var acts = el("div", "pacts");
+      var ins = el("a", "button small gold"); ins.href = "/insights/" + encodeURIComponent(f.id); ins.target = "_blank"; ins.rel = "noopener";
+      ins.append(icon("chart"), document.createTextNode("Open Insights"));
+      var share = el("button", "button small ghost"); share.type = "button";
+      share.append(icon("share"), document.createTextNode("Share link"));
+      share.addEventListener("click", function () { shareLink(f, share); });
+      acts.append(ins, share);
+      card.append(acts);
+      box.append(card);
+    });
+  }
+
+  async function shareLink(f, btn) {
+    var url = formLink(f);
+    try {
+      if (navigator.share) { await navigator.share({ title: f.title, url: url }); return; }
+      await navigator.clipboard.writeText(url);
+      var old = btn.lastChild.textContent; btn.lastChild.textContent = "Link copied";
+      setTimeout(function () { btn.lastChild.textContent = old; }, 2000);
+    } catch (e) { if (e && e.name !== "AbortError") window.prompt("Copy the form link:", url); }
+  }
+
+  var ATTENTION_ICON = { translation: "lang", quiet: "clock", publish: "publish", empty: "share", target: "flag", team: "key" };
+  function renderAttention(list) {
+    $("attention-sect").hidden = !list.length;
+    var ul = $("attention"); ul.textContent = "";
+    list.slice(0, 6).forEach(function (a) {
+      var li = el("li");
+      var link = el("a", "row-card"); link.href = a.form ? "#form/" + encodeURIComponent(a.form) : "#team";
+      var ic = el("span", "ic" + (a.kind === "translation" || a.kind === "target" ? " gold" : a.kind === "quiet" ? " warn" : ""));
+      ic.append(icon(ATTENTION_ICON[a.kind] || "flag"));
+      var txt = el("span", "txt"); txt.append(el("strong", null, a.title), el("span", null, a.sub));
+      link.append(ic, txt, icon("chevron"));
+      li.append(link); ul.append(li);
+    });
+    if (list.length > 6) ul.append(el("li", "hint", "And " + (list.length - 6) + " more."));
+  }
+
+  $("tile-new").addEventListener("click", function () { openEditor(null); });
+  $("tile-ai").addEventListener("click", function () { openEditor(null); });
+  $("tile-enum").addEventListener("click", function () { formsFilter = "interviewer"; location.hash === "#forms" ? renderForms() : (location.hash = "#forms"); setTimeout(function () { formsFilter = "interviewer"; renderForms(); }, 0); });
+  $("tile-insights").addEventListener("click", function () { go("#insights"); });
+
+  // ---------- forms ----------
+  async function loadForms() {
+    $("forms-error").hidden = true;
+    var data;
+    try { data = await api("/api/forms"); } catch (err) { return fail("forms-error", err); }
+    forms = data.forms;
+    $("load-sample").hidden = forms.some(function (f) { return f.id === "ref-fmkk-sample"; });
+    renderForms();
+    renderInsightsList();
+  }
+
+  function renderForms() {
+    var list = $("forms"); list.textContent = "";
+    var shown = formsFilter ? forms.filter(function (f) { return f.mode === formsFilter; }) : forms;
+    $("forms-filter-note").hidden = !formsFilter;
+    $("forms-filter-note").textContent = "Showing interviewer-led forms. Open one to issue or withdraw enumerator codes.";
+    if (!shown.length) list.append(el("li", "hint", formsFilter ? "No interviewer-led forms yet." : "No forms yet."));
+    shown.forEach(function (f) {
+      var st = statusOf(f);
+      var li = el("li");
+      var a = el("a", "row-card"); a.href = "#form/" + encodeURIComponent(f.id);
+      var ic = el("span", "ic" + (st.live ? " forest" : "")); ic.append(icon(f.mode === "interviewer" ? "team" : "forms"));
+      var txt = el("span", "txt");
+      txt.append(el("strong", null, f.title), el("span", null, st.text + " · " + plural(f.responses, "answer", "answers") + (f.updated ? " · " + ago(f.updated) : "")));
+      a.append(ic, txt, icon("chevron"));
+      li.append(a); list.append(li);
+    });
+  }
+
+  function action(name, label, fn, opts) {
+    opts = opts || {};
+    var b = el(opts.href ? "a" : "button", "act" + (opts.danger ? " danger" : "") + (opts.primary ? " primary" : ""));
+    if (opts.href) { b.href = opts.href; b.target = "_blank"; b.rel = "noopener"; } else { b.type = "button"; b.addEventListener("click", fn); }
+    b.append(el("span", "ic"), el("span", null, label));
+    b.firstChild.append(icon(name));
+    return b;
+  }
+
+  function renderFormDetail(id) {
+    var box = $("form-detail"); box.textContent = "";
+    var f = forms.find(function (x) { return x.id === id; });
+    if (!f) { box.append(el("p", "hint", forms.length ? "This form wasn't found. It may have been deleted." : "Loading…")); return; }
+    var st = statusOf(f);
+    var head = el("div", "fhead");
+    head.append(el("span", "badge" + (st.live ? " live" : ""), st.text), el("h1", null, f.title),
+      el("p", "hint", (f.mode === "interviewer" ? "Interviewer-led" : "Self-completed") + " · " + plural(f.responses, "answer", "answers") + " (" + f.complete + " complete)" + (f.updated ? " · updated " + ago(f.updated) : "")));
+    box.append(head);
+    var err = el("p", "error"); err.hidden = true; err.setAttribute("role", "alert");
+    function oops(e) { err.textContent = e.message; err.hidden = false; err.scrollIntoView({ block: "center" }); }
+
+    var grid = el("div", "actions");
+    if (f.published !== f.latest) grid.append(action("publish", "Publish version " + f.latest, function () { publish(f, false, oops); }, { primary: true }));
+    grid.append(action("edit", "Edit", function () { openEditor(f.id); }));
+    grid.append(action("phone", "Test on this phone", null, { href: "/s/" + encodeURIComponent(f.id) + "?preview=" + f.latest }));
+    if (f.published) grid.append(action("open", "Open live form", null, { href: "/s/" + encodeURIComponent(f.id) }));
+    if (f.published) grid.append(action("share", "Share link", function () { shareLink(f, this); }));
+    grid.append(action("chart", "Insights", null, { href: "/insights/" + encodeURIComponent(f.id) }));
+    grid.append(action("flask", "Add 300 made-up test answers", async function () {
+      try { var r = await api("/api/forms/sample-answers", { id: f.id, count: 300 }); window.open("/insights/" + encodeURIComponent(f.id) + "?test=1&version=" + r.version, "_blank", "noopener"); }
+      catch (e) { oops(e); }
+    }));
+    if (f.published && f.latest > f.published) grid.append(action("undo", "Discard draft version " + f.latest, async function () {
+      if (!window.confirm("Discard draft version " + f.latest + " of “" + f.title + "”? The live version " + f.published + " stays as it is.")) return;
+      try { await api("/api/forms/delete", { id: f.id, version: f.latest }); await refresh(); } catch (e) { oops(e); }
+    }, { danger: true }));
+    if (!f.responses) grid.append(action("trash", "Delete form", async function () {
+      if (!window.confirm("Delete “" + f.title + "” completely? Its versions, enumerator codes and test answers are removed. This can't be undone.")) return;
+      try { await api("/api/forms/delete", { id: f.id }); location.hash = "#forms"; refresh(); } catch (e) { oops(e); }
+    }, { danger: true }));
+    box.append(grid, err);
+
+    if (f.mode === "interviewer" && f.published) {
+      var sect = el("section", "panel enumerators");
+      sect.append(el("h2", null, "Enumerators"));
+      box.append(sect);
+      loadEnumerators(f, sect, oops);
+    }
+  }
+
+  async function publish(f, override, oops) {
+    try {
+      await api("/api/forms/publish", { id: f.id, version: f.latest, override: override });
+      await refresh();
+    } catch (err) {
+      if (err.status === 409 && !override && window.confirm(err.message + "\n\n" + (err.warnings || []).join("\n"))) return publish(f, true, oops);
+      oops(err);
+    }
+  }
+
+  async function loadEnumerators(f, box, oops) {
+    var data;
+    try { data = await api("/api/forms/enumerators?form=" + encodeURIComponent(f.id)); } catch (err) { return oops(err); }
+    var ul = el("ul", "plain");
+    if (!data.enumerators.length) ul.append(el("li", "hint", "No codes issued yet."));
+    data.enumerators.forEach(function (e) {
+      var row = el("li");
+      row.append(el("span", null, e.name + " · " + e.responses + " sent" + (e.active ? "" : " · withdrawn")));
+      var b = el("button", "link", e.active ? "Withdraw code" : "Restore code"); b.type = "button";
+      b.addEventListener("click", async function () {
+        try { await api("/api/forms/enumerators", { form: f.id, id: e.id, active: !e.active }); reload(); } catch (err) { oops(err); }
+      });
+      row.append(b); ul.append(row);
+    });
+    var form = el("form", "inline"); form.noValidate = true;
+    var label = el("label", null, "Enumerator's name"); label.htmlFor = "enum-" + f.id;
+    var input = el("input"); input.id = "enum-" + f.id; input.type = "text"; input.autocomplete = "off";
+    var goBtn = el("button", "button", "Issue a code"); goBtn.type = "submit";
+    form.append(label, input, goBtn);
+    form.addEventListener("submit", async function (ev) {
+      ev.preventDefault();
+      try {
+        var r = await api("/api/forms/enumerators", { form: f.id, name: input.value });
+        $("code-for").textContent = "For " + r.name + " (form link: " + formLink(f) + "):";
+        $("code-value").textContent = r.code;
+        $("code-panel").hidden = false; $("code-panel").scrollIntoView({ block: "center" });
+        reload();
+      } catch (err) { oops(err); }
+    });
+    function reload() { while (box.childNodes.length > 1) box.lastChild.remove(); loadEnumerators(f, box, oops); }
+    box.append(ul, form);
+  }
+
+  function openEditor(id) { show("view-editor"); window.scrollTo(0, 0); if (id) window.SVEditor.open(id); else window.SVEditor.create(); }
+  window.SVEditor.init($("view-editor"), function () { show("view-home"); refresh(); openTab(location.hash); });
+  $("new-form").addEventListener("click", function () { openEditor(null); });
+
+  $("code-done").addEventListener("click", function () { $("code-panel").hidden = true; $("code-value").textContent = ""; });
+
+  $("load-sample").addEventListener("click", async function () {
+    $("forms-error").hidden = true;
+    try {
+      var def = await (await fetch("/studio/samples/ref-fmkk-sample.json")).json();
+      await api("/api/forms", { definition: def });
+      refresh();
+    } catch (err) { fail("forms-error", err); }
+  });
+
+  // ---------- insights tab ----------
+  function renderInsightsList() {
+    var ul = $("insights-list"); ul.textContent = "";
+    if (!forms.length) ul.append(el("li", "hint", "No forms yet. Insights appear once a form has answers."));
+    forms.forEach(function (f) {
+      var li = el("li");
+      var a = el("a", "row-card"); a.href = "/insights/" + encodeURIComponent(f.id); a.target = "_blank"; a.rel = "noopener";
+      var ic = el("span", "ic" + (f.responses ? " forest" : "")); ic.append(icon("chart"));
+      var txt = el("span", "txt");
+      txt.append(el("strong", null, f.title), el("span", null, f.responses ? plural(f.responses, "answer", "answers") + " · " + f.complete + " complete" : "No real answers yet: add made-up test answers from the form's page"));
+      a.append(ic, txt, icon("open"));
+      li.append(a); ul.append(li);
+    });
+  }
+
+  // ---------- team ----------
   function mark(id, ok, text) { $(id).textContent = text; $(id).className = ok ? "ok" : "bad"; }
 
   async function checkConnections() {
@@ -85,28 +435,33 @@
   }
   $("temp-done").addEventListener("click", function () { $("temp-panel").hidden = true; $("temp-value").textContent = ""; });
 
+  function alertInline(li, message) {
+    var p = li.querySelector(".error") || document.createElement("p");
+    p.className = "error"; p.textContent = message; li.append(p);
+  }
+
   async function loadTeam() {
     var data;
     try { data = await api("/api/team"); } catch (err) { return; }
+    members = data.members;
     var list = $("members");
     list.textContent = "";
     data.members.forEach(function (m) {
       var li = document.createElement("li");
-      var who = document.createElement("div"); who.className = "who";
-      var name = document.createElement("strong"); name.textContent = m.name;
-      var mail = document.createElement("span"); mail.textContent = m.breakglass ? "Recovery account" : m.email;
-      who.append(name, mail);
+      li.id = "member-" + m.email.replace(/[^a-z0-9]/gi, "-");
+      var who = el("div", "who");
+      who.append(el("strong", null, m.name), el("span", null, m.breakglass ? "Recovery account" : m.email));
       var tags = [];
       if (m.role === "admin") tags.push("Admin");
       if (m.mustReset) tags.push("Must set password");
       if (m.disabled) tags.push("Disabled");
-      if (tags.length) { var t = document.createElement("span"); t.className = "tag"; t.textContent = tags.join(" · "); who.append(t); }
-      var acts = document.createElement("div"); acts.className = "acts";
-      function act(label, action) {
-        var b = document.createElement("button"); b.type = "button"; b.className = "link"; b.textContent = label;
+      if (tags.length) who.append(el("span", "tag", tags.join(" · ")));
+      var acts = el("div", "acts");
+      function act(label, actionName) {
+        var b = el("button", "link", label); b.type = "button";
         b.addEventListener("click", async function () {
           try {
-            var r = await api("/api/team/update", { email: m.email, action: action });
+            var r = await api("/api/team/update", { email: m.email, action: actionName });
             if (r.temporaryPassword) showTemp(m.name, r.temporaryPassword);
             loadTeam();
           } catch (err) { alertInline(li, err.message); }
@@ -123,125 +478,174 @@
     });
   }
 
-
-  // ---------- forms ----------
-  function linkTo(href, label) { var a = document.createElement("a"); a.href = href; a.textContent = label; a.target = "_blank"; a.rel = "noopener"; return a; }
-  function button(label, fn, danger) { var b = document.createElement("button"); b.type = "button"; b.className = "link" + (danger ? " danger" : ""); b.textContent = label; b.addEventListener("click", fn); return b; }
-
-  async function loadForms() {
-    $("forms-error").hidden = true;
-    var data;
-    try { data = await api("/api/forms"); } catch (err) { return fail("forms-error", err); }
-    var list = $("forms");
-    list.textContent = "";
-    $("load-sample").hidden = data.forms.some(function (f) { return f.id === "ref-fmkk-sample"; });
-    if (!data.forms.length) {
-      var empty = document.createElement("li"); empty.textContent = "No forms yet."; list.append(empty);
-    }
-    data.forms.forEach(function (f) {
-      var li = document.createElement("li");
-      var who = document.createElement("div"); who.className = "who";
-      var name = document.createElement("strong"); name.textContent = f.title;
-      var meta = document.createElement("span");
-      meta.textContent = (f.mode === "interviewer" ? "Interviewer-led" : "Self-completed") + " · " + f.responses + " responses (" + f.complete + " complete)";
-      var tag = document.createElement("span"); tag.className = "tag";
-      tag.textContent = f.published ? "Live: version " + f.published + (f.latest > f.published ? " · draft version " + f.latest + " not yet published" : "") : "Draft, not yet live";
-      who.append(name, meta, tag);
-      var acts = document.createElement("div"); acts.className = "acts";
-      acts.append(linkTo("/s/" + encodeURIComponent(f.id) + "?preview=" + f.latest, "Test on this phone"));
-      if (f.published) acts.append(linkTo("/s/" + encodeURIComponent(f.id), "Open live form"));
-      acts.append(linkTo("/insights/" + encodeURIComponent(f.id), "Insights"));
-      acts.append(button("Edit", function () { openEditor(f.id); }));
-      acts.append(button("Add 300 made-up test answers", async function () {
-        try { var r = await api("/api/forms/sample-answers", { id: f.id, count: 300 }); window.open("/insights/" + encodeURIComponent(f.id) + "?test=1&version=" + r.version, "_blank", "noopener"); }
-        catch (err) { alertInline(li, err.message); }
-      }));
-      if (f.published && f.latest > f.published) acts.append(button("Discard draft version " + f.latest, async function () {
-        if (!window.confirm("Discard draft version " + f.latest + " of \u201c" + f.title + "\u201d? The live version " + f.published + " stays as it is.")) return;
-        try { await api("/api/forms/delete", { id: f.id, version: f.latest }); loadForms(); } catch (err) { alertInline(li, err.message); }
-      }, true));
-      if (!f.responses) acts.append(button("Delete form", async function () {
-        if (!window.confirm("Delete \u201c" + f.title + "\u201d completely? Its versions, enumerator codes and test answers are removed. This can't be undone.")) return;
-        try { await api("/api/forms/delete", { id: f.id }); loadForms(); } catch (err) { alertInline(li, err.message); }
-      }, true));
-      if (f.published !== f.latest) acts.append(button("Publish version " + f.latest, function () { publish(f, false, li); }));
-      if (f.mode === "interviewer" && f.published) acts.append(button("Enumerators", function () { toggleEnumerators(f, li); }));
-      li.append(who, acts);
-      list.append(li);
-    });
-  }
-
-  async function publish(f, override, li) {
-    try {
-      await api("/api/forms/publish", { id: f.id, version: f.latest, override: override });
-      loadForms();
-    } catch (err) {
-      if (err.status === 409 && !override && window.confirm(err.message + "\n\n" + (err.warnings || []).join("\n"))) return publish(f, true, li);
-      alertInline(li, err.message);
-    }
-  }
-
-  async function toggleEnumerators(f, li) {
-    var box = li.querySelector(".enumerators");
-    if (box) { box.remove(); return; }
-    box = document.createElement("div"); box.className = "enumerators";
-    li.append(box);
-    var data;
-    try { data = await api("/api/forms/enumerators?form=" + encodeURIComponent(f.id)); } catch (err) { return alertInline(li, err.message); }
-    var ul = document.createElement("ul"); ul.className = "plain";
-    data.enumerators.forEach(function (e) {
-      var row = document.createElement("li");
-      var t = document.createElement("span"); t.textContent = e.name + " · " + e.responses + " sent" + (e.active ? "" : " · withdrawn");
-      row.append(t, button(e.active ? "Withdraw code" : "Restore code", async function () {
-        try { await api("/api/forms/enumerators", { form: f.id, id: e.id, active: !e.active }); box.remove(); toggleEnumerators(f, li); } catch (err) { alertInline(li, err.message); }
-      }));
-      ul.append(row);
-    });
-    var form = document.createElement("form"); form.noValidate = true; form.className = "inline";
-    var label = document.createElement("label"); label.textContent = "Enumerator's name"; label.htmlFor = "enum-" + f.id;
-    var input = document.createElement("input"); input.id = "enum-" + f.id; input.type = "text"; input.autocomplete = "off";
-    var go = document.createElement("button"); go.type = "submit"; go.className = "button"; go.textContent = "Issue a code";
-    form.append(label, input, go);
-    form.addEventListener("submit", async function (ev) {
-      ev.preventDefault();
-      try {
-        var r = await api("/api/forms/enumerators", { form: f.id, name: input.value });
-        $("code-for").textContent = "For " + r.name + " (form link: " + location.origin + "/s/" + f.id + "):";
-        $("code-value").textContent = r.code;
-        $("code-panel").hidden = false; $("code-panel").scrollIntoView({ block: "center" });
-        box.remove(); toggleEnumerators(f, li);
-      } catch (err) { alertInline(li, err.message); }
-    });
-    box.append(ul, form);
-  }
-  function openEditor(id) { show("view-editor"); window.scrollTo(0, 0); if (id) window.SVEditor.open(id); else window.SVEditor.create(); }
-  window.SVEditor.init($("view-editor"), function () { show("view-home"); loadForms(); window.scrollTo(0, 0); });
-  $("new-form").addEventListener("click", function () { openEditor(null); });
-
-  $("code-done").addEventListener("click", function () { $("code-panel").hidden = true; $("code-value").textContent = ""; });
-
-  $("load-sample").addEventListener("click", async function () {
-    $("forms-error").hidden = true;
-    try {
-      var def = await (await fetch("/studio/samples/ref-fmkk-sample.json")).json();
-      await api("/api/forms", { definition: def });
-      loadForms();
-    } catch (err) { fail("forms-error", err); }
-  });
-
-  function alertInline(li, message) {
-    var p = li.querySelector(".error") || document.createElement("p");
-    p.className = "error"; p.textContent = message; li.append(p);
-  }
-
   $("form-add").addEventListener("submit", async function (e) {
     e.preventDefault(); $("add-error").hidden = true; busy(this, true);
     try {
       var r = await api("/api/team", { name: $("add-name").value, email: $("add-email").value, role: $("add-admin").checked ? "admin" : "member" });
-      $("form-add").reset(); showTemp(r.name, r.temporaryPassword); loadTeam();
+      $("form-add").reset(); showTemp(r.name, r.temporaryPassword); loadTeam(); loadHome();
     } catch (err) { fail("add-error", err); }
     busy(this, false);
   });
 
+  // ---------- search ----------
+  // Instant matching on this phone for forms, people and settings; the server adds matches by
+  // meaning (questions and written answers) when /api/search is available.
+  var scope = "all", searchTimer = null, searchSeq = 0, lastFocus = null;
+  var RECENT_KEY = "sv-recent-searches";
+  function recentSearches() { try { return JSON.parse(localStorage.getItem(RECENT_KEY) || "[]"); } catch (e) { return []; } }
+  function rememberSearch(q) {
+    q = q.trim(); if (q.length < 2) return;
+    var list = recentSearches().filter(function (x) { return x.toLowerCase() !== q.toLowerCase(); });
+    list.unshift(q);
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 8))); } catch (e) { /* private mode */ }
+    renderRecentSearches();
+  }
+  function renderRecentSearches() {
+    var list = recentSearches();
+    $("recent-searches-sect").hidden = !list.length;
+    var box = $("recent-searches"); box.textContent = "";
+    list.slice(0, 6).forEach(function (q) {
+      var b = el("button", null); b.type = "button"; b.append(icon("history"), document.createTextNode(q));
+      b.addEventListener("click", function () { openSearch(q); });
+      box.append(b);
+    });
+  }
+
+  function commands() {
+    var list = [
+      { kind: "team", icon: "plus", title: "New form", sub: "Start blank or draft with AI", words: "new form create make draft ai write", run: function () { closeSearch(); openEditor(null); } },
+      { kind: "team", icon: "key", title: "Change your password", sub: "Settings · your account", words: "password change account sign security", run: function () { closeSearch(); showReset(true); } },
+      { kind: "team", icon: "gear", title: "Connections", sub: "Settings · database and AI status", words: "connections database ai status settings health claude", run: function () { closeSearch(); go("#team"); } },
+      { kind: "team", icon: "person", title: "Sign out", sub: "Settings · your account", words: "sign out log logout exit", run: function () { closeSearch(); $("signout").click(); } },
+    ];
+    if (me && me.role === "admin") list.push({ kind: "team", icon: "team", title: "Add a team member", sub: "Team · creates a temporary password", words: "add team member person invite user staff", run: function () { closeSearch(); go("#team"); setTimeout(function () { $("add-name").focus(); $("add-member-head").scrollIntoView({ block: "center" }); }, 50); } });
+    return list;
+  }
+
+  function localMatches(q) {
+    var terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!terms.length) return [];
+    var items = [];
+    forms.forEach(function (f) {
+      var st = statusOf(f);
+      items.push({ kind: "forms", icon: f.mode === "interviewer" ? "team" : "forms", title: f.title, sub: "Form · " + st.text + " · " + plural(f.responses, "answer", "answers"), words: f.title + " " + f.id + " " + f.mode + " form survey", run: function () { closeSearch(); go("#form/" + encodeURIComponent(f.id)); } });
+    });
+    members.forEach(function (m) {
+      items.push({ kind: "team", icon: "person", title: m.name, sub: "Team · " + (m.role === "admin" ? "admin" : "member") + (m.disabled ? " · disabled" : ""), words: m.name + " " + (m.breakglass ? "recovery" : m.email) + " team member person", run: function () { closeSearch(); go("#team"); setTimeout(function () { var n = $("member-" + m.email.replace(/[^a-z0-9]/gi, "-")); if (n) n.scrollIntoView({ block: "center" }); }, 50); } });
+    });
+    items = items.concat(commands());
+    return items.map(function (it) {
+      var hay = (it.title + " " + it.words).toLowerCase();
+      var title = it.title.toLowerCase();
+      var score = 0;
+      terms.forEach(function (t) {
+        if (title.indexOf(t) === 0) score += 3;
+        else if (new RegExp("\\b" + t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).test(hay)) score += 2;
+        else if (hay.indexOf(t) >= 0) score += 1;
+      });
+      return { it: it, score: score };
+    }).filter(function (x) { return x.score > 0; })
+      .sort(function (a, b) { return b.score - a.score; })
+      .map(function (x) { return x.it; });
+  }
+
+  function resultRow(it) {
+    var li = el("li");
+    var b = el(it.href ? "a" : "button", "row-card");
+    if (it.href) { b.href = it.href; if (it.newTab) { b.target = "_blank"; b.rel = "noopener"; } } else { b.type = "button"; }
+    b.addEventListener("click", function () { rememberSearch($("search-q").value); if (it.run) it.run(); });
+    var ic = el("span", "ic" + (it.kind === "answers" ? " gold" : "")); ic.append(icon(it.icon));
+    var txt = el("span", "txt"); txt.append(el("strong", null, it.title), el("span", null, it.sub));
+    b.append(ic, txt, icon(it.newTab ? "open" : "chevron"));
+    li.append(b);
+    return li;
+  }
+
+  function renderResults(q, local, remote, remoteState) {
+    var ul = $("search-results"); ul.textContent = "";
+    if (!q) {
+      $("search-note").textContent = "";
+      var recent = recentSearches();
+      if (recent.length) {
+        ul.append(el("li", "group", "Recently searched"));
+        recent.forEach(function (r) { ul.append(resultRow({ kind: "recent", icon: "history", title: r, sub: "Search again", run: function () { openSearch(r); } })); });
+      }
+      ul.append(el("li", "group", "Recent forms"));
+      forms.slice(0, 4).forEach(function (f) { ul.append(resultRow({ kind: "forms", icon: f.mode === "interviewer" ? "team" : "forms", title: f.title, sub: "Form · " + statusOf(f).text, run: function () { closeSearch(); go("#form/" + encodeURIComponent(f.id)); } })); });
+      return;
+    }
+    var inScope = function (it) { return scope === "all" || it.kind === scope || (scope === "forms" && it.kind === "questions"); };
+    var shown = local.filter(inScope).concat((remote || []).filter(inScope));
+    var seen = {};
+    shown = shown.filter(function (it) { var k = it.kind + "|" + it.title; if (seen[k]) return false; seen[k] = true; return true; });
+    var note = plural(shown.length, "result", "results");
+    if (remoteState === "loading") note += " · looking for matches by meaning…";
+    else if (remoteState === "ok") note += " · matched by meaning, then re-ranked";
+    $("search-note").textContent = note;
+    shown.forEach(function (it) { ul.append(resultRow(it)); });
+    if (!shown.length && remoteState !== "loading") ul.append(el("li", "hint empty", "Nothing close. Try other words, or another language."));
+  }
+
+  async function runSearch() {
+    var q = $("search-q").value.trim();
+    var seq = ++searchSeq;
+    var local = localMatches(q);
+    if (!q || q.length < 3 || scope === "team") { renderResults(q, local, null, null); return; }
+    renderResults(q, local, null, "loading");
+    try {
+      var res = await fetch("/api/search?q=" + encodeURIComponent(q) + "&scope=" + scope, { credentials: "same-origin" });
+      if (seq !== searchSeq) return;
+      if (!res.ok) { renderResults(q, local, null, null); return; }
+      var data = await res.json();
+      if (seq !== searchSeq) return;
+      var remote = (data.results || []).map(function (r) {
+        var isAnswer = r.kind === "answer";
+        return {
+          kind: isAnswer ? "answers" : r.kind === "question" ? "questions" : "forms",
+          icon: isAnswer ? "quote" : "forms",
+          title: isAnswer ? "“" + r.text + "”" : r.text,
+          sub: r.sub || "",
+          href: isAnswer ? "/insights/" + encodeURIComponent(r.form) : null,
+          newTab: isAnswer,
+          run: isAnswer ? null : function () { closeSearch(); go("#form/" + encodeURIComponent(r.form)); },
+        };
+      });
+      renderResults(q, local, remote, "ok");
+    } catch (e) { if (seq === searchSeq) renderResults(q, local, null, null); }
+  }
+
+  function openSearch(q) {
+    lastFocus = document.activeElement;
+    $("search").hidden = false;
+    document.body.classList.add("sheet-open");
+    $("search-q").value = q || "";
+    $("search-q").focus();
+    runSearch();
+  }
+  function closeSearch() {
+    if ($("search").hidden) return;
+    $("search").hidden = true;
+    document.body.classList.remove("sheet-open");
+    if (lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+  $("open-search").addEventListener("click", function () { openSearch(""); });
+  $("search-close").addEventListener("click", closeSearch);
+  $("search").addEventListener("keydown", function (e) { if (e.key === "Escape") closeSearch(); });
+  $("search").addEventListener("click", function (e) { if (e.target === this) closeSearch(); });
+  $("search-q").addEventListener("input", function () { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 180); });
+  $("search-q").addEventListener("keydown", function (e) { if (e.key === "Enter") { rememberSearch(this.value); var first = $("search-results").querySelector(".row-card"); if (first) first.click(); } });
+  document.querySelectorAll("#search-scopes button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      scope = b.dataset.scope;
+      document.querySelectorAll("#search-scopes button").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+      runSearch();
+    });
+  });
+  // "/" opens search on a laptop, as in most apps.
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "/" && !$("view-home").hidden && $("search").hidden && !/input|textarea|select/i.test(document.activeElement.tagName)) { e.preventDefault(); openSearch(""); }
+  });
+
+  renderRecentSearches();
   start();
 })();
