@@ -55,7 +55,7 @@
   // ---------- network ----------
   function setNet() {
     var n = document.getElementById("net");
-    n.textContent = navigator.onLine ? "Online" : "No signal, saving on phone";
+    n.textContent = navigator.onLine ? "Online" : "Offline: saving on phone";
     n.className = "net" + (navigator.onLine ? "" : " off");
   }
   window.addEventListener("online", function () { setNet(); send(); });

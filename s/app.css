@@ -12,7 +12,7 @@ body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.5 va
 .top { position: sticky; top: 0; z-index: 3; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: calc(10px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left)); background: var(--paper); border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; line-height: 1.2; }
 .brand img { width: 36px; height: 36px; object-fit: contain; flex: none; }
-.net { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.net { font-size: 13px; font-weight: 600; flex: 0 1 auto; max-width: 9em; text-align: right; line-height: 1.2; }
 .net.off { color: var(--burgundy); }
 .progress { height: 4px; background: var(--line); }
 .progress i { display: block; height: 4px; background: var(--forest); width: 0; transition: width .3s; }
