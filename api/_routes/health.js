@@ -1,19 +1,13 @@
 // GET /api/health - confirms the database is reachable and the Vercel settings are present. Shows no data or secret values.
-import { createHash } from "node:crypto";
-import { db, tursoSettings } from "../_lib/db.js";
+import { db, tursoSettings, databaseId, wrongDatabase } from "../_lib/db.js";
 import { MIGRATIONS } from "../_lib/migrations.js";
 import { json } from "../_lib/http.js";
 import { setupProblems, setupWarnings, explainCrash } from "../_lib/setup.js";
 
-function databaseId() {
-  const t = tursoSettings();
-  let where = t ? t.url : "file:" + (process.env.DATABASE_FILE || ".data/dev.db");
-  try { where = new URL(where).host || where; } catch { /* keep as is */ }
-  return createHash("sha256").update("db:" + where).digest("hex").slice(0, 8);
-}
-
 export async function GET() {
   const problems = setupProblems();
+  const wrong = wrongDatabase();
+  if (wrong) return json({ ok: false, database: "refused", databaseId: databaseId(), problems: [...problems, wrong] }, 503);
   try {
     const c = await db();
     const row = (await c.execute("SELECT MAX(id) AS v, MIN(applied_at) AS since FROM _migrations")).rows[0];

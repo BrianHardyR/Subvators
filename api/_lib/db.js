@@ -1,5 +1,6 @@
 // Database connection. On Vercel the Turso integration sets TURSO_DATABASE_URL and TURSO_AUTH_TOKEN.
 // Locally, and in tests, a SQLite file is used instead (DATABASE_FILE, default .data/dev.db).
+import { createHash } from "node:crypto";
 import { createClient } from "@libsql/client";
 import { migrate } from "./migrations.js";
 
@@ -24,6 +25,32 @@ export function tursoSettings(env = process.env) {
   return { urlName, tokenName: tokenName || null, url: env[urlName], authToken: tokenName ? env[tokenName] : undefined, pinned: false };
 }
 
+// A short fingerprint of the database address (never the address or the token), e.g. "5d73fa7e".
+export function databaseId(env = process.env) {
+  const t = tursoSettings(env);
+  let where = t ? t.url : "file:" + (env.DATABASE_FILE || ".data/dev.db");
+  try { where = new URL(where).host || where; } catch { /* keep as is */ }
+  return createHash("sha256").update("db:" + where).digest("hex").slice(0, 8);
+}
+
+// The live site's database. The Turso integration can hand each deployment a new, empty database;
+// production refuses any database other than this one (at build time and on every request), so an
+// update can never point the site at an empty database. To move the site to another database on
+// purpose, pin it with SUBVATORS_DATABASE_URL/TOKEN, or set SUBVATORS_DATABASE_ID to its fingerprint
+// (shown as databaseId at /api/health), or change this value.
+export const LIVE_DATABASE_ID = "5d73fa7e";
+
+// Returns a reason the database must not be used, or null when it is fine.
+export function wrongDatabase(env = process.env) {
+  if (!env.VERCEL || env.VERCEL_ENV !== "production") return null;
+  const t = tursoSettings(env);
+  if (!t || t.pinned) return null;
+  const want = env.SUBVATORS_DATABASE_ID || LIVE_DATABASE_ID;
+  const got = databaseId(env);
+  if (got === want) return null;
+  return `This deployment was given a different database (${got}) from the live one (${want}), so it has been stopped from using it and nothing was lost. Pin the live database with SUBVATORS_DATABASE_URL and SUBVATORS_DATABASE_TOKEN in Vercel, then redeploy.`;
+}
+
 export function getClient() {
   if (client) return client;
   const turso = tursoSettings();
@@ -38,6 +65,8 @@ export function getClient() {
 
 // Returns a client with every migration applied. Migrations run at most once per warm function.
 export async function db() {
+  const wrong = wrongDatabase();
+  if (wrong) throw Object.assign(new Error(wrong), { code: "WRONG_DATABASE" });
   const c = getClient();
   if (!ready) ready = migrate(c).catch((err) => { ready = null; throw err; });
   await ready;

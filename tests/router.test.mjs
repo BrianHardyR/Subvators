@@ -75,3 +75,15 @@ test("vercel.json stays within Vercel's limits (a longer excludeFiles fails the 
     if (f.maxDuration) assert.ok(f.maxDuration <= 300, `${name} maxDuration`);
   }
 });
+
+test("production refuses any database but the live one, so an update can't point at an empty one", async () => {
+  const { wrongDatabase, databaseId, LIVE_DATABASE_ID } = await import("../api/_lib/db.js");
+  const prod = { VERCEL: "1", VERCEL_ENV: "production", TURSO_DATABASE_URL: "libsql://brand-new-db.turso.io", TURSO_AUTH_TOKEN: "t" };
+  assert.match(wrongDatabase(prod), /different database/);
+  assert.equal(wrongDatabase({ ...prod, VERCEL_ENV: "preview" }), null, "previews may use throwaway databases");
+  assert.equal(wrongDatabase({ ...prod, SUBVATORS_DATABASE_ID: databaseId(prod) }), null);
+  assert.equal(wrongDatabase({ ...prod, SUBVATORS_DATABASE_URL: "libsql://fixed.turso.io", SUBVATORS_DATABASE_TOKEN: "f" }), null, "a pinned database is always used");
+  assert.match(LIVE_DATABASE_ID, /^[0-9a-f]{8}$/);
+  const pkg = JSON.parse((await import("node:fs")).readFileSync(new URL("../package.json", import.meta.url)));
+  assert.equal(pkg.scripts["vercel-build"], "node api/_lib/deploy-guard.mjs", "Vercel runs the database check before every deployment");
+});

@@ -349,6 +349,13 @@ SQLite host.
 - the team can delete any answer, and a whole form's data
 - exports are CSV, generated on request, never public
 
+- **Deployment guard.** The Turso integration gives each deployment a new database, so
+  production only accepts the live one: `LIVE_DATABASE_ID` in `api/_lib/db.js` (or
+  `SUBVATORS_DATABASE_ID`), unless `SUBVATORS_DATABASE_URL`/`TOKEN` pin a database by
+  hand. Vercel's build step (`npm run vercel-build` → `api/_lib/deploy-guard.mjs`) fails a
+  production deployment whose database is different, empty or has no team accounts, so
+  it never goes live; requests are refused the same way as a second line of defence.
+  Previews are not checked.
 - **Updates never remove data.** Forms and answers live in the Turso database, not in the
   deployment, so a new deployment starts with the same data. Migrations only add tables
   and columns (a test refuses any that drop or delete). `/api/health` shows a short
