@@ -1,6 +1,6 @@
 // Live updates: while a page is on screen and someone is signed in, ask /api/changes every 8 seconds
 // and refresh only the reads whose area changed (database triggers count every change; see migration 12).
-import { onScopeDispose } from "vue";
+import { onScopeDispose, watch } from "vue";
 import type { QueryClient } from "@tanstack/vue-query";
 import type { Changes } from "../../shared/api/changes.js";
 import { getJson } from "./api.js";
@@ -41,6 +41,7 @@ export function useLiveUpdates(client: QueryClient, active: () => boolean): void
   const timer = setInterval(() => { void tick(); }, EVERY);
   const onShow = (): void => { if (document.visibilityState === "visible") void tick(); };
   document.addEventListener("visibilitychange", onShow);
-  void tick();
+  // Take the first counts as soon as someone is signed in, so changes from then on are caught.
+  watch(active, (on) => { if (on) void tick(); }, { immediate: true });
   onScopeDispose(() => { clearInterval(timer); document.removeEventListener("visibilitychange", onShow); });
 }

@@ -5,7 +5,7 @@ import PageIntro from "@/studio/components/PageIntro.vue";
 import SectionList from "@/studio/components/SectionList.vue";
 import CheckRow from "@/studio/components/team/CheckRow.vue";
 import { usePage } from "@/studio/page.js";
-import { getJson } from "@/lib/api.js";
+import { getAnyStatus, getJson } from "@/lib/api.js";
 import type { HealthReply } from "@shared/api/health.js";
 import type { AiStatusReply } from "@shared/api/ai.js";
 
@@ -49,9 +49,8 @@ async function check(): Promise<void> {
   }
   await Promise.all([
     // /api/health answers 503 with the same body when something is wrong, so read the body either way.
-    fetch("/api/health", { credentials: "same-origin", cache: "no-store" })
-      .then(async (r) => { db.value = readHealth((await r.json()) as HealthReply); })
-      .catch((e: unknown) => { db.value = { value: "Not working", state: "bad", detail: e instanceof Error ? e.message : String(e) }; }),
+    getAnyStatus<HealthReply>("/api/health")
+      .then((h) => { db.value = h ? readHealth(h) : { value: "Not working", state: "bad", detail: "The website didn't answer." }; }),
     getJson<AiStatusReply>("/api/ai/status")
       .then((s) => { ai.value = s.ok ? { value: "Working", state: "ok", detail: `${s.name} (${s.model})` } : { value: "Not set up", state: "bad", detail: s.reason }; })
       .catch((e: unknown) => { ai.value = { value: "Not working", state: "bad", detail: e instanceof Error ? e.message : String(e) }; }),

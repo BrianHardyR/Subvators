@@ -8,6 +8,7 @@ import CheckRow from "@/studio/components/team/CheckRow.vue";
 import { usePage } from "@/studio/page.js";
 import { keys, useApi } from "@/lib/query.js";
 import { alertDialog } from "@/lib/dialog.js";
+import { getAnyStatus, getFile } from "@/lib/api.js";
 import { ago, when } from "@/lib/format.js";
 import type { BackupSummary } from "@shared/api/team-members.js";
 import type { HealthReply } from "@shared/api/health.js";
@@ -15,10 +16,8 @@ import type { HealthReply } from "@shared/api/health.js";
 usePage({ title: "Your data", back: { to: { name: "team" }, label: "Team" } });
 const summary = useApi<BackupSummary>(keys.backup, "/api/team/backup");
 const pinned = ref<boolean | null>(null);
-// /api/health answers 503 with a body when something is wrong, so read it with fetch rather than the query helper.
-fetch("/api/health", { credentials: "same-origin", cache: "no-store" })
-  .then(async (r) => { const h = (await r.json()) as HealthReply; pinned.value = h.database === "reachable" ? h.pinned : null; })
-  .catch(() => { pinned.value = null; });
+// /api/health answers 503 with a body when something is wrong, so read it whatever the status.
+void getAnyStatus<HealthReply>("/api/health").then((h) => { pinned.value = h?.database === "reachable" ? h.pinned : null; });
 
 const busy = ref(false);
 const rows = computed(() => {
@@ -36,13 +35,8 @@ const rows = computed(() => {
 async function download(): Promise<void> {
   busy.value = true;
   try {
-    const r = await fetch("/api/team/backup?download=1", { credentials: "same-origin", cache: "no-store" });
-    if (!r.ok) {
-      const body = (await r.json().catch(() => null)) as { error?: string } | null;
-      throw new Error(body?.error ?? `The website answered ${r.status}.`);
-    }
-    const name = /filename="?([^";]+)"?/.exec(r.headers.get("content-disposition") ?? "")?.[1] ?? "subvators-backup.json";
-    const url = URL.createObjectURL(await r.blob());
+    const { blob, name } = await getFile("/api/team/backup?download=1", "subvators-backup.json");
+    const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = name;

@@ -32,12 +32,28 @@ export const getJson = <T>(path: string): Promise<T> => request<T>(path);
 /** GET a reply whatever its status (the health check answers 503 with its details). Null when offline. */
 export async function getAnyStatus<T>(path: string): Promise<T | null> {
   try {
-    const res = await fetch(path, { credentials: "same-origin" });
+    const res = await fetch(path, { credentials: "same-origin", cache: "no-store" });
     return (await res.json()) as T;
   } catch {
     return null;
   }
 }
+/** Download a file reply (e.g. the backup): its contents and the name the server gave it. */
+export async function getFile(path: string, fallbackName: string): Promise<{ blob: Blob; name: string }> {
+  let res: Response;
+  try {
+    res = await fetch(path, { credentials: "same-origin", cache: "no-store" });
+  } catch {
+    throw new ApiError("No connection. Check the signal and try again.", 0, {});
+  }
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    throw new ApiError(typeof data.error === "string" ? data.error : `The website answered ${res.status}.`, res.status, data);
+  }
+  const name = /filename="?([^";]+)"?/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? fallbackName;
+  return { blob: await res.blob(), name };
+}
+
 export const postJson = <T>(path: string, body: unknown = {}): Promise<T> => request<T>(path, body);
 
 /** Network trouble and server errors are worth another try; a refusal is not. */
