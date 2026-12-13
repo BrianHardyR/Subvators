@@ -108,24 +108,24 @@ ease, listening frequency). Insights shows the rating's own range; Groups (0-6 /
   the Studio brand. On pages below a tab (a form, the editor, a dashboard) the brand
   is replaced by a round back button with the parent's name ("‹ Forms", "‹ Form",
   "‹ Insights"). The account button is always on the right.
-- **First-time guides** (`studio/guide.js`). A short tour, one step at a time, points at
+- **First-visit tours** (`app/lib/tour.ts`). A short tour, one step at a time, points at
   each part of the page the first time someone sees it: Studio Home (with an "add your
-  team first" step for the setup account), a form's page, New form, the editor and
-  Insights. Each shows once per browser (kept in localStorage; a private window shows
-  it again). "Show the guides again" on the Team tab replays them. The phone form shows
+  team first" step for the setup account), New form, the editor and Insights. Each shows
+  once per browser (kept in localStorage; a private window shows it again). Team › How-to
+  guides replays them. The written how-to guides are separate: see STUDIO_DESIGN.md. The phone form shows
   a one-time "How this works" card on its start screen, worded for enumerators or for
   people filling it in themselves.
 - **Search in the nav bar.** The nav bar (bottom on phones, side rail on laptops) has
   Search as its fifth item on every Studio screen, so it is one tap away; "/" opens it
   too. In Insights the same item (and "/") opens Studio with the search sheet on top
-  (`/studio#search`).
-- **Modals, never browser pop-ups** (`studio/dialog.js`, shared with Insights). Every
+  (`/studio?search`).
+- **Modals, never browser pop-ups** (`app/lib/dialog.ts`, bundled for Insights too). Every
   confirm, question and error notice opens in a page-styled modal (`<dialog>`, so focus
   stays inside and Escape or a tap outside cancels). Destructive ones are burgundy and
   start on Cancel; deleting a form with answers keeps "Delete for good" disabled until
   the link name is typed. A button's spinner starts only after the person says yes. A
   test fails if `confirm(`, `prompt(` or `alert(` comes back.
-- **Loading states** (`studio/busy.js`, shared with Insights). Screens show grey
+- **Loading states** (Studio's `QueryState` component; `insights/busy.js` until Insights moves). Screens show grey
   placeholder shapes while they load (Home campaigns, form lists, a form's page, the
   editor, the team, enumerators, the Insights dashboard). Buttons doing a job show a
   spinner and what is happening ("Signing in…", "Saving…", "Publishing…", "Adding 300
@@ -501,9 +501,11 @@ numbers, ends 0 to 100; optional translated `lowLabel`/`highLabel` for the two e
 other question a respondent detail of its own (its role is the question's short name);
 the editor's "Standard respondent detail" list is the four built-ins plus those.
 
-**Data layer:** all data goes through TanStack Query. Studio and Insights share one cache
-(`studio/data.js`): screens follow the server, and every change marks the cache out of date, so
-the screens on show fetch again. On the phone the form is a query and each finished interview is a
+**Data layer:** all data goes through TanStack Query. Studio uses TanStack Vue Query
+(`app/lib/query.ts`, requests through `app/lib/api.ts`): reads are keyed by area, live updates
+refresh the areas that changed (`app/lib/live.ts`), and every change marks the cache out of date,
+so the screens on show fetch again. Insights and the phone form use the vendored query-core
+(`insights/data.js`, `s/app.js`) until they move to Vue. On the phone the form is a query and each finished interview is a
 mutation, one at a time, paused with no signal and retried through network trouble. The whole
 cache is written to IndexedDB after each change, and an interview counts as saved only once that
 write is done. Reopening the form restores the cache and carries on sending. Interviews saved by

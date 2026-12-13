@@ -156,12 +156,11 @@ test("the backup lists the team without codes", async () => {
   assert.ok(!("code_hash" in found(people[0], "a person")));
 });
 
-test("the QR library is vendored with its licence and loaded where links are shared", () => {
-  assert.match(readFileSync("vendor/qrcode-generator.LICENSE", "utf8"), /MIT License[\s\S]*Kazuhiko Arase/);
-  assert.match(readFileSync("vendor/qrcode-generator.js", "utf8"), /var qrcode = function\(\)/);
-  for (const page of ["s/index.html", "studio/index.html"]) {
-    const html = readFileSync(page, "utf8");
-    assert.ok(html.indexOf("/vendor/qrcode-generator.js") > 0 && html.indexOf("/vendor/qrcode-generator.js") < html.indexOf("/s/share.js"), page);
-  }
-  assert.match(readFileSync("s/sw.js", "utf8"), /"\/vendor\/qrcode-generator\.js"/, "phones keep it for offline use");
+test("QR codes come from one share module, used by Studio and bundled for the phone form", () => {
+  const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { devDependencies: Record<string, string> };
+  assert.equal(pkg.devDependencies["qrcode-generator"], "1.4.4", "pinned: 2.x ships without its code");
+  assert.match(readFileSync("app/lib/share.ts", "utf8"), /from "qrcode-generator"/);
+  assert.match(readFileSync("app/build.ts", "utf8"), /entry: "app\/legacy\/share\.ts", out: "s\/share\.js"/, "the phone form gets the same module");
+  assert.match(readFileSync("s/index.html", "utf8"), /src="\/s\/share\.js"/);
+  assert.match(readFileSync("s/sw.js", "utf8"), /"\/s\/share\.js"/, "phones keep it for offline use");
 });

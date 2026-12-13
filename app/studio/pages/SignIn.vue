@@ -3,7 +3,7 @@
 import { onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import ErrorLine from "@/studio/components/ErrorLine.vue";
-import { postJson } from "@/lib/api.js";
+import { getAnyStatus, postJson } from "@/lib/api.js";
 import { resetSession } from "@/studio/session.js";
 import type { SignedIn } from "@shared/api/auth.js";
 import type { HealthReply } from "@shared/api/health.js";
@@ -19,8 +19,7 @@ const setupProblem = ref(false);
 
 onMounted(async () => {
   // A site that isn't set up can't sign anyone in; say so before people try.
-  const res = await fetch("/api/health").catch(() => null);
-  const h = res ? ((await res.json().catch(() => null)) as HealthReply | null) : null;
+  const h = await getAnyStatus<HealthReply>("/api/health");
   setupProblem.value = Boolean(h?.problems.length);
 });
 

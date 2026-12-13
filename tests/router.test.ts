@@ -97,38 +97,39 @@ test("production refuses any database but the live one, so an update can't point
   assert.ok(pkg.scripts["vercel-build"]?.startsWith("tsx api/_lib/deploy-guard.ts && "), "Vercel runs the database check first, before every deployment");
 });
 
-test("TanStack Query is the one data layer: vendored, loaded before the code that uses it, and kept offline", () => {
+// Every Vue file, for the checks below.
+const appFiles = (dir = "app"): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
+  d.isDirectory() ? appFiles(`${dir}/${d.name}`) : /\.(ts|vue)$/.test(d.name) ? [`${dir}/${d.name}`] : []);
+
+test("TanStack Query is the one data layer: Studio through Vue Query, the old pages through the vendored copy", () => {
+  // Studio (Vue): every request goes through app/lib/api.ts, and reads and changes through app/lib/query.ts.
+  for (const f of appFiles()) if (f !== "app/lib/api.ts") assert.doesNotMatch(readFileSync(f, "utf8"), /\bfetch\(/, `${f} goes through app/lib/api.ts`);
+  assert.match(readFileSync("app/lib/query.ts", "utf8"), /from "@tanstack\/vue-query"/);
+  // Insights and the phone form until they move: the vendored query-core, loaded before the code using it.
   const lib = readFileSync("vendor/tanstack-query-core.min.js", "utf8");
   assert.match(lib, /^\/\*! @tanstack\/query-core 5\.108\.7 \| MIT/);
   assert.ok(existsSync("vendor/tanstack-query-core.LICENSE"));
-  const pages: [page: string, user: string][] = [["studio/index.html", "/studio/data.js"], ["insights/index.html", "/studio/data.js"], ["s/index.html", "/s/app.js"]];
+  const pages: [page: string, user: string][] = [["insights/index.html", "/insights/data.js"], ["s/index.html", "/s/app.js"]];
   for (const [page, user] of pages) {
     const html = readFileSync(page, "utf8");
     const at = html.indexOf('src="/vendor/tanstack-query-core.min.js"');
     assert.ok(at > 0 && at < html.indexOf(`src="${user}"`), `${page} loads TanStack before ${user}`);
   }
   assert.match(readFileSync("s/sw.js", "utf8"), /"\/vendor\/tanstack-query-core\.min\.js"/, "the phone keeps the library for offline use");
-  for (const f of ["studio/studio.js", "studio/editor.js", "insights/insights.js"]) assert.ok(!/fetch\(\s*path/.test(readFileSync(f, "utf8")), `${f} goes through studio/data.js`);
+  assert.ok(!/fetch\(\s*path/.test(readFileSync("insights/insights.js", "utf8")), "insights/insights.js goes through insights/data.js");
 });
-
 test("Studio, Insights and the phone form ask with our own modals, never the browser's pop-ups", () => {
-  const files = ["studio/studio.js", "studio/editor.js", "insights/insights.js", "insights/analysis.js", "s/app.js"];
+  const files = [...appFiles(), "insights/insights.js", "insights/analysis.js", "s/app.js"];
   for (const f of files) {
     const src = readFileSync(new URL("../" + f, import.meta.url), "utf8");
     assert.doesNotMatch(src, /(^|[^.\w])(window\.)?(confirm|prompt|alert)\(/m, f + " uses a browser pop-up");
   }
-  for (const page of ["studio/index.html", "insights/index.html"]) {
-    const html = readFileSync(new URL("../" + page, import.meta.url), "utf8");
-    assert.match(html, /\/studio\/dialog\.js/, page + " loads the modal helper");
-  }
+  assert.match(readFileSync("insights/index.html", "utf8"), /\/insights\/studio-parts\.js/, "Insights loads the modal helper Studio uses");
 });
-
 test("Search is in the nav bar on every Studio and Insights screen", () => {
-  const studio = readFileSync(new URL("../studio/index.html", import.meta.url), "utf8");
   const nav = (html: string): string => (/<nav class="tabbar"[\s\S]*?<\/nav>/.exec(html) || [""])[0];
-  assert.match(nav(studio), /id="nav-search"/);
-  assert.match(nav(readFileSync(new URL("../insights/index.html", import.meta.url), "utf8")), /href="\/studio#search"/);
-  const js = readFileSync(new URL("../studio/studio.js", import.meta.url), "utf8");
-  assert.match(js, /\$\("nav-search"\)\.addEventListener\("click"/);
-  assert.match(js, /location\.hash === "#search"/);
+  const app = readFileSync("app/studio/App.vue", "utf8");
+  assert.match(nav(app), /aria-keyshortcuts="\/"[^>]*@click="searching = true"/);
+  assert.match(app, /route\.query\.search/, "/studio?search opens it");
+  assert.match(nav(readFileSync("insights/index.html", "utf8")), /href="\/studio\?search"/);
 });

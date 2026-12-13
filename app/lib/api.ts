@@ -28,6 +28,16 @@ export async function request<T>(path: string, body?: unknown): Promise<T> {
 }
 
 export const getJson = <T>(path: string): Promise<T> => request<T>(path);
+
+/** GET a reply whatever its status (the health check answers 503 with its details). Null when offline. */
+export async function getAnyStatus<T>(path: string): Promise<T | null> {
+  try {
+    const res = await fetch(path, { credentials: "same-origin" });
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
+}
 export const postJson = <T>(path: string, body: unknown = {}): Promise<T> => request<T>(path, body);
 
 /** Network trouble and server errors are worth another try; a refusal is not. */

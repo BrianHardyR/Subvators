@@ -9,12 +9,10 @@ import type { InStatement } from "@libsql/client";
 import type { PrivacyNeedsConfirm, PrivacyReply, PrivacySaved, PrivacySettings } from "../shared/api/team.js";
 import type { PublicFormReply } from "../shared/api/public.js";
 import type { MemberAdded } from "../shared/api/team-members.js";
-import "../s/privacy-notice.js";
+import { privacyNotice, type PrivacyNotice } from "../shared/privacy-notice.js";
 
-// The notice text comes from a browser script that sets a global; it is checked here as the phone uses it.
-type Notice = { summary: string; paragraphs: string[] } | null;
-const SVPrivacyNotice = (globalThis as unknown as { SVPrivacyNotice: (p: Partial<PrivacySettings>, lang: string) => Notice }).SVPrivacyNotice;
-const notice = (p: Partial<PrivacySettings>, lang: string): NonNullable<Notice> => { const n = SVPrivacyNotice(p, lang); assert.ok(n); return n; };
+// The notice text, as the phone form and Studio's preview show it.
+const notice = (p: Partial<PrivacySettings>, lang: string): PrivacyNotice => { const n = privacyNotice(p, lang); assert.ok(n); return n; };
 
 const BREAKGLASS = "vercel-breakglass-value-0012";
 useTestDatabase("priv", { BREAKGLASS_PASSWORD: BREAKGLASS });
@@ -78,7 +76,7 @@ test("the notice text says who, why, how long, how to ask, and follows the langu
   assert.match(sw.summary, /^Faragha/);
   assert.match(sw.paragraphs[1] ?? "", /miaka 3/);
   assert.equal(notice({ controller: "A", contact: "b" }, "ar").summary, "Privacy: your answers are collected by A.", "other languages use English");
-  assert.equal(SVPrivacyNotice({ controller: "", contact: "" }, "en"), null);
+  assert.equal(privacyNotice({ controller: "", contact: "" }, "en"), null);
 });
 
 test("a retention period that would delete answers needs the exact count confirmed, then deletes them and what came from them", async () => {

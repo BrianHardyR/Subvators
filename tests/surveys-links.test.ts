@@ -10,13 +10,7 @@ import type { FormDefinition } from "../shared/form.js";
 import type { FormsList, FormLinks, LinkMade, EnumeratorIssued } from "../shared/api/forms.js";
 import type { PublicFormReply, EnumeratorSignedIn, Submitted } from "../shared/api/public.js";
 import type { InsightsData, ResponseRow } from "../shared/api/insights.js";
-import "../s/privacy-notice.js";
-
-// The phone form's privacy notice (a browser script that sets a global).
-type Notice = { summary: string; more: string; paragraphs: string[] };
-declare global {
-  var SVPrivacyNotice: (settings: { controller: string; contact: string; retentionMonths?: number }, lang: string) => Notice;
-}
+import { privacyNotice } from "../shared/privacy-notice.js";
 
 const BREAKGLASS = "vercel-breakglass-value-0013";
 useTestDatabase("links", { BREAKGLASS_PASSWORD: BREAKGLASS });
@@ -145,9 +139,10 @@ test("network places keep only country, region and town, cleaned", () => {
 });
 
 test("the privacy notice says links and rough location are noted", () => {
-  const n = globalThis.SVPrivacyNotice({ controller: "A", contact: "b", retentionMonths: 24 }, "en");
+  const n = privacyNotice({ controller: "A", contact: "b", retentionMonths: 24 }, "en");
+  assert.ok(n);
   assert.match(n.paragraphs[1] ?? "", /which link you used and roughly where .* your phone's location if you allow it/);
-  assert.match(globalThis.SVPrivacyNotice({ controller: "A", contact: "b" }, "sw").paragraphs[1] ?? "", /kiungo ulichotumia/);
+  assert.match(privacyNotice({ controller: "A", contact: "b" }, "sw")?.paragraphs[1] ?? "", /kiungo ulichotumia/);
 });
 
 test("deleting a form removes its links", async () => {
