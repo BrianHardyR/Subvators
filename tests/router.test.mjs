@@ -40,7 +40,8 @@ test("Turso settings are found with or without a prefix", async () => {
   const pin = tursoSettings({ TURSO_DATABASE_URL: "libsql://per-deploy", TURSO_AUTH_TOKEN: "t", SUBVATORS_DATABASE_URL: "libsql://fixed", SUBVATORS_DATABASE_TOKEN: "f" });
   assert.deepEqual([pin.url, pin.authToken, pin.pinned], ["libsql://fixed", "f", true]);
   const { setupWarnings } = await import("../api/_lib/setup.js");
-  assert.equal(setupWarnings({ VERCEL: "1", VERCEL_ENV: "production", TURSO_DATABASE_URL: "libsql://a", TURSO_AUTH_TOKEN: "t" }).length, 1);
+  assert.equal(setupWarnings({ VERCEL: "1", VERCEL_ENV: "production", TURSO_DATABASE_URL: "libsql://a", TURSO_AUTH_TOKEN: "t" }).length, 0, "production is pinned to the live database in code");
+  assert.equal(setupWarnings({ VERCEL: "1", VERCEL_ENV: "production", SUBVATORS_DATABASE_ID: "abcd1234", TURSO_DATABASE_URL: "libsql://a", TURSO_AUTH_TOKEN: "t" }).length, 1);
   assert.equal(setupWarnings({ VERCEL: "1", VERCEL_ENV: "production", SUBVATORS_DATABASE_URL: "libsql://a", SUBVATORS_DATABASE_TOKEN: "t" }).length, 0);
   const p = tursoSettings({ STORAGE_TURSO_DATABASE_URL: "libsql://b", STORAGE_TURSO_AUTH_TOKEN: "u" });
   assert.deepEqual([p.urlName, p.tokenName, p.url, p.authToken], ["STORAGE_TURSO_DATABASE_URL", "STORAGE_TURSO_AUTH_TOKEN", "libsql://b", "u"]);
@@ -79,9 +80,17 @@ test("vercel.json stays within Vercel's limits (a longer excludeFiles fails the 
 test("production refuses any database but the live one, so an update can't point at an empty one", async () => {
   const { wrongDatabase, databaseId, LIVE_DATABASE_ID } = await import("../api/_lib/db.js");
   const prod = { VERCEL: "1", VERCEL_ENV: "production", TURSO_DATABASE_URL: "libsql://brand-new-db.turso.io", TURSO_AUTH_TOKEN: "t" };
-  assert.match(wrongDatabase(prod), /different database/);
+  // Production always goes to the live database, whatever new one the integration hands the deployment.
+  assert.equal(wrongDatabase(prod), null);
+  assert.equal(databaseId(prod), LIVE_DATABASE_ID, "the address in code is the live database");
+  const { tursoSettings } = await import("../api/_lib/db.js");
+  assert.equal(tursoSettings(prod).authToken, "t", "with the integration's token");
+  assert.equal(tursoSettings({ ...prod, VERCEL_ENV: "preview" }).url, "libsql://brand-new-db.turso.io", "previews never touch the live database");
   assert.equal(wrongDatabase({ ...prod, VERCEL_ENV: "preview" }), null, "previews may use throwaway databases");
-  assert.equal(wrongDatabase({ ...prod, SUBVATORS_DATABASE_ID: databaseId(prod) }), null);
+  // Moving on purpose to the integration's database needs its fingerprint; any other is refused.
+  const theirs = { ...prod, VERCEL_ENV: "preview" };
+  assert.equal(wrongDatabase({ ...prod, SUBVATORS_DATABASE_ID: databaseId(theirs) }), null);
+  assert.match(wrongDatabase({ ...prod, SUBVATORS_DATABASE_ID: "00000000" }), /different database/);
   assert.equal(wrongDatabase({ ...prod, SUBVATORS_DATABASE_URL: "libsql://fixed.turso.io", SUBVATORS_DATABASE_TOKEN: "f" }), null, "a pinned database is always used");
   assert.match(LIVE_DATABASE_ID, /^[0-9a-f]{8}$/);
   const pkg = JSON.parse((await import("node:fs")).readFileSync(new URL("../package.json", import.meta.url)));
