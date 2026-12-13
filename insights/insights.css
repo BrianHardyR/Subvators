@@ -27,9 +27,18 @@
 .plaintable .link { padding: 0; text-align: left; font-weight: 400; }
 .plaintable .link[aria-pressed=true] { color: var(--burgundy); font-weight: 600; }
 
-.filterbar { position: sticky; top: 0; z-index: 500; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 0; background: var(--paper); border-bottom: 1px solid var(--ink); }
+.filterbar { position: sticky; top: 0; z-index: 500; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; background: var(--paper); border-bottom: 1px solid var(--ink); }
+/* One line: count, break down, clear, download. Filter chips and the hint wrap below. */
+#count { white-space: nowrap; flex: none; }
+#count .of { color: var(--muted); font-size: 14px; }
+.iconbtn { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--ink); border-radius: 50%; background: var(--white); color: var(--ink); cursor: pointer; }
+.iconbtn .i { width: 20px; height: 20px; }
+.iconbtn:hover:not([disabled]) { background: var(--shade); }
+.iconbtn[disabled] { border-color: var(--line); color: var(--muted); opacity: .6; cursor: default; }
+#chips:empty { display: none; }
 #count strong { font: 500 1.35rem/1 var(--serif); font-variant-numeric: tabular-nums; }
-#chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 200px; }
+#chips { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; order: 5; }
+.filterbar .hint { order: 6; }
 .fchip { border: 1px solid var(--burgundy); color: var(--burgundy); background: var(--white); border-radius: var(--radius); padding: 6px 10px; min-height: 36px; font: 600 13px/1.2 var(--sans); cursor: pointer; text-align: left; }
 .fchip:hover { background: var(--burgundy); color: var(--white); }
 .button.small { min-height: 40px; margin-top: 0; padding: 8px 12px; font-size: 14px; }
@@ -71,12 +80,18 @@
   .cards { grid-template-columns: minmax(0, 1fr); }
   .card.wide { grid-column: auto; }
   .filterbar .hint { display: none; }
-  #chips { order: 3; flex-basis: 100%; }
+  .bdtext { display: none; }
 }
 
 /* ---------- analysis (analysis.js) ---------- */
-.bd { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; font-size: 14px; }
-.bd select { width: auto; max-width: 220px; padding: 8px 10px; min-height: 40px; }
+.bd { flex: 1 1 0; display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; font-size: 14px; position: relative; }
+.bdicon { display: none; }
+.bd select { flex: 1 1 auto; width: 100%; max-width: 260px; padding: 8px 10px; min-height: 44px; text-overflow: ellipsis; }
+@media (max-width: 640px) {
+  .bdicon { display: block; position: absolute; left: 10px; top: 50%; translate: 0 -50%; pointer-events: none; color: var(--muted); }
+  .bdicon .i { width: 18px; height: 18px; display: block; }
+  .bd select { max-width: none; padding-left: 34px; padding-right: 6px; font-size: 16px; }
+}
 .segtabs { display: flex; gap: 4px; padding: 4px; background: var(--shade); border-radius: 14px; justify-self: start; max-width: 100%; overflow-x: auto; }
 .segtabs button { flex: 0 0 auto; min-height: 44px; padding: 8px 18px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font: 600 15px var(--sans); cursor: pointer; }
 .segtabs button[aria-selected=true] { background: var(--forest); color: var(--paper); }

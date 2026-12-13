@@ -222,10 +222,10 @@
     ndx = crossfilter(rows); all = ndx.groupAll();
 
     var bar = el("div", { class: "filterbar", role: "region", "aria-label": "Filters" }, [
-      el("span", { id: "count" }),
+      el("span", { id: "count", "aria-live": "polite" }),
+      iconButton("clear", "Clear filters", '<path d="M3 5h13l-5 6.5V18l-3 2v-8.5z"/><path d="m17 10 4 4M21 10l-4 4"/>', function () { dc.filterAll(); if (mapDim) mapDim.filterAll(); dc.redrawAll(); }),
+      iconButton("download", "Download the answers shown, as a spreadsheet (CSV)", '<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>', downloadCsv),
       el("div", { id: "chips", "aria-live": "polite" }),
-      el("button", { type: "button", id: "clear", class: "button outline small", text: "Clear filters", on: { click: function () { dc.filterAll(); if (mapDim) mapDim.filterAll(); dc.redrawAll(); } } }),
-      el("button", { type: "button", class: "button outline small", text: "Download shown answers (CSV)", on: { click: downloadCsv } }),
       el("p", { class: "hint", text: "Click any bar, or an answer in a chart's table, to filter every chart. Percentages are of the respondents who answered that question and match your other filters." }),
     ]);
     var grid = el("section", { class: "cards", id: "cards" });
@@ -457,8 +457,9 @@
     var n = all.value(), t = ndx.size();
     var count = document.getElementById("count");
     count.textContent = "";
-    if (n === t) count.append("All ", el("strong", { text: String(t) }), " respondents");
-    else count.append(el("strong", { text: String(n) }), " of " + t + " respondents");
+    if (n === t) count.append(el("strong", { text: String(t) }), el("span", { class: "of", text: t === 1 ? " person" : " people" }));
+    else count.append(el("strong", { text: String(n) }), el("span", { class: "of", text: " of " + t }));
+    count.title = n === t ? "All " + t + " respondents" : n + " of " + t + " respondents match your filters";
     var chips = document.getElementById("chips");
     chips.textContent = "";
     var any = false;
@@ -485,10 +486,16 @@
     window.SVGuide.run("insights", [
       { title: "Welcome to Insights", text: "This page turns a form's answers into charts. Nothing here changes the answers, so explore freely." },
       { target: "#app .controls", title: "Which answers", text: "Pick a version of the form, or look at the test answers your team gave while trying it. Test answers are never mixed with real ones." },
-      { target: "#app .filterbar", title: "Tap to filter", text: "Tap any bar, for example “Women”, and every chart updates to show only those people. Your filters appear here; “Clear filters” starts over." },
+      { target: "#app .filterbar", title: "Tap to filter", text: "Tap any bar, for example “Women”, and every chart updates to show only those people. Your filters appear here; the funnel button clears them and the arrow downloads what you see." },
       { target: "#app .segtabs", title: "Three ways to look", text: "Charts shows every question. What's related finds questions whose answers tend to go together. Models looks at several questions at once." },
       { target: function () { var b = document.querySelector("#cards .card .bd"); return b ? b.closest(".card") : document.querySelector("#cards .card"); }, title: "One card per question", text: "Each card shows a question's answers with the numbers underneath. “Break down by” splits them by another question, such as age group or camp." },
     ], { label: "Insights tour", doneLabel: "Start exploring" });
+  }
+  // Round icon buttons keep the filter bar on one line; the name is the label and the tooltip.
+  function iconButton(id, label, paths, onClick) {
+    var b = el("button", { type: "button", id: id, class: "iconbtn", "aria-label": label, title: label, on: { click: onClick } });
+    b.innerHTML = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + paths + "</svg>";
+    return b;
   }
   function short(s) { s = String(s || ""); return s.length > 32 ? s.slice(0, 30) + "…" : s; }
   function chip(text, onRemove) { return el("button", { type: "button", class: "fchip", "aria-label": "Remove filter " + text, on: { click: onRemove } }, [el("span", { text: text }), el("span", { "aria-hidden": "true", text: " ✕" })]); }

@@ -144,7 +144,9 @@
       sel.append(X.el("option", { value: v.id, text: short(v.label, 50) }));
     });
     sel.addEventListener("change", function () { breakdown = sel.value; update(); });
-    return X.el("label", { class: "bd" }, [X.el("span", { text: "Break down by" }), sel]);
+    var ic = X.el("span", { class: "bdicon", "aria-hidden": "true" });
+    ic.innerHTML = '<svg class="i" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>';
+    return X.el("label", { class: "bd", title: "Break down every chart by another question" }, [ic, X.el("span", { class: "bdtext", text: "Break down by" }), sel]);
   }
 
   function crossFor(entry, recs) {
@@ -442,7 +444,7 @@
     init: function (ctx) {
       X = ctx; breakdown = ""; view = "charts"; editing = null; lastModel = null;
       buildVars();
-      X.bar.insertBefore(breakdownControl(), X.bar.querySelector(".hint"));
+      X.bar.insertBefore(breakdownControl(), X.bar.querySelector("#clear"));
       var t = tabs();
       X.grid.parentNode.insertBefore(t, X.grid);
       X.grid.setAttribute("role", "tabpanel");
