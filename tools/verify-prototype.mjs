@@ -13,7 +13,10 @@ const expect = (condition, message) => { if (!condition) failures.push(message);
 const count = (source, pattern) => (source.match(pattern) || []).length;
 
 // ---- structure ----
-expect(index.includes("family=Besley") && index.includes("family=Figtree"), "index.html must load Besley and Figtree.");
+// Fonts come from this site (fonts/fonts.css), never from Google, so no outside service sees visitors.
+const fontsCss = readFileSync(join(root, "fonts", "fonts.css"), "utf8");
+expect(index.includes('href="/fonts/fonts.css"') && fontsCss.includes("'Besley'") && fontsCss.includes("'Figtree'"), "index.html must load Besley and Figtree from /fonts/fonts.css.");
+expect(!/fonts\.(googleapis|gstatic)\.com/.test(index + css), "index.html and styles.css must not load fonts from Google.");
 expect(count(index, /<section class="(?:hero|section)\b/g) === 9 && index.includes('<footer class="section'), "The page must keep its ten sections (nine in main plus the contact footer).");
 expect(count(index, /class="partner(?: is-open)?"/g) >= 5, "Partner ecosystem must list at least five partners.");
 expect(count(index, /class="tile"/g) === 11, "Evidence stories must show eleven photos.");

@@ -4,7 +4,7 @@
 import { db } from "../../_lib/db.js";
 import { readSession, readToken } from "../../_lib/auth.js";
 import { cleanAnswers, closedState } from "../../_lib/forms.js";
-import { json, error, readJson, clientKey, logEvent } from "../../_lib/http.js";
+import { json, error, readJson, clientKey, logEvent, pruneRateRows } from "../../_lib/http.js";
 
 const MAX_BATCH = 200;
 // Per connection, as a guard against flooding. Mobile networks put many phones behind one address, so this is generous.
@@ -21,6 +21,7 @@ export async function POST(request) {
   if (list.length > MAX_BATCH) return error(413, `Send at most ${MAX_BATCH} interviews at a time.`);
 
   const c = await db();
+  await pruneRateRows(c);
   const form = (await c.execute({ sql: "SELECT mode, status, closed_at, closes_at FROM forms WHERE id = ?", args: [formId] })).rows[0];
   if (!form) return error(404, "This form isn't available.");
 

@@ -1,7 +1,7 @@
 // POST /api/public/enumerator {form, code} - an enumerator signs a phone in for one form; returns a token for sending.
 import { db } from "../../_lib/db.js";
 import { checkCode, signToken } from "../../_lib/auth.js";
-import { json, error, readJson, clientKey } from "../../_lib/http.js";
+import { json, error, readJson, clientKey, pruneRateRows } from "../../_lib/http.js";
 import { closedState } from "../../_lib/forms.js";
 
 // Wrong codes in 15 minutes: per address, and per form from anywhere (which also caps the work done).
@@ -17,6 +17,7 @@ export async function POST(request) {
   if (!code) return error(400, "Enter your enumerator code.");
   if (code.length > 20) return error(401, "That code isn't valid for this form. Check it with your supervisor.");
   const c = await db();
+  await pruneRateRows(c);
   const key = "enum|" + clientKey(request);
   const since = new Date(Date.now() - WINDOW_MINUTES * 60e3).toISOString();
   const formKey = "enumform|" + form;

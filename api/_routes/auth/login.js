@@ -2,7 +2,7 @@
 import { db } from "../../_lib/db.js";
 import { randomBytes } from "node:crypto";
 import { BREAKGLASS, TEMP_DAYS, checkPassword, fingerprint, hashPassword, makeSessionCookie, needsRehash, sameText } from "../../_lib/auth.js";
-import { json, error, readJson, isSecure, clientKey, logEvent } from "../../_lib/http.js";
+import { json, error, readJson, isSecure, clientKey, logEvent, pruneRateRows } from "../../_lib/http.js";
 import { explainCrash } from "../../_lib/setup.js";
 
 // Failed sign-ins in the last 15 minutes are limited three ways: per address and account together,
@@ -32,6 +32,7 @@ async function signIn(request) {
   if (password.length > 1024) return error(400, "That email and password don't match.");
 
   const c = await db();
+  await pruneRateRows(c);
   const ip = clientKey(request);
   const key = ip + "|" + email;
   const keys = { pair: key, account: "acct|" + email, address: "addr|" + ip };

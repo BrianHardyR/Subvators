@@ -106,3 +106,36 @@ test("answers only count keys that were actually sent", () => {
   assert.deepEqual(cleanAnswers(def, {}).clean, {});
   assert.deepEqual(cleanAnswers(def, { constructor: "hello" }).clean, { constructor: "hello" });
 });
+
+test("IP addresses are never stored: rate limits use a keyed hash, and old rows are pruned", async () => {
+  const { clientKey, pruneRateRows } = await import("../api/_lib/http.js");
+  const req = (ip) => new Request("https://x.test/", { headers: { "x-forwarded-for": ip + ", 10.0.0.1" } });
+  const a = clientKey(req("203.0.113.7")), b = clientKey(req("203.0.113.8"));
+  assert.match(a, /^h[0-9a-f]{24}$/);
+  assert.ok(!a.includes("203.0.113"), "no address in the key");
+  assert.equal(a, clientKey(req("203.0.113.7")), "the same address matches again");
+  assert.notEqual(a, b);
+  assert.equal(clientKey(new Request("https://x.test/")), "unknown");
+  assert.equal(typeof pruneRateRows, "function");
+});
+
+test("rate-limit rows go after a day and log records after 180 days", async () => {
+  const { pruneRateRows } = await import("../api/_lib/http.js");
+  const c = await db();
+  const old = new Date(Date.now() - 2 * 864e5).toISOString(), ancient = new Date(Date.now() - 200 * 864e5).toISOString(), recentLog = new Date(Date.now() - 10 * 864e5).toISOString();
+  await c.batch([
+    { sql: "INSERT INTO rate_events (key, at) VALUES ('prune-old', ?)", args: [old] },
+    { sql: "INSERT INTO rate_events (key) VALUES ('prune-new')", args: [] },
+    { sql: "INSERT INTO login_attempts (key, at) VALUES ('prune-old', ?)", args: [old] },
+    { sql: "INSERT INTO app_log (level, message, at) VALUES ('info', 'prune-ancient', ?)", args: [ancient] },
+    { sql: "INSERT INTO app_log (level, message, at) VALUES ('info', 'prune-recent', ?)", args: [recentLog] },
+  ], "write");
+  const rnd = Math.random; Math.random = () => 0;
+  try { await pruneRateRows(c); } finally { Math.random = rnd; }
+  const n = async (sql) => Number((await c.execute(sql)).rows[0].n);
+  assert.equal(await n("SELECT COUNT(*) AS n FROM rate_events WHERE key = 'prune-old'"), 0);
+  assert.equal(await n("SELECT COUNT(*) AS n FROM rate_events WHERE key = 'prune-new'"), 1);
+  assert.equal(await n("SELECT COUNT(*) AS n FROM login_attempts WHERE key = 'prune-old'"), 0);
+  assert.equal(await n("SELECT COUNT(*) AS n FROM app_log WHERE message = 'prune-ancient'"), 0);
+  assert.equal(await n("SELECT COUNT(*) AS n FROM app_log WHERE message = 'prune-recent'"), 1);
+});
