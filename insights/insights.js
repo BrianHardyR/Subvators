@@ -84,12 +84,20 @@
     document.title = tr(def.title) + " - Insights";
     app.textContent = "";
 
-    var version = el("select", { "aria-label": "Form version" }, [el("option", { value: "all", text: "All versions together" })].concat(D.versions.slice().reverse().map(function (v) {
-      return el("option", { value: String(v.version), text: "Version " + v.version + (v.status === "published" ? "" : " (draft)") + " · " + v.responses + " interviews" });
+    // One row of controls: Live/Test, version, colours. Option text stays short so all three fit a phone.
+    var version = el("select", { "aria-label": "Form version", title: "Form version" }, [el("option", { value: "all", text: "All versions", title: "All versions together" })].concat(D.versions.slice().reverse().map(function (v) {
+      return el("option", { value: String(v.version), text: "V" + v.version + (v.status === "published" ? "" : " draft") + " · " + v.responses, title: "Version " + v.version + (v.status === "published" ? "" : " (draft)") + ", " + v.responses + " interviews" });
     })));
     version.value = D.allVersions ? "all" : String(D.version);
     version.addEventListener("change", function () { setParam("version", version.value); });
-    var colours = el("select", { "aria-label": "Chart colours" }, Object.keys(PALETTES).map(function (id) { return el("option", { value: id, text: PALETTES[id].name }); }));
+    function dataBtn(label, on, isTest) {
+      return el("button", { type: "button", "aria-pressed": String(on), on: { click: function () { if (!on) setParam("test", isTest ? "1" : null); } }, text: label });
+    }
+    var test = el("div", { class: "dataseg", role: "group", "aria-label": "Which answers" }, [
+      dataBtn("Live", !D.test, false),
+      dataBtn("Test", !!D.test, true),
+    ]);
+    var colours = el("select", { "aria-label": "Chart colours", title: "Chart colours" }, Object.keys(PALETTES).map(function (id) { return el("option", { value: id, text: PALETTES[id].name }); }));
     colours.value = paletteId;
     colours.addEventListener("change", function () {
       paletteId = colours.value;
@@ -98,13 +106,11 @@
       charts.forEach(function (c) { if (c.pieChart) c.pieChart.redraw(); });
       if (charts.length && document.getElementById("count")) sync();
     });
-    var colourPick = el("label", { class: "colourpick" }, [el("span", { text: "Colours" }), colours]);
-    var test = el("label", { class: "check" }, [el("input", { type: "checkbox", checked: D.test, on: { change: function (e) { setParam("test", e.target.checked ? "1" : null); } } }), el("span", { text: "Show test answers instead" })]);
 
     app.append.apply(app, [
       el("h1", { text: tr(def.title) }),
       el("p", { class: "lead", text: (D.form.mode === "interviewer" ? "Interviewer-led" : "Self-completed") + " · /s/" + D.form.id + (D.form.status === "published" ? "" : " · not published yet") }),
-      el("div", { class: "controls" }, [version, test, colourPick]),
+      el("div", { class: "controls" }, [test, version, colours]),
       D.test ? el("p", { class: "note", text: "Showing test answers from team members trying the form. They are never mixed with real results." }) : null,
       D.allVersions ? el("p", { class: "note", text: "Answers from all versions are shown together, question by question, using version " + D.version + "'s wording. If a question's wording or answers changed between versions, look at versions separately." }) : null
 
@@ -346,7 +352,7 @@
   // people with no colour vision by relying on the names and % always shown beside each colour.
   //   cat: answers in fixed order   main/soft/sel: bars, the bar track, picked bars   ramp: ordered answers
   var PALETTES = {
-    brand: { name: "Subvators (default)", cat: ["#2f7d4a", "#e0892f", "#2a6fb0", "#d4a72c", "#b0365f", "#33a596", "#6a55d6", "#c94a3d"], main: "#1b4e21", soft: "#cfdfd2", sel: "#701011", ramp: ["#86b894", "#0b3d22"] },
+    brand: { name: "Brand", cat: ["#2f7d4a", "#e0892f", "#2a6fb0", "#d4a72c", "#b0365f", "#33a596", "#6a55d6", "#c94a3d"], main: "#1b4e21", soft: "#cfdfd2", sel: "#701011", ramp: ["#86b894", "#0b3d22"] },
     bright: { name: "Bright", cat: ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"], main: "#1f63b4", soft: "#d3e3f7", sel: "#c2410c", ramp: ["#9cc4f0", "#0d3f7a"] },
     ocean: { name: "Ocean", cat: ["#1f5f9e", "#e07b39", "#2a9d8f", "#c9a227", "#8e5ea2", "#d1495b", "#3b86d1", "#6c8d3a"], main: "#1f5f9e", soft: "#cddbea", sel: "#b8323f", ramp: ["#9cc3e6", "#0f3a66"] },
     cvd: { name: "Colour-blind safe", cat: ["#0072b2", "#e69f00", "#009e73", "#cc79a7", "#56b4e9", "#d55e00", "#b8a200", "#6b4c9a"], main: "#0072b2", soft: "#cce3f0", sel: "#d55e00", ramp: ["#a6cfe8", "#08406b"] },
@@ -889,7 +895,7 @@
     if (!window.SVGuide) return;
     window.SVGuide.run("insights", [
       { title: "Welcome to Insights", text: "This page turns a form's answers into charts. Nothing here changes the answers, so explore freely." },
-      { target: "#app .controls", title: "Which answers", text: "Pick a version of the form, or look at the test answers your team gave while trying it. Test answers are never mixed with real ones." },
+      { target: "#app .controls", title: "Which answers", text: "Live shows real interviews; Test shows answers your team gave while trying the form - they are never mixed. Then pick a form version and chart colours." },
       { target: "#app .filterbar", title: "Tap to filter", text: "Tap any bar, for example “Women”, and every chart updates to show only those people. Your filters appear here; the funnel button clears them and the arrow downloads what you see." },
       { target: "#app .segtabs", title: "Three ways to look", text: "Charts shows every question. What's related finds questions whose answers tend to go together. Models looks at several questions at once." },
       { target: function () { return document.querySelector("#cards .qsec"); }, title: "One section per question", text: "Each question has its answers as bars; the switch above a chart shows them as a pie or a table instead. “Break down by” splits them by another question, such as age group or camp." },
@@ -944,6 +950,8 @@
     if (entry.days) { var every = Math.max(1, Math.ceil((entry.days.length * 56) / Math.max(1, w - 44))); c.xAxis().tickValues(entry.days.filter(function (d, i) { return i % every === 0; })); }
   }
   function size() {
+    // The page may have been rebuilt with no answers (no dashboard) since this was scheduled.
+    if (!document.getElementById("count")) return;
     charts.forEach(function (entry) {
       if (entry.startView) { var v = entry.startView; entry.startView = null; setView(entry, v, false, true); }
       sizeEntry(entry);

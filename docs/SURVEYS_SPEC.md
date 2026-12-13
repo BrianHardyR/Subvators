@@ -245,7 +245,8 @@ For local work, `FAKE_AI=1 npm run dev` gives the AI buttons canned replies.
 **How it is built (step 4).** `/insights/<form-id>` (team only) loads
 `/api/insights/data`: the form, its versions and the consenting interviews
 (refusals are counted, never sent). Defaults to the newest version with answers;
-"all versions together" matches questions by id. Several-answer bases count
+"all versions together" matches questions by id. The page controls sit on one row, even on a phone: a
+Live / Test switch, a version menu and a colours menu. Several-answer bases count
 each respondent once (crossfilter's own count is per answer, so a custom
 reducer is used). Bars are the share of the base (who answered that
 question and match the other filters) on a fixed 0-100% scale, so a bar's length is
