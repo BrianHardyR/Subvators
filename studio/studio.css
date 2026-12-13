@@ -215,6 +215,17 @@ body.sheet-open { overflow: hidden; }
 .act.danger { color: var(--burgundy); }
 .act.danger .ic { color: var(--burgundy); }
 .panel.enumerators { margin: 0; padding: 20px; border-top: 1px solid var(--line); }
+/* Tracked links: one row per place the form is shared, with opens and answers */
+.panel.links { margin: 0; padding: 20px; }
+.panel.links > .hint { margin: 0 0 6px; }
+.linklist li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 12px 0; border-top: 1px solid var(--line); }
+.linklist .ltop { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.linklist .lwho { display: grid; min-width: 0; }
+.linklist .lurl { color: var(--burgundy); font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.linklist .lnums { margin: 0; font-size: 14px; color: var(--muted); }
+.linklist .lnums b { color: var(--ink); font-weight: 600; }
+.linklist .lacts { display: flex; gap: 16px; }
+.linklist li.stopped .lwho strong, .linklist li.stopped .lurl { color: var(--muted); }
 /* Publishing: whether and when the form is live, closing, deleting */
 .panel.publishing { display: grid; gap: 14px; margin: 0; padding: 20px; }
 .panel.publishing h2 { margin: 0; }
@@ -447,3 +458,4 @@ body.in-app .filterbar { top: 60px; }
 .pvpreview summary { cursor: pointer; font-weight: 600; color: var(--forest); }
 .pvpreview p { margin: 8px 0 0; font-size: 15px; line-height: 1.5; }
 .pvpreview .pvsum { color: var(--muted); }
+.linklist .ltop .button { flex: none; }

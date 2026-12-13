@@ -193,16 +193,32 @@ ease, listening frequency). Insights shows the rating's own range; Groups (0-6 /
    the team overrides it.
 6. **Mode**, chosen per form:
    - **Interviewer-led:** enumerators sign in with a code issued in Studio.
-     Location is recorded, rounded to about 100 m.
-   - **Self-completion:** anyone with the link answers on their own phone. No
-     location is recorded. Repeat answers from the same phone are flagged, not
-     blocked.
+   - **Self-completion:** anyone with the link answers on their own phone. Repeat
+     answers from the same phone are flagged, not blocked.
+   - **Both:** anyone with the link answers on their own phone, and enumerators tap
+     "Enumerator? Sign in with your code" once to interview people on theirs. Each answer
+     records who filled it in. (Stored as mode `interviewer` with `forms.self_link = 1`, since
+     the forms table only allows the first two modes and migrations only add.)
+   - **Where answers were given:** every form asks the phone for its location when an
+     interview starts (rounded to about 100 m on the server). If that isn't allowed, the
+     server records the country, region and town that Vercel's network reports for the
+     connection (`x-vercel-ip-*` headers; never the address itself). Each answer records which
+     it was (`geo_source`: device or network). Network towns can be wrong: mobile networks
+     often route through a big city, and answers saved offline are placed where they were sent.
 7. **Sample targets.** Enter population, margin of error and confidence, and
    optionally a split by group (for example gender). The app uses the formula
    from Lucy's sample-size report:
    `n = Z² × p(1 − p) / e²`, adjusted `n / (1 + (n − 1) / N)`, with p = 0.5.
-8. **Test** the form on a phone. Test answers are kept apart from real data.
-9. **Publish.** Once answers exist, any edit creates a new version. Answers
+8. **Tracked links** (forms that respondents fill in). The form page's Links panel makes a
+   link per place the form is shared (`/s/<form>?l=<code>`, a 5-character code; names are
+   unique per form). Each shows how many phones opened it and how many answers came through
+   it; the main link is counted the same way. A phone remembers the last link it was opened
+   from, so answers saved offline still count for it; it reports its first open of each link
+   once (`POST /api/public/open`), and the server only adds one to a number. A stopped link
+   still opens the form, but its new answers count under the main link. Enumerators'
+   interviews are counted by code, not by link. API: `/api/forms/links` (team).
+9. **Test** the form on a phone. Test answers are kept apart from real data.
+10. **Publish.** Once answers exist, any edit creates a new version. Answers
    always record the version they came from, so results never mix two
    wordings of a question.
 
@@ -238,7 +254,11 @@ For local work, `FAKE_AI=1 npm run dev` gives the AI buttons canned replies.
 - interviews received, complete and incomplete
 - progress against each sample target (for example women 366 of 366)
 - per-enumerator counts and last send time
-- map of interview locations (rounded), for interviewer-led forms
+- map of where answers were given (phone locations, rounded)
+- **Where answers came from** (forms respondents fill in): a Link card (each tracked link,
+  the main link, and enumerators by code), Filled in by (respondent or enumerator, forms for
+  both) and Sent from (the network's town). They filter like any other chart, and the
+  spreadsheet download has link, filled_by, location_from, country, region and town columns.
 
 **Dashboard: click to filter**
 - Built on dc.js, crossfilter and D3, the approach shown in the working demo
@@ -496,10 +516,11 @@ Tables:
 
 | Table | Holds |
 | --- | --- |
-| `forms` | One row per form: id, title, mode, status |
+| `forms` | One row per form: id, title, mode, status, `self_link` (forms for both), opens of the main link |
+| `share_links` | Tracked links per form: code, name, active, opens |
 | `form_versions` | Every saved version of a form's definition (JSON), draft or published |
 | `enumerators` | Enumerator codes per form (hashed), active or withdrawn |
-| `responses` | One row per interview: the answer record above, plus received time and a test flag |
+| `responses` | One row per interview: the answer record above, plus received time, a test flag, the tracked link, who filled it in (`filled_by`), and where it was sent from (`geo_source`, `country`, `region`, `city`) |
 | `team_users` | Team members: name, role, password hash, must-change-password flag |
 | `login_attempts` | Recent failed sign-ins, used to slow down password guessing |
 | `app_log` | Errors and notable events, since Vercel keeps logs for one hour only |
@@ -511,7 +532,8 @@ SQLite host.
 
 **Privacy:**
 - no names or phone numbers unless a form explicitly asks
-- locations rounded to about 100 m, and only for interviewer-led forms
+- locations rounded to about 100 m, and only when the phone allows it; otherwise only the
+  network's country, region and town. The privacy notice says so.
 - the team can delete any answer, and a whole form's data
 - exports are CSV, generated on request, never public
 - data is stored in the EU: the Turso database is in Ireland (`aws-eu-west-1`) and the

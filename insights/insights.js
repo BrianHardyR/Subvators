@@ -109,7 +109,7 @@
 
     app.append.apply(app, [
       el("h1", { text: tr(def.title) }),
-      el("p", { class: "lead", text: (D.form.mode === "interviewer" ? "Interviewer-led" : "Self-completed") + " · /s/" + D.form.id + (D.form.status === "published" ? "" : " · not published yet") }),
+      el("p", { class: "lead", text: ({ interviewer: "Interviewer-led", self: "Self-completed", both: "Respondents and enumerators" }[D.form.mode] || "") + " · /s/" + D.form.id + (D.form.status === "published" ? "" : " · not published yet") }),
       el("div", { class: "controls" }, [test, version, colours]),
       D.test ? el("p", { class: "note", text: "Showing test answers from team members trying the form. They are never mixed with real results." }) : null,
       D.allVersions ? el("p", { class: "note", text: "Answers from all versions are shown together, question by question, using version " + D.version + "'s wording. If a question's wording or answers changed between versions, look at versions separately." }) : null
@@ -138,7 +138,7 @@
     panel.append(targetsBlock());
     if (D.responses.length) return panel; // with answers, the enumerator list sits in the enumerator chart's tile
     panel = el("section", { class: "panel" }, [el("h2", { text: "Fieldwork progress" })].concat(Array.from(panel.childNodes)));
-    if (D.form.mode === "interviewer" && D.enumerators.length) panel.append(el("h3", { text: "Enumerators" }), enumeratorTable());
+    if (D.form.mode !== "self" && D.enumerators.length) panel.append(el("h3", { text: "Enumerators" }), enumeratorTable());
     return panel;
   }
   function enumeratorTable() {
@@ -283,9 +283,28 @@
     var hasMap = rows.some(function (x) { return x.r.lat != null; });
     if (hasDays) addDayChart(meta);
     if (hasMap) addMap(meta);
-    if (D.form.mode === "interviewer") {
+    var mode = D.form.mode;
+    if (mode === "interviewer") {
       var en = addSimpleRow(meta, "e", "Interviews by enumerator", "Who sent them", function (d) { return d.e; });
       if (D.enumerators.length) en.side.append(el("details", { class: "datatable" }, [el("summary", { text: "Codes and when each last sent" }), enumeratorTable()]));
+    } else {
+      // Where answers came from: the tracked link a respondent used, or the enumerator's code.
+      var linkOf = function (d) { return d.r.e ? d.r.e + " (enumerator)" : d.r.by === "enumerator" ? "Enumerator" : d.r.l || "Main link"; };
+      if (new Set(rows.map(linkOf)).size > 1 || (D.links || []).length) {
+        var lk = addSimpleRow(meta, "link", "Link", mode === "both" ? "Answers by the link they came through, and enumerators' interviews by code" : "Answers by the link they came through", linkOf);
+        if (mode === "both" && D.enumerators.length) lk.side.append(el("details", { class: "datatable" }, [el("summary", { text: "Codes and when each last sent" }), enumeratorTable()]));
+      }
+      if (mode === "both") addSimpleRow(meta, "by", "Filled in by", "Respondents on their own phones, or enumerators", function (d) { return d.r.by === "enumerator" ? "Enumerator" : d.r.by === "respondent" ? "Respondent" : "Not recorded"; });
+    }
+    if (rows.some(function (x) { return x.r.place; })) {
+      var countries = new Set(rows.map(function (x) { return x.r.place && x.r.place.country; }).filter(Boolean));
+      var names = null; try { names = new Intl.DisplayNames(["en"], { type: "region" }); } catch (e) { /* older browsers: codes */ }
+      var countryName = function (c) { try { return (names && names.of(c)) || c; } catch (e) { return c; } };
+      addSimpleRow(meta, "place", "Sent from", "The town, from the phone's network when the answers were sent. It can be wrong: networks often route through a big city, and answers saved offline are placed where they were sent.", function (d) {
+        var p = d.r.place; if (!p) return "Not known";
+        var town = p.city || p.region || (p.country ? countryName(p.country) : "Not known");
+        return countries.size > 1 && p.country && (p.city || p.region) ? town + ", " + countryName(p.country) : town;
+      });
     }
     addSimpleRow(meta, "done", "Finished or stopped early", "Interviews stopped early still count for the questions they reached", function (d) { return d.done; });
     if (def.languages.length > 1) addSimpleRow(meta, "lang", "Interview language", "", function (d) { return (def.languageNames && def.languageNames[d.lang]) || d.lang; });
@@ -707,7 +726,10 @@
   // the drag back to panning. The zoom buttons work in both modes.
   var clearMapArea = function () {}, mapArea = null;
   function addMap(grid) {
-    var entry = card(grid, "Where interviews took place", "Locations rounded to about 100 m. Drag across the map to show only the interviews in that area.", { tile: "t-map" });
+    var self = D.form.mode !== "interviewer";
+    var entry = card(grid, self ? "Where answers were given" : "Where interviews took place", self
+      ? "From phones whose owners allowed their location, rounded to about 100 m. Drag across the map to show only the answers in that area."
+      : "Locations rounded to about 100 m. Drag across the map to show only the interviews in that area.", { tile: "t-map" });
     entry.host.classList.add("map", "selecting");
     mapDim = ndx.dimension(function (d) { return d.r.lat == null ? [999, 999] : [d.r.lat, d.r.lng]; });
     var box = null, selecting = true;
@@ -1053,12 +1075,14 @@
   // ---------- CSV of the respondents currently shown ----------
   function downloadCsv() {
     var def = D.definition;
-    var head = ["interview_id", "version", "language", "enumerator", "started", "finished", "complete", "lat", "lng"];
+    var head = ["interview_id", "version", "language", "enumerator", "link", "filled_by", "started", "finished", "complete", "lat", "lng", "location_from", "country", "region", "town"];
     def.questions.forEach(function (q) { head.push(q.id); if (q.other) head.push(q.id + "_other"); });
     var lines = [head];
     ndx.allFiltered().forEach(function (d) {
       var r = d.r;
-      var row = [r.uid, r.v, r.lang, r.e || "", r.started || "", r.finished || "", r.complete ? "yes" : "no", r.lat == null ? "" : r.lat, r.lng == null ? "" : r.lng];
+      var pl = r.place || {};
+      var row = [r.uid, r.v, r.lang, r.e || "", r.e ? "" : r.l || (r.by === "respondent" ? "Main link" : ""), r.by || "", r.started || "", r.finished || "", r.complete ? "yes" : "no", r.lat == null ? "" : r.lat, r.lng == null ? "" : r.lng,
+        r.geo === "device" ? "phone location" : r.geo === "network" ? "network" : "", pl.country || "", pl.region || "", pl.city || ""];
       def.questions.forEach(function (q) {
         var a = r.a[q.id], labels = answerLabels(q);
         row.push(a == null ? "" : Array.isArray(a) ? a.map(function (x) { return labels[x] || x; }).join("; ") : (labels[a] != null && hasOptions(q) || q.type === "consent" ? labels[a] || a : a));

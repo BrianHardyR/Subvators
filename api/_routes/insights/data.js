@@ -5,7 +5,7 @@ import { db } from "../../_lib/db.js";
 import { applyRetention } from "../../_lib/privacy.js";
 import { requireUser } from "../../_lib/auth.js";
 import { json, error } from "../../_lib/http.js";
-import { scoreMin, scoreMax } from "../../_lib/forms.js";
+import { scoreMin, scoreMax, modeSql } from "../../_lib/forms.js";
 
 export async function GET(request) {
   const c = await db();
@@ -15,7 +15,7 @@ export async function GET(request) {
   const url = new URL(request.url);
   const formId = url.searchParams.get("form") || "";
   const test = url.searchParams.get("test") === "1" ? 1 : 0;
-  const form = (await c.execute({ sql: "SELECT id, title, mode, status FROM forms WHERE id = ?", args: [formId] })).rows[0];
+  const form = (await c.execute({ sql: `SELECT id, title, ${modeSql()} AS mode, status FROM forms WHERE id = ?`, args: [formId] })).rows[0];
   if (!form) return error(404, "No form with that id.");
 
   const versions = (await c.execute({ sql: `SELECT v.version, v.status,
@@ -34,13 +34,15 @@ export async function GET(request) {
   const where = all ? "form_id = ? AND is_test = ?" : "form_id = ? AND is_test = ? AND version = ?";
   const args = all ? [formId, test] : [formId, test, version];
   const counts = (await c.execute({ sql: `SELECT COUNT(*) AS total, SUM(consent = 0) AS refused, SUM(consent = 1 AND complete = 1) AS complete FROM responses WHERE ${where}`, args })).rows[0];
-  const rows = (await c.execute({ sql: `SELECT uid, version, lang, enumerator_id, started_at, finished_at, received_at, complete, lat, lng, answers
+  const rows = (await c.execute({ sql: `SELECT uid, version, lang, enumerator_id, started_at, finished_at, received_at, complete, lat, lng, answers,
+      link_id, filled_by, geo_source, country, region, city
     FROM responses WHERE ${where} AND consent = 1 ORDER BY received_at`, args })).rows;
   const enumerators = (await c.execute({ sql: `SELECT e.id, e.name, e.active,
       (SELECT COUNT(*) FROM responses r WHERE r.enumerator_id = e.id AND r.is_test = 0) AS n,
       (SELECT MAX(received_at) FROM responses r WHERE r.enumerator_id = e.id AND r.is_test = 0) AS last
     FROM enumerators e WHERE e.form_id = ? ORDER BY e.name`, args: [formId] })).rows;
   const names = new Map(enumerators.map((e) => [e.id, e.name]));
+  const linkNames = new Map((await c.execute({ sql: "SELECT id, name FROM share_links WHERE form_id = ?", args: [formId] })).rows.map((l) => [l.id, l.name]));
   const settings = (await c.execute({ sql: "SELECT targets, models, analysis FROM form_settings WHERE form_id = ?", args: [formId] })).rows[0];
   // AI theme groupings saved for these answers (this version or "all", test or real), by question.
   const scope = all ? "all" : String(version);
@@ -72,7 +74,13 @@ export async function GET(request) {
       uid: r.uid, v: Number(r.version), lang: r.lang, e: r.enumerator_id ? names.get(r.enumerator_id) || "Withdrawn code" : null,
       started: r.started_at, finished: r.finished_at, received: r.received_at, complete: Boolean(Number(r.complete)),
       lat: r.lat == null ? null : Number(r.lat), lng: r.lng == null ? null : Number(r.lng), a: JSON.parse(r.answers),
+      // Which tracked link (null: the main link), who filled it in, and roughly where it was sent from.
+      l: r.link_id ? linkNames.get(r.link_id) || null : null,
+      by: r.filled_by || (r.enumerator_id ? "enumerator" : form.mode === "self" ? "respondent" : null),
+      geo: r.geo_source || (r.lat != null ? "device" : null),
+      place: r.country || r.region || r.city ? { country: r.country, region: r.region, city: r.city } : null,
     })),
+    links: [...linkNames.values()],
     enumerators: enumerators.map((e) => ({ name: e.name, active: Boolean(Number(e.active)), responses: Number(e.n), last: e.last })),
     targets: settings && settings.targets ? JSON.parse(settings.targets) : null,
     models: settings && settings.models ? JSON.parse(settings.models) : [],

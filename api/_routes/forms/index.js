@@ -2,7 +2,7 @@
 // POST /api/forms {definition}    - save a definition: creates the form, or a new draft version (team)
 import { db } from "../../_lib/db.js";
 import { requireUser } from "../../_lib/auth.js";
-import { checkDefinition, closedState } from "../../_lib/forms.js";
+import { checkDefinition, closedState, modeSql, storedMode } from "../../_lib/forms.js";
 import { json, error, readJson, logEvent } from "../../_lib/http.js";
 
 export async function GET(request) {
@@ -10,7 +10,7 @@ export async function GET(request) {
   const { fail } = await requireUser(request, c);
   if (fail) return error(...fail);
   const rows = (await c.execute(`
-    SELECT f.id, f.title, f.mode, f.status, f.closed_at, f.closes_at, f.created_at,
+    SELECT f.id, f.title, ${modeSql("f.")} AS mode, f.status, f.closed_at, f.closes_at, f.created_at,
       (SELECT MAX(version) FROM form_versions v WHERE v.form_id = f.id) AS latest,
       (SELECT MAX(version) FROM form_versions v WHERE v.form_id = f.id AND v.status = 'published') AS published,
       (SELECT COUNT(*) FROM responses r WHERE r.form_id = f.id AND r.is_test = 0) AS responses,
@@ -39,8 +39,9 @@ export async function POST(request) {
   // Edit a draft in place; once a version is published, any change becomes a new version.
   const version = latestRow && latestRow.status === "draft" ? latest : latest + 1;
   const stmts = [];
-  if (!existing) stmts.push({ sql: "INSERT INTO forms (id, title, mode, created_by) VALUES (?, ?, ?, ?)", args: [def.id, title, def.mode, user.email] });
-  else stmts.push({ sql: "UPDATE forms SET title = ?, mode = ? WHERE id = ?", args: [title, def.mode, def.id] });
+  const stored = storedMode(def.mode);
+  if (!existing) stmts.push({ sql: "INSERT INTO forms (id, title, mode, self_link, created_by) VALUES (?, ?, ?, ?, ?)", args: [def.id, title, stored.mode, stored.selfLink, user.email] });
+  else stmts.push({ sql: "UPDATE forms SET title = ?, mode = ?, self_link = ? WHERE id = ?", args: [title, stored.mode, stored.selfLink, def.id] });
   stmts.push({
     sql: `INSERT INTO form_versions (form_id, version, definition, status, created_by) VALUES (?, ?, ?, 'draft', ?)
           ON CONFLICT(form_id, version) DO UPDATE SET definition = excluded.definition, created_by = excluded.created_by, created_at = excluded.created_at`,

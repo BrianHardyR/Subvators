@@ -76,7 +76,8 @@
     if (f.latest > f.published) return { text: "Live · draft v" + f.latest, live: true };
     return { text: "Live", live: true };
   }
-  function formLink(f) { return location.origin + "/s/" + encodeURIComponent(f.id); }
+  function formLink(f, code) { return location.origin + "/s/" + encodeURIComponent(f.id) + (code ? "?l=" + code : ""); }
+  var MODE_NAMES = { interviewer: "Interviewer-led", self: "Self-completed", both: "Respondents and enumerators" };
 
   // ---------- sign in ----------
   function route(user) {
@@ -268,7 +269,7 @@
       var st = statusOf(f);
       var card = el("a", "recent" + (i === 0 ? " lead" : "")); card.href = "#form/" + encodeURIComponent(f.id); card.setAttribute("role", "listitem");
       var top = el("span", "recenttop");
-      top.append(icon(f.mode === "interviewer" ? "team" : "forms"), el("span", "badge" + (st.live ? " live" : ""), st.text));
+      top.append(icon(f.mode === "self" ? "forms" : "team"), el("span", "badge" + (st.live ? " live" : ""), st.text));
       card.append(top, el("strong", null, f.title), el("span", "meta", plural(f.responses, "answer", "answers") + " · " + ago(f.updated)));
       box.append(card);
     });
@@ -363,15 +364,15 @@
 
   function renderForms() {
     var list = $("forms"); list.textContent = "";
-    var shown = formsFilter ? forms.filter(function (f) { return f.mode === formsFilter; }) : forms;
+    var shown = formsFilter ? forms.filter(function (f) { return f.mode === formsFilter || (formsFilter === "interviewer" && f.mode === "both"); }) : forms;
     $("forms-filter-note").hidden = !formsFilter;
-    $("forms-filter-note").textContent = "Showing interviewer-led forms. Open one to issue or withdraw enumerator codes.";
-    if (!shown.length) list.append(el("li", "hint", formsFilter ? "No interviewer-led forms yet." : "No forms yet."));
+    $("forms-filter-note").textContent = "Showing forms filled in by enumerators. Open one to issue or withdraw enumerator codes.";
+    if (!shown.length) list.append(el("li", "hint", formsFilter ? "No forms filled in by enumerators yet." : "No forms yet."));
     shown.forEach(function (f) {
       var st = statusOf(f);
       var li = el("li");
       var a = el("a", "row-card"); a.href = "#form/" + encodeURIComponent(f.id);
-      var ic = el("span", "ic" + (st.live ? " forest" : "")); ic.append(icon(f.mode === "interviewer" ? "team" : "forms"));
+      var ic = el("span", "ic" + (st.live ? " forest" : "")); ic.append(icon(f.mode === "self" ? "forms" : "team"));
       var txt = el("span", "txt");
       txt.append(el("strong", null, f.title), el("span", null, st.text + " · " + plural(f.responses, "answer", "answers") + (f.updated ? " · " + ago(f.updated) : "")));
       a.append(ic, txt, icon("chevron"));
@@ -419,7 +420,7 @@
     var st = statusOf(f);
     var head = el("div", "fhead");
     head.append(el("span", "badge" + (st.live ? " live" : ""), st.text), el("h1", null, f.title),
-      el("p", "hint", (f.mode === "interviewer" ? "Interviewer-led" : "Self-completed") + " · " + plural(f.responses, "answer", "answers") + " (" + f.complete + " complete)" + (f.updated ? " · updated " + ago(f.updated) : "")));
+      el("p", "hint", MODE_NAMES[f.mode] + " · " + plural(f.responses, "answer", "answers") + " (" + f.complete + " complete)" + (f.updated ? " · updated " + ago(f.updated) : "")));
     box.append(head);
     var err = el("p", "error"); err.hidden = true; err.setAttribute("role", "alert");
     function oops(e) { err.textContent = e.message; err.hidden = false; err.scrollIntoView({ block: "center" }); }
@@ -437,7 +438,14 @@
     }, { busy: "Adding 300 answers…" }));
     box.append(grid, err, publishingPanel(f, live, oops));
 
-    if (f.mode === "interviewer" && live) {
+    if (f.mode !== "interviewer" && f.published) {
+      var lsect = el("section", "panel links");
+      lsect.append(el("h2", null, "Links"), el("p", "hint", "Make a link for each place you share the form, to see where answers come from. Opens count each phone once, and no one is identified."));
+      var lwait = el("div"); lsect.append(lwait); window.SVBusy.skeleton(lwait, "rows", 2, "Loading links…");
+      box.append(lsect);
+      loadLinks(f, lsect, live, oops);
+    }
+    if (f.mode !== "self" && live) {
       var sect = el("section", "panel enumerators");
       sect.append(el("h2", null, "Enumerators"));
       var wait = el("div"); sect.append(wait); window.SVBusy.skeleton(wait, "rows", 2, "Loading enumerators…");
@@ -541,6 +549,74 @@
       }
       oops(err);
     }
+  }
+
+  // Tracked links: one per place the form is shared, each with how many phones opened it and how many
+  // answers came through it. Enumerators' interviews are counted under their codes instead.
+  async function loadLinks(f, box, live, oops) {
+    var data;
+    try { data = await api("/api/forms/links?form=" + encodeURIComponent(f.id)); } catch (err) { while (box.childNodes.length > 2) box.lastChild.remove(); return oops(err); }
+    while (box.childNodes.length > 2) box.lastChild.remove(); // the placeholder
+    function reload() { while (box.childNodes.length > 2) box.lastChild.remove(); loadLinks(f, box, live, oops); }
+    function nums(x) {
+      var rate = x.opens ? Math.round((100 * x.answers) / x.opens) + "%" : null;
+      var p = el("p", "lnums");
+      p.append(el("b", null, String(x.opens)), document.createTextNode(" opened · "), el("b", null, String(x.answers)), document.createTextNode(" " + (x.answers === 1 ? "answer" : "answers") + (rate && x.answers <= x.opens ? " · " + rate : "")));
+      return p;
+    }
+    function copyBtn(url, name) {
+      var b = el("button", "button small outline", "Copy"); b.type = "button";
+      b.setAttribute("aria-label", "Copy the link for " + name);
+      b.addEventListener("click", async function () {
+        try { await navigator.clipboard.writeText(url); b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 2000); }
+        catch (e) { window.SVDialog.prompt({ title: "Copy the link", body: "Copy this link and share it in " + name + ".", fields: [{ label: "Link", value: url }], ok: "Done", cancel: null }); }
+      });
+      return b;
+    }
+    var ul = el("ul", "plain linklist");
+    function row(name, url, x, link) {
+      var li = el("li" , link && !link.active ? "stopped" : null);
+      var top = el("div", "ltop");
+      var who = el("div", "lwho");
+      who.append(el("strong", null, name + (link && !link.active ? " (stopped)" : "")), el("span", "lurl", url.replace(/^https?:\/\//, "")));
+      top.append(who, copyBtn(url, name));
+      li.append(top, nums(x));
+      if (link) {
+        var acts = el("div", "lacts");
+        var ren = el("button", "link", "Rename"); ren.type = "button";
+        ren.addEventListener("click", async function () {
+          var v = await window.SVDialog.prompt({ title: "Rename the link", fields: [{ label: "Where it's shared", value: link.name }], ok: "Rename" });
+          if (v == null) return;
+          var name2 = Array.isArray(v) ? v[0] : v;
+          try { await api("/api/forms/links", { form: f.id, id: link.id, name: name2 }); reload(); } catch (e) { oops(e); }
+        });
+        var stop = el("button", "link", link.active ? "Stop" : "Restart"); stop.type = "button";
+        stop.addEventListener("click", async function () {
+          if (link.active && !(await window.SVDialog.confirm({ title: "Stop “" + link.name + "”?", body: "The link still opens the form, but new answers from it count under the main link. You can restart it later.", ok: "Stop link" }))) return;
+          window.SVBusy.run(stop, link.active ? "Stopping…" : "Restarting…", api("/api/forms/links", { form: f.id, id: link.id, active: !link.active }).then(reload, oops));
+        });
+        acts.append(ren, stop);
+        li.append(acts);
+      }
+      ul.append(li);
+    }
+    row("Main link", formLink(f), data.main, null);
+    data.links.forEach(function (l) { row(l.name, formLink(f, l.id), l, l); });
+    box.append(ul);
+    if (!live) return;
+    var form = el("form", "inline"); form.noValidate = true;
+    var label = el("label", null, "Where you'll share it"); label.htmlFor = "link-" + f.id;
+    var input = el("input"); input.id = "link-" + f.id; input.type = "text"; input.autocomplete = "off"; input.maxLength = 80; input.placeholder = "e.g. WhatsApp: Bidibidi leaders";
+    var goBtn = el("button", "button", "Make link"); goBtn.type = "submit";
+    form.append(label, input, goBtn);
+    form.addEventListener("submit", async function (ev) {
+      ev.preventDefault();
+      if (goBtn.classList.contains("is-busy")) return;
+      window.SVBusy.button(goBtn, true, "Making…");
+      try { await api("/api/forms/links", { form: f.id, name: input.value }); reload(); }
+      catch (err) { oops(err); window.SVBusy.button(goBtn, false); }
+    });
+    box.append(form);
   }
 
   async function loadEnumerators(f, box, oops) {
@@ -832,7 +908,7 @@
     var items = [];
     forms.forEach(function (f) {
       var st = statusOf(f);
-      items.push({ kind: "forms", icon: f.mode === "interviewer" ? "team" : "forms", title: f.title, sub: "Form · " + st.text + " · " + plural(f.responses, "answer", "answers"), words: f.id + " " + f.mode, tags: "form survey", run: function () { closeSearch(); go("#form/" + encodeURIComponent(f.id)); } });
+      items.push({ kind: "forms", icon: f.mode === "self" ? "forms" : "team", title: f.title, sub: "Form · " + st.text + " · " + plural(f.responses, "answer", "answers"), words: f.id + " " + f.mode, tags: "form survey", run: function () { closeSearch(); go("#form/" + encodeURIComponent(f.id)); } });
     });
     members.forEach(function (m) {
       items.push({ kind: "team", icon: "person", title: m.name, sub: "Team · " + (m.role === "admin" ? "admin" : "member") + (m.disabled ? " · disabled" : ""), words: (m.breakglass ? "setup account breakglass" : m.email), tags: "team member person", run: function () { closeSearch(); go("#team"); setTimeout(function () { var n = $("member-" + m.email.replace(/[^a-z0-9]/gi, "-")); if (n) n.scrollIntoView({ block: "center" }); }, 50); } });
@@ -879,7 +955,7 @@
         recent.forEach(function (r) { ul.append(resultRow({ kind: "recent", icon: "history", title: r, sub: "Search again", run: function () { openSearch(r); } })); });
       }
       ul.append(el("li", "group", "Recent forms"));
-      forms.slice(0, 4).forEach(function (f) { ul.append(resultRow({ kind: "forms", icon: f.mode === "interviewer" ? "team" : "forms", title: f.title, sub: "Form · " + statusOf(f).text, run: function () { closeSearch(); go("#form/" + encodeURIComponent(f.id)); } })); });
+      forms.slice(0, 4).forEach(function (f) { ul.append(resultRow({ kind: "forms", icon: f.mode === "self" ? "forms" : "team", title: f.title, sub: "Form · " + statusOf(f).text, run: function () { closeSearch(); go("#form/" + encodeURIComponent(f.id)); } })); });
       return;
     }
     var inScope = function (it) { return scope === "all" || it.kind === scope || (scope === "forms" && it.kind === "questions"); };

@@ -10,7 +10,7 @@ const FORM_ID = /^[a-z0-9][a-z0-9-]{2,63}$/;
 export async function POST(request) {
   return aiRoute(request, 4_000_000, async (body, { log }) => {
     const id = String(body.id || "").trim();
-    const mode = body.mode === "self" ? "self" : "interviewer";
+    const mode = body.mode === "self" || body.mode === "both" ? body.mode : "interviewer";
     const brief = String(body.brief || "").slice(0, 200_000).trim();
     const pdf = typeof body.pdf === "string" && body.pdf ? body.pdf : null;
     if (!FORM_ID.test(id)) return error(400, "Give the form a short id: 3 to 64 lowercase letters, numbers or hyphens.");

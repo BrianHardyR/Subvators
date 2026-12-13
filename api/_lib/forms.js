@@ -12,13 +12,21 @@ export const scoreMin = (q) => (Number.isInteger(q.min) ? q.min : 0);
 export const scoreMax = (q) => (Number.isInteger(q.max) ? q.max : 10);
 
 // Returns { errors: [...], warnings: [...] }. A form with errors cannot be saved; warnings block publishing.
+// Who fills a form in: enumerators with codes, respondents with the link, or both.
+export const MODES = ["interviewer", "self", "both"];
+// The forms table keeps mode 'interviewer' or 'self'; a form for both is 'interviewer' with self_link = 1.
+export const modeSql = (alias = "") => `CASE WHEN ${alias}self_link = 1 THEN 'both' ELSE ${alias}mode END`;
+export const storedMode = (mode) => ({ mode: mode === "self" ? "self" : "interviewer", selfLink: mode === "both" ? 1 : 0 });
+export const usesCodes = (mode) => mode === "interviewer" || mode === "both";
+export const usesLink = (mode) => mode === "self" || mode === "both";
+
 export function checkDefinition(def) {
   const errors = [];
   const warnings = [];
   const err = (m) => errors.push(m);
   if (!def || typeof def !== "object") return { errors: ["The form is empty."], warnings };
   if (!FORM_ID.test(def.id || "")) err("The link name must be 3 to 64 lowercase letters, numbers or hyphens.");
-  if (def.mode !== "interviewer" && def.mode !== "self") err('Mode must be "interviewer" or "self".');
+  if (!MODES.includes(def.mode)) err('Mode must be "interviewer", "self" or "both".');
   const langs = Array.isArray(def.languages) && def.languages.length ? def.languages : null;
   if (!langs) err("List at least one language; the first is the default.");
   else for (const l of langs) if (!LANG.test(l)) err(`"${l}" is not a language code (use codes like en, sw, ar).`);
@@ -86,7 +94,7 @@ export function checkDefinition(def) {
   });
   if (def.needsCheck !== undefined && !Array.isArray(def.needsCheck)) err("needsCheck must be a list of language codes.");
   for (const l of Array.isArray(def.needsCheck) ? def.needsCheck : []) if ((langs || []).includes(l)) warnings.push(`The ${l} translation was drafted by AI and hasn't been checked by a team member yet.`);
-  if (def.mode === "interviewer" && !def.questions.some((q) => q.type === "consent")) warnings.push("Interviewer-led forms should start with a consent question.");
+  if (def.mode !== "self" && !def.questions.some((q) => q.type === "consent")) warnings.push("Interviewer-led forms should start with a consent question.");
   return { errors, warnings };
 }
 

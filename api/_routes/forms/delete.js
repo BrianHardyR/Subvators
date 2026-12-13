@@ -46,6 +46,7 @@ export async function POST(request) {
     { sql: "DELETE FROM ai_cache WHERE form_id = ? OR form_id IS NULL", args: [id] },
     { sql: "DELETE FROM responses WHERE form_id = ?", args: [id] },
     { sql: "DELETE FROM enumerators WHERE form_id = ?", args: [id] },
+    { sql: "DELETE FROM share_links WHERE form_id = ?", args: [id] },
     { sql: "DELETE FROM form_settings WHERE form_id = ?", args: [id] },
     { sql: "DELETE FROM form_versions WHERE form_id = ?", args: [id] },
     { sql: "DELETE FROM forms WHERE id = ?", args: [id] },

@@ -29,6 +29,13 @@
   function load(key) { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } }
   function uid() { var b = new Uint8Array(16); crypto.getRandomValues(b); return btoa(String.fromCharCode.apply(null, b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
   var tokenKey = function () { return "sv-token:" + formId; };
+  // A tracked link (?l=code) is remembered on the phone, so answers saved offline still count for it.
+  var LINK = /^[a-z0-9]{4,12}$/;
+  if (LINK.test(params.get("l") || "")) store("sv-link:" + formId, params.get("l"));
+  function signedIn() { return Boolean((load(tokenKey()) || {}).token); }
+  // Interviews on this phone are an enumerator's: always on interviewer-led forms, and on forms for
+  // both once the phone is signed in with a code. Otherwise a respondent is filling it in.
+  function byEnumerator() { return form.mode === "interviewer" || (form.mode === "both" && signedIn()); }
   var draftKey = function () { return "sv-draft:" + formId + (preview ? ":preview" : ""); };
 
   // ---------- data: TanStack Query (vendor/tanstack-query-core.min.js) ----------
@@ -69,7 +76,8 @@
   // Sends one saved interview (each has its own id, so sending twice is harmless).
   function submitOne(item) {
     var token = load("sv-token:" + item.form);
-    var auth = !item.test && token && token.token ? { authorization: "Bearer " + token.token } : {};
+    // A respondent's answers go without the code, even from a phone an enumerator later signed in on.
+    var auth = !item.test && item.payload.by !== "respondent" && token && token.token ? { authorization: "Bearer " + token.token } : {};
     return postJSON("/api/public/submit", { form: item.form, test: Boolean(item.test), responses: [item.payload] }, auth)
       .then(function (data) {
         var no = (data.rejected || []).find(function (r) { return r.uid === item.uid; });
@@ -240,11 +248,21 @@
       }
       home();
       sendAll();
+      countOpen();
     }).catch(function (err) {
       if (err.status === 410) { var info = { closed: true, title: err.data.title, mode: err.data.mode }; qc.setQueryData(key, info); persist().catch(noop); return closedScreen(info); }
       screen(el("h1", { text: "Can't open the form" }), el("p", { class: "muted", text: err.message }), waitingNote());
       sendAll(); show();
     });
+  }
+  // Counts this phone's first open of the link it came from (once per link), for the team's link
+  // figures. Nothing identifying is sent: the phone remembers it has been counted.
+  function countOpen() {
+    if (preview || form.mode === "interviewer" || signedIn() || !navigator.onLine) return;
+    var link = load("sv-link:" + formId) || "";
+    var key = "sv-opened:" + formId + ":" + (link || "main");
+    if (load(key)) return;
+    postJSON("/api/public/open", { form: formId, link: link || null }).then(function () { store(key, 1); }, noop);
   }
   function isClosed() { return !preview && closesAt && Date.parse(closesAt) <= Date.now(); }
   // The form has closed: say so, and keep sending any interviews still saved on this phone.
@@ -255,7 +273,7 @@
     var mode = (info && info.mode) || (form && form.mode);
     if (title) { document.getElementById("form-title").textContent = title; document.title = title + " - Subvators"; }
     screen(el("h1", { text: "This survey has closed" }),
-      el("p", { class: "muted", text: mode === "interviewer" ? "The team has closed this form, so new interviews can't be started. Check with your supervisor." : "Thank you for your interest." }),
+      el("p", { class: "muted", text: mode === "interviewer" || (mode === "both" && signedIn()) ? "The team has closed this form, so new interviews can't be started. Check with your supervisor." : "Thank you for your interest." }),
       waitingNote());
     sendAll(); show();
   }
@@ -280,7 +298,7 @@
   var queueBox = null, queueMsg = null, keptOld = false;
   function refreshQueue() {
     if (!form || !queueBox || !document.body.contains(queueBox)) return;
-    var items = waitingHere(), n = items.length, self = form.mode === "self";
+    var items = waitingHere(), n = items.length, self = !byEnumerator();
     queueBox.querySelector("strong").textContent = String(n);
     queueBox.querySelector("span").textContent = self ? (n === 1 ? "answer waiting to send" : "sets of answers waiting to send") : (n === 1 ? "interview waiting to send" : "interviews waiting to send");
     queueBox.hidden = self && !n;
@@ -301,7 +319,7 @@
     var needCode = form.mode === "interviewer" && !preview && !(load(tokenKey()) || {}).token;
     if (needCode) return signIn();
     var who = load(tokenKey());
-    queueBox = el("div", { class: "queue", hidden: form.mode === "self" ? "" : null }, [
+    queueBox = el("div", { class: "queue", hidden: byEnumerator() ? null : "" }, [
       el("div", {}, [el("strong", { text: "0" }), el("br"), el("span", { class: "muted", text: "interviews waiting to send" })]),
       el("button", { type: "button", class: "button outline", text: "Send now", on: { click: sendAll } }),
     ]);
@@ -314,8 +332,9 @@
       langPicker(),
       firstTime(),
       keptOld ? el("p", { class: "note", text: "The form was updated, so the interview you hadn't finished was saved as incomplete and will be sent with the others." }) : null,
-      el("button", { type: "button", class: "button", text: state ? "Continue the interview" : (form.mode === "interviewer" ? "Start an interview" : "Start"), on: { click: begin } }),
+      el("button", { type: "button", class: "button", text: state ? "Continue the interview" : (byEnumerator() ? "Start an interview" : "Start"), on: { click: begin } }),
       state ? el("button", { type: "button", class: "link", text: "Discard it and start again", on: { click: function () { state = null; store(draftKey()); begin(); } } }) : null,
+      form.mode === "both" && !preview && !(who && who.token) ? el("button", { type: "button", class: "link", text: "Enumerator? Sign in with your code", on: { click: signIn } }) : null,
       queueBox,
       (queueMsg = el("p", { class: "error", role: "alert", hidden: "" })),
       iphoneHint(),
@@ -337,7 +356,7 @@
   // A short "how this works" card the first time this phone opens any form. "Got it" hides it for good.
   function firstTime() {
     if (load("sv-howto")) return null;
-    var steps = form.mode === "interviewer"
+    var steps = byEnumerator()
       ? ["Choose the language, then tap “Start an interview”.", "Read each question aloud and tap the answer given. “Back” fixes a mistake.", "Answers are saved on this phone and sent by themselves when there is signal, so you can keep working offline."]
       : ["It takes a few minutes. Tap an answer, then “Next”.", "“Back” lets you change an answer, and you can stop at any time.", "If you're interrupted, your answers stay on this phone until you come back."];
     var box = el("section", { class: "howto", "aria-label": "How this works" }, [
@@ -353,7 +372,7 @@
   function iphoneHint() {
     var ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     var installed = window.navigator.standalone === true || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
-    if (!ios || installed || form.mode !== "interviewer") return null;
+    if (!ios || installed || !byEnumerator()) return null;
     return el("p", { class: "note", text: "On iPhone: tap the Share button, then “Add to Home Screen”, and open the form from there. Otherwise Safari may delete interviews that haven't been sent after about a week." });
   }
 
@@ -374,7 +393,8 @@
         .then(function (d) { store(tokenKey(), { token: d.token, name: d.name }); home(); sendAll(); })
         .catch(function (x) { reset(); err.textContent = navigator.onLine ? x.message : "Signing in needs signal once. After that the phone works offline."; err.hidden = false; });
     });
-    screen(el("h1", { text: tr(form.title) }), el("p", { class: "muted", text: "Enter the code your supervisor gave you. You only need to do this once on this phone." }), f);
+    screen(el("h1", { text: tr(form.title) }), el("p", { class: "muted", text: "Enter the code your supervisor gave you. You only need to do this once on this phone." }), f,
+      form.mode === "both" ? el("button", { type: "button", class: "link", text: "Back: I'm answering for myself", on: { click: home } }) : null);
   }
 
   // ---------- the interview ----------
@@ -389,8 +409,11 @@
   function begin() {
     if (!state && isClosed()) return closedScreen();
     if (!state) {
-      state = { uid: uid(), version: form.version, lang: lang, started: new Date().toISOString(), answers: {}, at: 0 };
-      if (form.mode === "interviewer" && navigator.geolocation) {
+      state = { uid: uid(), version: form.version, lang: lang, started: new Date().toISOString(), answers: {}, at: 0, by: byEnumerator() ? "enumerator" : "respondent" };
+      if (state.by === "respondent") state.link = load("sv-link:" + formId) || null;
+      // Where the answers are given: the phone's location if the person allows it (rounded to about 100 m
+      // on the server). Without it, the server notes the town from the phone's network instead.
+      if (navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(function (p) { state.lat = p.coords.latitude; state.lng = p.coords.longitude; save(); }, function () {}, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
       }
       save();
@@ -496,7 +519,7 @@
   }
 
   function queueItem(st, complete, answers) {
-    var payload = { uid: st.uid, version: st.version, lang: st.lang, started: st.started, finished: new Date().toISOString(), complete: complete, answers: answers, lat: st.lat, lng: st.lng };
+    var payload = { uid: st.uid, version: st.version, lang: st.lang, started: st.started, finished: new Date().toISOString(), complete: complete, answers: answers, lat: st.lat, lng: st.lng, link: st.link || null, by: st.by };
     return { uid: st.uid, form: formId, test: Boolean(preview), payload: payload, savedAt: payload.finished };
   }
 
@@ -506,14 +529,15 @@
     var clean = {};
     shown.forEach(function (q) { if (state.answers[q.id] !== undefined) clean[q.id] = state.answers[q.id]; if (state.answers[q.id + "_other"]) clean[q.id + "_other"] = state.answers[q.id + "_other"]; });
     var item = queueItem(state, complete, clean);
+    var enumr = item.payload.by === "enumerator";
     enqueue(item).then(function () {
       lastUid = item.uid;
       state = null; store(draftKey());
       screen(
         el("div", { class: "done-mark", "aria-hidden": "true" }),
-        el("h1", { text: form.mode === "self" ? "Thank you" : "Saved on this phone" }),
+        el("h1", { text: enumr ? "Saved on this phone" : "Thank you" }),
         (sendNote = el("p", { class: "sendnote", role: "status", "aria-live": "polite" })),
-        el("button", { type: "button", class: "button", text: form.mode === "interviewer" ? "Start the next interview" : "Done", on: { click: function () { if (form.mode === "interviewer") begin(); else home(); } } }),
+        el("button", { type: "button", class: "button", text: enumr ? "Start the next interview" : "Done", on: { click: function () { if (enumr) begin(); else home(); } } }),
         el("button", { type: "button", class: "link", text: "Back to the start screen", on: { click: home } })
       );
       show();

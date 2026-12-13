@@ -20,9 +20,11 @@ import * as formDelete from "./_routes/forms/delete.js";
 import * as formClose from "./_routes/forms/close.js";
 import * as formSample from "./_routes/forms/sample-answers.js";
 import * as enumerators from "./_routes/forms/enumerators.js";
+import * as shareLinks from "./_routes/forms/links.js";
 import * as publicForm from "./_routes/public/form.js";
 import * as publicEnumerator from "./_routes/public/enumerator.js";
 import * as publicSubmit from "./_routes/public/submit.js";
+import * as publicOpen from "./_routes/public/open.js";
 import * as insightsData from "./_routes/insights/data.js";
 import * as insightsTargets from "./_routes/insights/targets.js";
 import * as insightsModels from "./_routes/insights/models.js";
@@ -52,9 +54,11 @@ const ROUTES = {
   "forms/close": formClose,
   "forms/sample-answers": formSample,
   "forms/enumerators": enumerators,
+  "forms/links": shareLinks,
   "public/form": publicForm,
   "public/enumerator": publicEnumerator,
   "public/submit": publicSubmit,
+  "public/open": publicOpen,
   "insights/data": insightsData,
   "insights/targets": insightsTargets,
   "insights/models": insightsModels,

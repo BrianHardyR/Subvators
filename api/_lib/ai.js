@@ -195,7 +195,7 @@ export function applyTranslation(def, lang, items) {
 export async function draftForm({ brief, pdf, mode }) {
   const content = [];
   if (pdf) content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: pdf } });
-  content.push({ type: "text", text: `Draft a ${mode === "self" ? "self-completed" : "interviewer-led"} survey form in English from ${pdf ? "the attached document" : "the material below"}.
+  content.push({ type: "text", text: `Draft a ${mode === "self" ? "self-completed" : mode === "both" ? "survey form that respondents fill in themselves or enumerators read out (so it reads well both ways)," : "interviewer-led"} survey form in English from ${pdf ? "the attached document" : "the material below"}.
 If the material is an existing questionnaire, keep its questions and their order, fix only what the form format needs, and put any problems you see (a question asking two things, a missing answer scale, leading wording, overlapping options, sensitive questions) in "notes" for the team to decide on, rather than silently rewriting them.
 If it is a short description, design a sensible questionnaire of an appropriate length and say in "notes" what you assumed.
 Each note is about one question or decision: put that question's id in "question" (or null for the form as a whole) and keep "text" to one or two short sentences, at most 25 words, like a comment in the margin of a document. Don't repeat the question id or wording in the text.

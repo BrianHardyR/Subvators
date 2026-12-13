@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { db } from "../../_lib/db.js";
 import { enumeratorCode, hashCode, requireUser } from "../../_lib/auth.js";
 import { json, error, readJson, logEvent } from "../../_lib/http.js";
+import { modeSql, usesCodes } from "../../_lib/forms.js";
 
 export async function GET(request) {
   const c = await db();
@@ -25,14 +26,14 @@ export async function POST(request) {
   const { user, fail } = await requireUser(request, c);
   if (fail) return error(...fail);
   const form = String(body.form || "");
-  const formRow = (await c.execute({ sql: "SELECT mode FROM forms WHERE id = ?", args: [form] })).rows[0];
+  const formRow = (await c.execute({ sql: `SELECT ${modeSql()} AS mode FROM forms WHERE id = ?`, args: [form] })).rows[0];
   if (!formRow) return error(404, "No form with that id.");
   if (body.id) {
     await c.execute({ sql: "UPDATE enumerators SET active = ? WHERE id = ? AND form_id = ?", args: [body.active ? 1 : 0, String(body.id), form] });
     await logEvent(c, "info", body.active ? "enumerator restored" : "enumerator withdrawn", { form, id: body.id, by: user.email });
     return json({ ok: true });
   }
-  if (formRow.mode !== "interviewer") return error(400, "Only interviewer-led forms use enumerator codes.");
+  if (!usesCodes(formRow.mode)) return error(400, "Only forms filled in by enumerators use enumerator codes.");
   const name = String(body.name || "").trim().slice(0, 80);
   if (!name) return error(400, "Enter the enumerator's name.");
   const code = enumeratorCode();

@@ -163,6 +163,32 @@ export const MIGRATIONS = [
       )`,
     ],
   },
+  {
+    id: 10,
+    name: "tracked share links, forms filled by respondents and enumerators, and where answers were sent from",
+    sql: [
+      // A form set to "both" keeps mode 'interviewer' (enumerator codes work as before) with self_link = 1,
+      // which also lets anyone with the link fill it in.
+      `ALTER TABLE forms ADD COLUMN self_link INTEGER NOT NULL DEFAULT 0`,
+      `ALTER TABLE forms ADD COLUMN opens INTEGER NOT NULL DEFAULT 0`,
+      `CREATE TABLE share_links (
+        id TEXT PRIMARY KEY,
+        form_id TEXT NOT NULL REFERENCES forms(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        active INTEGER NOT NULL DEFAULT 1,
+        opens INTEGER NOT NULL DEFAULT 0,
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      )`,
+      `CREATE INDEX idx_share_links_form ON share_links (form_id)`,
+      `ALTER TABLE responses ADD COLUMN link_id TEXT`,
+      `ALTER TABLE responses ADD COLUMN filled_by TEXT CHECK (filled_by IS NULL OR filled_by IN ('respondent', 'enumerator'))`,
+      `ALTER TABLE responses ADD COLUMN geo_source TEXT CHECK (geo_source IS NULL OR geo_source IN ('device', 'network'))`,
+      `ALTER TABLE responses ADD COLUMN country TEXT`,
+      `ALTER TABLE responses ADD COLUMN region TEXT`,
+      `ALTER TABLE responses ADD COLUMN city TEXT`,
+    ],
+  },
 ];
 
 export async function migrate(client) {

@@ -5,7 +5,7 @@ import { db } from "../_lib/db.js";
 import { applyRetention } from "../_lib/privacy.js";
 import { requireUser } from "../_lib/auth.js";
 import { json, error } from "../_lib/http.js";
-import { closedState } from "../_lib/forms.js";
+import { closedState, modeSql, usesCodes } from "../_lib/forms.js";
 
 const DAY = 86_400_000;
 const QUIET_DAYS = 3;
@@ -23,7 +23,7 @@ export async function GET(request) {
   const weekStart = localMidnight - 6 * DAY;
 
   const forms = (await c.execute(`
-    SELECT f.id, f.title, f.mode, f.status, f.closed_at, f.closes_at,
+    SELECT f.id, f.title, ${modeSql("f.")} AS mode, f.status, f.closed_at, f.closes_at,
       (SELECT MAX(version) FROM form_versions v WHERE v.form_id = f.id) AS latest,
       (SELECT MAX(version) FROM form_versions v WHERE v.form_id = f.id AND v.status = 'published') AS published,
       (SELECT COUNT(*) FROM responses r WHERE r.form_id = f.id AND r.is_test = 0) AS responses,
@@ -74,7 +74,7 @@ export async function GET(request) {
     }
     if (f.published == null) attention.push({ kind: "publish", form: f.id, title: `Publish “${f.title}”`, sub: "Draft, not live yet" });
     else if (f.latest > f.published) attention.push({ kind: "publish", form: f.id, title: `Publish version ${f.latest} of “${f.title}”`, sub: `Version ${f.published} is live` });
-    if (f.published != null && !f.responses) attention.push({ kind: "empty", form: f.id, title: `No answers yet on “${f.title}”`, sub: f.mode === "interviewer" ? "Issue enumerator codes and share the link" : "Share the link" });
+    if (f.published != null && !f.responses) attention.push({ kind: "empty", form: f.id, title: `No answers yet on “${f.title}”`, sub: usesCodes(f.mode) ? "Issue enumerator codes and share the link" : "Share the link" });
     if (f.target && f.responses >= f.target) attention.push({ kind: "target", form: f.id, title: `“${f.title}” reached its target`, sub: `${f.responses} of ${f.target} answers. Close it, or raise the target.` });
   }
 

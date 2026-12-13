@@ -129,7 +129,7 @@
   // ---------- screens ----------
   function startScreen() {
     var id = el("input", { type: "text", autocomplete: "off", autocapitalize: "none", spellcheck: "false", placeholder: "e.g. ref-fmkk-2027" });
-    var mode = el("select", {}, [el("option", { value: "interviewer", text: "Interviewer-led (enumerators with codes)" }), el("option", { value: "self", text: "Self-completed (anyone with the link)" })]);
+    var mode = el("select", {}, [el("option", { value: "interviewer", text: "Interviewer-led (enumerators with codes)" }), el("option", { value: "self", text: "Self-completed (anyone with the link)" }), el("option", { value: "both", text: "Both (anyone with the link, or enumerators with codes)" })]);
     var brief = el("textarea", { rows: 8, placeholder: "Describe the survey, or paste the questionnaire text here." });
     var pdf = el("input", { type: "file", accept: "application/pdf" });
     var err = el("p", { class: "error", role: "alert", hidden: "" });
@@ -160,7 +160,7 @@
       err.hidden = true;
       var v = idOk(); if (!v) return;
       var def = { id: v, mode: mode.value, languages: ["en"], title: { en: "" }, questions: [] };
-      if (mode.value === "interviewer") def.questions.push({ id: "consent", type: "consent", text: { en: "Do you agree to take part in this interview?" }, required: true, endIf: ["no"] });
+      if (mode.value !== "self") def.questions.push({ id: "consent", type: "consent", text: { en: "Do you agree to take part in this interview?" }, required: true, endIf: ["no"] });
       st = { def: def, version: null, status: "new", notes: [], lang: "en", dirty: true, problems: null };
       render(); keepNow();
     });
@@ -198,7 +198,7 @@
     id.focus();
     if (window.SVGuide) window.SVGuide.run("new-form", [
       { target: id.parentNode, title: "Name the link", text: "A short name like “radio-listeners-2027”. It becomes the end of the form's web address, so it can't be changed later." },
-      { target: mode.parentNode, title: "Who fills it in", text: "Interviewer-led forms are read out by enumerators who sign in with a code. Self-completed forms are filled in by people on their own phones." },
+      { target: mode.parentNode, title: "Who fills it in", text: "Interviewer-led forms are read out by enumerators who sign in with a code. Self-completed forms are filled in by people on their own phones. Both: anyone with the link can answer, and enumerators can sign in with a code to interview people." },
       { target: brief.parentNode, title: "Let AI do the first draft", text: "Describe the survey or paste your questionnaire. AI drafts the questions and leaves short comments where it made a choice. You check and edit everything before anyone sees it." },
       { target: blank, title: "Or start blank", text: "Prefer to write it yourself? Start blank and add questions one by one." },
     ], { label: "New form guide" });
@@ -236,7 +236,7 @@
     details.append(field("Title", textInput(def, "title", { create: true })));
     details.append(field("Introduction (optional)", textInput(def, "intro", { multiline: true, optional: true, create: true })));
     if (!editingOther) {
-      var mode = el("select", { on: { change: function () { def.mode = mode.value; changed(); } } }, [el("option", { value: "interviewer", text: "Interviewer-led" }), el("option", { value: "self", text: "Self-completed" })]);
+      var mode = el("select", { on: { change: function () { def.mode = mode.value; changed(); } } }, [el("option", { value: "interviewer", text: "Interviewer-led" }), el("option", { value: "self", text: "Self-completed" }), el("option", { value: "both", text: "Both: respondents and enumerators" })]);
       mode.value = def.mode;
       details.append(field("Who fills it in", mode));
     }
