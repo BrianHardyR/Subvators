@@ -1,15 +1,12 @@
+import "./legacy-hash.js"; // first: rewrites old /studio#form/<id> addresses before the router reads the address
 import { createApp } from "vue";
 import { VueQueryPlugin } from "@tanstack/vue-query";
 import "../styles/base.css";
 import "./studio.css";
 import App from "./App.vue";
-import { legacyHash, router } from "./router.js";
+import { router } from "./router.js";
 import { currentUser } from "./session.js";
 import { queryClient } from "../lib/query.js";
-
-// Old /studio#form/<id> style addresses go to their new pages.
-const old = location.hash ? legacyHash(location.hash) : null;
-if (old) history.replaceState(null, "", `/studio${old === "/" ? "" : old}`);
 
 router.beforeEach(async (to) => {
   if (to.meta.open) return true;

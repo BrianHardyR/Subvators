@@ -52,21 +52,6 @@ const routes: RouteRecordRaw[] = [
   { path: "/:rest(.*)*", redirect: { name: "home" } },
 ];
 
-// Addresses from before the move to Vue (/studio#form/<id> and so on) still work.
-export function legacyHash(hash: string): string | null {
-  const [what = "", id = ""] = hash.replace(/^#/, "").split("/").map(decodeURIComponent);
-  const enc = encodeURIComponent(id);
-  switch (what) {
-    case "home": return "/";
-    case "forms": case "insights": case "team": return `/${what}`;
-    case "new": return "/forms/new";
-    case "form": return id ? `/forms/${enc}` : "/forms";
-    case "edit": return id ? `/forms/${enc}/edit` : "/forms/new";
-    case "search": return "/?search";
-    default: return null;
-  }
-}
-
 export const router = createRouter({
   history: createWebHistory("/studio/"),
   routes,
