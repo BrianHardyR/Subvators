@@ -1,7 +1,7 @@
 // POST /api/ai/draft {id, mode, brief?, pdf?} - Claude drafts a whole form from a description, a pasted
 // questionnaire or a PDF (base64). Returns the draft for review; nothing is saved until the team saves it.
 import { aiRoute } from "../../_lib/ai-route.js";
-import { draftForm, toDefinition } from "../../_lib/ai.js";
+import { draftForm, toDefinition, toNotes } from "../../_lib/ai.js";
 import { checkDefinition } from "../../_lib/forms.js";
 import { json, error } from "../../_lib/http.js";
 
@@ -19,6 +19,6 @@ export async function POST(request) {
     const definition = toDefinition(data, { id, mode });
     const { errors, warnings } = checkDefinition(definition);
     await log("AI drafted a form", usage, { form: id, questions: definition.questions.length });
-    return json({ definition, notes: data.notes, errors, warnings });
+    return json({ definition, notes: toNotes(data.notes, definition), errors, warnings });
   });
 }

@@ -38,7 +38,15 @@ const DRAFT_SCHEMA = {
     title: { type: "string" },
     intro: nullable({ type: "string" }),
     questions: { type: "array", items: QUESTION_SCHEMA },
-    notes: { type: "array", items: { type: "string" } },
+    notes: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { question: nullable({ type: "string" }), text: { type: "string" } },
+        required: ["question", "text"],
+        additionalProperties: false,
+      },
+    },
   },
   required: ["title", "intro", "questions", "notes"],
   additionalProperties: false,
@@ -136,6 +144,16 @@ export function toQuestion(q, lang) {
   return out;
 }
 
+// AI notes as margin comments: { question: an id in the form, or null for the whole form, text }.
+export function toNotes(notes, def) {
+  const ids = new Set(def.questions.map((q) => q.id));
+  return (Array.isArray(notes) ? notes : []).map((n) => {
+    const text = String((n && n.text) || "").trim().slice(0, 600);
+    const raw = n && n.question ? slug(n.question, "") : "";
+    return text ? { question: ids.has(raw) ? raw : null, text } : null;
+  }).filter(Boolean);
+}
+
 export function toDefinition(draft, { id, mode, lang = "en" }) {
   const def = { id, mode, languages: [lang], title: { [lang]: draft.title }, questions: draft.questions.map((q) => toQuestion(q, lang)) };
   if (draft.intro) def.intro = { [lang]: draft.intro };
@@ -180,7 +198,7 @@ export async function draftForm({ brief, pdf, mode }) {
   content.push({ type: "text", text: `Draft a ${mode === "self" ? "self-completed" : "interviewer-led"} survey form in English from ${pdf ? "the attached document" : "the material below"}.
 If the material is an existing questionnaire, keep its questions and their order, fix only what the form format needs, and put any problems you see (a question asking two things, a missing answer scale, leading wording, overlapping options, sensitive questions) in "notes" for the team to decide on, rather than silently rewriting them.
 If it is a short description, design a sensible questionnaire of an appropriate length and say in "notes" what you assumed.
-"notes" are short plain sentences, each about one question or decision, naming the question id.
+Each note is about one question or decision: put that question's id in "question" (or null for the form as a whole) and keep "text" to one or two short sentences, at most 25 words, like a comment in the margin of a document. Don't repeat the question id or wording in the text.
 ${brief ? `\n<material>\n${brief}\n</material>` : ""}` });
   return askJson({ system: FORMAT_GUIDE, content, schema: DRAFT_SCHEMA, effort: "high" });
 }

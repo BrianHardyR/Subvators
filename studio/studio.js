@@ -46,6 +46,7 @@
     views.forEach(function (v) { $(v).hidden = v !== id; });
     $("top").hidden = id === "view-home";
     document.body.classList.toggle("in-app", id === "view-home");
+    document.body.classList.toggle("in-editor", id === "view-editor");
     var first = id === "view-home" ? null : $(id).querySelector("input");
     if (first) first.focus();
   }

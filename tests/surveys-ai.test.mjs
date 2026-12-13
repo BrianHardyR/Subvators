@@ -50,7 +50,7 @@ const q = (over) => ({ id: "x", type: "text", text: "?", note: null, required: t
 const DRAFT = {
   title: "Radio listening",
   intro: null,
-  notes: ["listen_freq: added a 'never' option that ends the interview."],
+  notes: [{ question: "Listen Freq", text: "Added a 'never' option that ends the interview." }, { question: "no_such_q", text: "Check the length." }],
   questions: [
     q({ id: "consent", type: "consent", text: "Do you agree to take part?", endIf: ["no"] }),
     q({ id: "gender", type: "one", text: "Gender", role: "gender", options: [{ id: "female", label: "Female" }, { id: "male", label: "Male" }] }),
@@ -89,7 +89,7 @@ test("drafting sends the right request and turns the reply into a valid form", a
   assert.match(JSON.stringify(r.messages), /radio listening/);
 
   assert.deepEqual(body.errors, []);
-  assert.deepEqual(body.notes, DRAFT.notes);
+  assert.deepEqual(body.notes, [{ question: "listen_freq", text: "Added a 'never' option that ends the interview." }, { question: null, text: "Check the length." }], "notes attach to the form's ids, or to the whole form");
   const d = body.definition;
   assert.equal(d.id, "radio-2026");
   assert.deepEqual(d.languages, ["en"]);

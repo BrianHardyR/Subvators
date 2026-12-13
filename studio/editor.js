@@ -16,6 +16,7 @@
     Object.keys(attrs || {}).forEach(function (k) {
       var v = attrs[k];
       if (k === "text") n.textContent = v;
+      else if (k === "html") n.innerHTML = v; // fixed icon markup only, never user text
       else if (k === "on") Object.keys(v).forEach(function (ev) { n.addEventListener(ev, v[ev]); });
       else if (k === "value") n.value = v == null ? "" : v;
       else if (k === "checked" || k === "disabled" || k === "selected") n[k] = Boolean(v);
@@ -106,9 +107,9 @@
       try {
         var data = file ? await readBase64(file) : null;
         var r = await api("/api/ai/draft", { id: v, mode: mode.value, brief: brief.value, pdf: data });
-        st = { def: r.definition, version: null, status: "new", notes: r.notes || [], lang: r.definition.languages[0], dirty: true, problems: { errors: r.errors, warnings: r.warnings } };
+        st = { def: r.definition, version: null, status: "new", notes: normNotes(r.notes), lang: r.definition.languages[0], dirty: true, problems: { errors: r.errors, warnings: r.warnings } };
         render();
-        status("Draft ready. Read the AI notes, edit anything, then save.", "ok");
+        status("Draft ready. Read the AI comments beside the questions, edit anything, then save.", "ok");
       } catch (e) { err.textContent = e.message; err.hidden = false; }
       busy(draft, false);
     });
@@ -157,14 +158,9 @@
       el("p", { class: "lead", text: "/s/" + def.id + (st.version ? " · version " + st.version + (st.status === "published" ? " (live; saving makes a new draft version)" : " (draft)") : " · not saved yet") })
     );
 
-    // AI review notes
-    if (st.notes && st.notes.length) {
-      var list = el("ul", { class: "notes" });
-      st.notes.forEach(function (n, i) {
-        list.append(el("li", {}, [el("span", { text: n }), el("button", { type: "button", class: "link", text: "Dismiss", on: { click: function () { st.notes.splice(i, 1); render(); } } })]));
-      });
-      root.append(el("section", { class: "panel notice" }, [el("h2", { text: "AI review notes" }), el("p", { class: "hint", text: "Decide on each, change the form if needed, then dismiss it." }), list]));
-    }
+    // AI comments: a short summary here; the comments sit beside their questions.
+    var bar0 = commentsBar();
+    if (bar0) root.append(bar0);
 
     // Languages
     root.append(languagesPanel());
@@ -178,11 +174,11 @@
       mode.value = def.mode;
       details.append(field("Who fills it in", mode));
     }
-    root.append(details);
+    root.append(withComments(details, null));
 
     // Questions
     var qs = el("section", { class: "questions" }, [el("h2", { text: def.questions.length + " questions" })]);
-    def.questions.forEach(function (q, i) { qs.append(questionCard(q, i)); });
+    def.questions.forEach(function (q, i) { qs.append(withComments(questionCard(q, i), q.id)); });
     root.append(qs);
     if (!editingOther) root.append(addPanel());
 
@@ -271,6 +267,65 @@
   function answersOf(q) {
     if (q.type === "consent") return [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }];
     return (q.options || []).map(function (o) { return { id: o.id, label: (o.label && o.label[main()]) || o.id }; });
+  }
+
+  // ---------- AI comments, shown like comments in a document's margin ----------
+  var showResolved = false, noteSeq = 0;
+  var COMMENT_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14v10H10l-5 4z"/></svg>';
+  function normNotes(list) {
+    return (list || []).map(function (n) {
+      if (typeof n === "string") { var m = /^([a-z0-9_]+):\s*(.*)$/i.exec(n); n = m ? { question: m[1], text: m[2] } : { question: null, text: n }; }
+      return { key: "n" + (++noteSeq), question: n.question || null, text: String(n.text || ""), resolved: false };
+    }).filter(function (n) { return n.text; });
+  }
+  function noteTarget(n) { return n.question && st.def.questions.some(function (q) { return q.id === n.question; }) ? n.question : null; }
+  function commentsBar() {
+    var notes = st.notes || [];
+    if (!notes.length) return null;
+    var open = notes.filter(function (n) { return !n.resolved; }).length, done = notes.length - open;
+    var kids = [el("span", { class: "cav", html: COMMENT_ICON }),
+      el("span", { class: "ctxt", text: open ? "AI left " + open + " comment" + (open === 1 ? "" : "s") + " on this draft, beside the questions they're about." : "All AI comments resolved." })];
+    if (open) kids.push(el("button", { type: "button", class: "link", text: "Go to the first", on: { click: function () { var c = root.querySelector(".crow.has"); if (c) { c.classList.add("open"); c.scrollIntoView({ block: "center", behavior: "smooth" }); } } } }));
+    if (done) kids.push(el("button", { type: "button", class: "link", text: (showResolved ? "Hide" : "Show") + " resolved (" + done + ")", on: { click: function () { showResolved = !showResolved; render(); } } }));
+    if (open > 1) kids.push(el("button", { type: "button", class: "link", text: "Resolve all", on: { click: function () { notes.forEach(function (n) { n.resolved = true; }); render(); } } }));
+    return el("div", { class: "cbar", role: "status" }, kids);
+  }
+  function withComments(node, qid) {
+    var list = (st.notes || []).filter(function (n) { return noteTarget(n) === qid && (showResolved || !n.resolved); });
+    var row = el("div", { class: "crow" + (list.some(function (n) { return !n.resolved; }) ? " has" : "") }, [node]);
+    if (!list.length) return row;
+    var first = list.find(function (n) { return !n.resolved; }) || list[0];
+    var strip = el("button", { type: "button", class: "cstrip", "aria-expanded": "false" }, [
+      el("span", { class: "cav", html: COMMENT_ICON }),
+      el("span", { class: "t", text: first.text }),
+      el("span", { class: "n", text: list.length > 1 ? "+" + (list.length - 1) : "" }),
+    ]);
+    var stripText = strip.querySelector(".t"), stripN = strip.querySelector(".n");
+    strip.addEventListener("click", function () {
+      var o = row.classList.toggle("open");
+      strip.setAttribute("aria-expanded", String(o));
+      // Open: the cards below show the full text, so the strip becomes a short "hide" line.
+      stripText.textContent = o ? "Hide " + (list.length > 1 ? list.length + " comments" : "comment") : first.text;
+      stripN.textContent = o || list.length < 2 ? "" : "+" + (list.length - 1);
+    });
+    var aside = el("aside", { class: "comments", "aria-label": "AI comments" + (qid ? " on " + qid : " on the form") });
+    list.forEach(function (n) { aside.append(commentCard(n, row)); });
+    row.append(strip, aside);
+    return row;
+  }
+  function commentCard(n, row) {
+    var long = n.text.length > 140;
+    var text = el("p", { class: "ctext" + (long ? " clamp" : ""), text: n.text });
+    var acts = el("div", { class: "cacts" });
+    if (long) acts.append(el("button", { type: "button", class: "link", text: "More", on: { click: function () { var c = text.classList.toggle("clamp"); this.textContent = c ? "More" : "Less"; } } }));
+    acts.append(el("button", { type: "button", class: "link", text: n.resolved ? "Reopen" : "Resolve", "aria-label": (n.resolved ? "Reopen" : "Resolve") + " comment: " + n.text.slice(0, 60), on: { click: function () { n.resolved = !n.resolved; render(); } } }));
+    var card = el("div", { class: "ccard" + (n.resolved ? " resolved" : "") }, [
+      el("div", { class: "chead" }, [el("span", { class: "cav", html: COMMENT_ICON }), el("strong", { text: "AI review" }), n.resolved ? el("span", { class: "cstate", text: "Resolved" }) : null]),
+      text, acts,
+    ]);
+    card.addEventListener("mouseenter", function () { row.classList.add("focus"); });
+    card.addEventListener("mouseleave", function () { row.classList.remove("focus"); });
+    return card;
   }
 
   function questionCard(q, i) {
@@ -370,6 +425,7 @@
     qid.addEventListener("change", function () {
       var next = unique(slug(qid.value, q.id), def.questions.filter(function (x) { return x !== q; }).map(function (x) { return x.id; }));
       def.questions.forEach(function (x) { if (x.showIf && x.showIf[q.id]) { x.showIf = { [next]: x.showIf[q.id] }; } });
+      (st.notes || []).forEach(function (n) { if (n.question === q.id) n.question = next; });
       q.id = next; changed(); render();
     });
     more.append(field("Question id", qid, "Used in results and downloads. Change it before answers come in."));
@@ -441,7 +497,7 @@
       try {
         var r = await api("/api/ai/question", { definition: def, ask: ask.value });
         def.questions.push(r.question);
-        if (r.note) st.notes = (st.notes || []).concat([r.question.id + ": " + r.note]);
+        if (r.note) st.notes = (st.notes || []).concat(normNotes([{ question: r.question.id, text: r.note }]));
         changed(); render();
         var cards = root.querySelectorAll(".qcard"); cards[cards.length - 1].scrollIntoView({ block: "center" });
         status("Question added at the end. Check it and move it where it belongs.", "ok");

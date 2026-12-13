@@ -8,7 +8,12 @@ const flat = (t) => (t ? t.en : null);
 const draft = {
   title: sample.title.en,
   intro: flat(sample.intro),
-  notes: ["q15: the original has no answer scale; I used a 0 to 10 score. Confirm with the team.", "q10: asks two things at once (heard and understood). Consider splitting it."],
+  notes: [
+    { question: sample.questions[5].id, text: "The original has no answer scale; I used a 0 to 10 score. Confirm with the team." },
+    { question: sample.questions[6].id, text: "Asks two things at once (heard and understood). Consider splitting it." },
+    { question: sample.questions[6].id, text: "\u201cImpacted\u201d may be hard to translate; \u201cchanged\u201d is plainer." },
+    { question: null, text: "About 12 minutes per interview at this length." },
+  ],
   questions: sample.questions.slice(0, 8).map((q) => ({
     id: q.id, type: q.type, text: q.text.en, note: flat(q.note), required: Boolean(q.required), role: q.role || null,
     options: (q.options || []).map((o) => ({ id: o.id, label: o.label.en })), other: Boolean(q.other),

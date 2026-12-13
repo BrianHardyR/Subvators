@@ -85,9 +85,16 @@ Vercel Blob is no longer needed.
    - "Other, please specify" where needed
    - one-tap blocks for consent and standard respondent details: gender, age
      band, location, refugee or host status, interview language
-3. **AI review notes**, which the team accepts or ignores. For example: a
+3. **AI review comments**, which the team resolves or ignores. For example: a
    question with no answer scale (REF-FMKK Q15), or one that asks two things at
-   once.
+   once. They work like comments in a shared document: each one is one or two
+   short sentences (about 25 words at most) tied to one question, or to the
+   form as a whole. On a laptop they sit in a margin beside that question; on a
+   phone the question shows a one-line strip that opens them. Long comments
+   are cut to three lines with "More". Each can be resolved (and reopened);
+   "Resolve all" and "Show resolved" are in a bar above the form. Comments
+   follow a question when its id is renamed. They last for the editing session
+   and are not saved with the form.
 4. **Edit on screen.** Questions appear as respondents will see them. Tap to
    change wording or options, allow several answers, set "only show if",
    reorder or delete. "Add a question about…" drafts a new one with AI.
