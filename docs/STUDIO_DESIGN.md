@@ -1,0 +1,114 @@
+# Subvators Surveys: design policy and page map
+
+This is the single policy for how Studio, Insights and the phone form are laid out. Every
+screen follows it; the page map below is the complete list of pages. When a feature is
+added, it goes into an existing section or gets a section of its own here first.
+
+## 1. Policy
+
+1. **One implementation.** Each thing has one page and one piece of code. When code moves
+   (for example to Vue), the old version is deleted in the same change. No second copy of a
+   screen, a route or a helper is kept "for now".
+2. **Sections, not piles.** An area (Forms, Insights, Team) opens on a short list of
+   sections. Each section is its own page with its own address, so it can be linked,
+   bookmarked and opened with the back button. A section never shows another section's
+   tools underneath it.
+3. **One job per page.** Lists open items; items open their own page. Adding something
+   (a member, an enumerator, a link) opens its own page or sheet, not a form at the bottom
+   of a list.
+4. **Lists show what matters at a glance.** Each row: name, one line of status, and a
+   chevron. Actions on an item live on the item's page, except one obvious quick action
+   per row at most (for example Share on a link).
+5. **Rights decide what is shown.** Sections a person can't use are not shown (members
+   who aren't admins see You, Enumerators if allowed, and Help). Nothing is shown greyed
+   out without saying why.
+6. **How-to guides live where the job is.** Every section page starts with one plain
+   sentence saying what it is for, and a "How this works" link that opens that section's
+   guide. All guides are also listed together under Team › Help. Guides are written once
+   (one file per guide) and shown in both places. The step-by-step tour is kept only for
+   a person's first visit to Home and to the form editor, and can be replayed from Help.
+7. **Same parts everywhere.** Page header (back, title, one main action), section list,
+   item list, item page, sheet for short confirmations, and the same busy, empty and
+   error states. New screens use these parts; they don't invent their own.
+8. **Live by default.** Lists and counts update by themselves while the page is open
+   (answers, links, enumerators, members), so nothing needs a reload button.
+9. **Phone first.** Every page works at 375px wide with one column; wider screens may
+   show the section list beside the open section, but the addresses are the same.
+
+## 2. Page map
+
+Addresses are the Studio app's routes. `:form` is a form id, `:id` an item id.
+
+### Home `/`
+Recent forms, forms in progress, needs attention, recent searches. Search opens from here
+and from the tab bar.
+
+### Forms `/forms`
+- `/forms` — all forms (filter: live, drafts, closed), **New form** as the main action.
+- `/forms/new` — start a form (blank, from a sample, or drafted by AI).
+- `/forms/:form` — the form's page: status line and its sections:
+  | Section | Address | What is on it |
+  |---|---|---|
+  | Overview | `/forms/:form` | Status, answer counts, Test on this phone, Open live form, Share |
+  | Edit form | `/forms/:form/edit` | The editor: details (including who answers), questions, languages, problems to check |
+  | Publishing | `/forms/:form/publishing` | Publish a version, discard a draft, close now or on a date, reopen, delete |
+  | Links | `/forms/:form/links` | Tracked links with opens and answers; **New link** |
+  | Link | `/forms/:form/links/:code` | QR, copy, share, rename, stop/restart, its numbers |
+  | Enumerators | `/forms/:form/enumerators` | Who is assigned; **Assign** from the team list or add someone new |
+  | Test answers | `/forms/:form/test` | Add made-up answers, see them in Insights, remove them |
+  | Insights | link to `/insights/:form` | |
+  Links shows only when respondents can answer on their own phones; Enumerators only when
+  enumerators collect answers.
+
+### Insights `/insights`
+- `/insights` — forms with answers, live counts.
+- `/insights/:form` — the dashboard, with its sections as tabs on wide screens and a list
+  on phones:
+  | Section | Address |
+  |---|---|
+  | Progress | `/insights/:form` (fieldwork progress, targets, enumerators) |
+  | The collection | `/insights/:form/collection` (when, where, who, links, places) |
+  | Questions | `/insights/:form/questions` |
+  | Analysis | `/insights/:form/analysis` (models, comparisons, themes) |
+  | Download | `/insights/:form/download` (CSV and what each column means) |
+  Filters chosen in one section stay on while moving between them.
+
+### Team `/team`
+| Section | Address | Who sees it | What is on it |
+|---|---|---|---|
+| You | `/team/you` | everyone | Name, email, change password, sign out |
+| Members | `/team/members` | admins | Team list; **Add member** |
+| Member | `/team/members/new`, `/team/members/:id` | admins | Name, role, temporary password, remove |
+| Enumerators | `/team/enumerators` | admins | Field team list with forms per person; **Add enumerator**; older form-only codes |
+| Enumerator | `/team/enumerators/new`, `/team/enumerators/:id` | admins | Name, forms assigned, new code, share link, stop/restart |
+| Privacy notice | `/team/privacy` | admins | Controller, contact, retention, preview |
+| Connections | `/team/connections` | admins | Database, AI help, search status |
+| Your data | `/team/data` | admins | Backup download, database warning |
+| Help | `/team/help`, `/team/help/:guide` | everyone | Every how-to guide; replay the tours |
+
+### Phone form `/s/:form`
+A flow, not sections: privacy notice → (enumerator sign-in when needed) → questions →
+sent. Enumerators get a menu with: Let someone answer on their own phone (QR), Answers
+waiting to send, Sign out. Its guides (for enumerators and respondents) are on the
+screens they belong to.
+
+## 3. How-to guides
+
+Guides are short (a title, when you'd use it, 3-6 steps). One file per guide in
+`app/studio/help/`; the section page links to it and Team › Help lists them all.
+
+| Guide | Shown on |
+|---|---|
+| Making your first form | Forms, New form |
+| Writing good questions | Edit form |
+| Publishing and closing a survey | Publishing |
+| Respondents, enumerators or both | Edit form (details) |
+| Tracking where a form is shared | Links |
+| Running a field team | Team › Enumerators, form › Enumerators |
+| Giving an enumerator their code | Enumerator page |
+| Adding team members | Team › Members |
+| Reading the dashboard | Insights |
+| Testing a form with made-up answers | Test answers |
+| What respondents are told (privacy) | Privacy notice |
+| Keeping a backup | Your data |
+| First-time setup (breakglass) | Sign-in screen |

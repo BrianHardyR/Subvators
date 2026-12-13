@@ -58,6 +58,9 @@ Vercel Blob is no longer needed.
 
 ## 4. Form creation (Studio)
 
+How Studio, Insights and the phone form are divided into sections and pages, and where the
+how-to guides sit, is set in [STUDIO_DESIGN.md](STUDIO_DESIGN.md); every screen follows it.
+
 **Editing comforts.** Every change in the editor is copied to the device (after half a
 second, and at once when the tab is hidden), so a closed tab, a crash or a lost
 connection doesn't lose work. Saving to Studio removes the copy; so does signing out.
