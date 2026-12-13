@@ -1,5 +1,5 @@
 // Keeps the form usable without signal: the app files are cached, and so is each form once opened.
-const CACHE = "sv-forms-v6";
+const CACHE = "sv-forms-v7";
 // Saved forms live in their own cache, which updates never delete: a phone that has opened a form
 // can keep using it offline after the website is updated. Only the app files are replaced.
 const FORMS = "sv-saved-forms";

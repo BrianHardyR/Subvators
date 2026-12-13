@@ -7,7 +7,8 @@ import { cleanAnswers } from "../../_lib/forms.js";
 import { json, error, readJson, clientKey, logEvent } from "../../_lib/http.js";
 
 const MAX_BATCH = 200;
-const SELF_PER_HOUR = 30;
+// Per connection, as a guard against flooding. Mobile networks put many phones behind one address, so this is generous.
+const SELF_PER_HOUR = 300;
 const UID = /^[A-Za-z0-9_-]{8,64}$/;
 const iso = (v) => (v && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
 

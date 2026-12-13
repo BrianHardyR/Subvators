@@ -325,6 +325,14 @@ Question types: `one`, `many`, `text`, `number`, `scale` (labelled points),
 other question a respondent detail of its own (its role is the question's short name);
 the editor's "Standard respondent detail" list is the four built-ins plus those.
 
+**Phone safeguards (field use):** the phone saves a form for offline use the moment it first
+opens, so an enumerator who never reloads can still reopen it with no signal. Number answers are
+checked against their limits before "Next". If sending is refused for a reason waiting won't fix
+(a withdrawn code, an answer the server rejects), the phone says so and keeps the interviews; it
+never shows "Sent" for refused answers. A half-finished interview on a phone survives a new
+version: it is sent as incomplete against the version it was started on. Self-completed forms
+allow 300 answers an hour per connection, since mobile networks share one address across many phones.
+
 **Answer record:**
 
 ```json

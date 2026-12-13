@@ -195,8 +195,9 @@ test("self-completed forms are limited per connection", async () => {
   const fixed = { "x-forwarded-for": "192.0.2.77" };
   const batch = (from, n) => Array.from({ length: n }, (_, i) => ({ uid: uid(1000 + from + i), version: 1, answers: full }));
   const send = (list) => submit.POST(new Request(base + "/api/public/submit", { method: "POST", body: JSON.stringify({ form: "self-form", responses: list }), headers: { "content-type": "application/json", ...fixed } }));
-  assert.equal((await send(batch(0, 30))).status, 200);
-  assert.equal((await send(batch(30, 1))).status, 429);
+  assert.equal((await send(batch(0, 200))).status, 200);
+  assert.equal((await send(batch(200, 100))).status, 200, "many phones share one mobile-network address");
+  assert.equal((await send(batch(300, 1))).status, 429);
   assert.equal((await enumerators.POST(req("/api/forms/enumerators", { form: "self-form", name: "X" }, admin))).status, 400, "no codes for self-completed forms");
 });
 

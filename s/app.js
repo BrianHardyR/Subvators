@@ -62,7 +62,7 @@
   window.addEventListener("offline", setNet);
 
   // What the phone is doing with saved interviews, shown on the start screen and after an interview.
-  var sendNote = null;
+  var sendNote = null, problem = null;
   function sendState(kind, n) {
     var box = queueBox && document.body.contains(queueBox) ? queueBox : null;
     if (box) {
@@ -77,11 +77,14 @@
       else if (kind === "sent") sendNote.append(el("span", { class: "tick", "aria-hidden": "true", text: "✓" }), el("span", { text: "Sent. It's safely with the team." }));
       else if (kind === "offline") sendNote.textContent = "No signal: it will be sent automatically when there is.";
       else if (kind === "waiting") sendNote.textContent = "Couldn't send yet. It's safe on this phone and will try again in a minute.";
+      else if (kind === "problem") { sendNote.className = "sendnote problem error"; sendNote.textContent = n; }
     }
+    if (queueMsg && document.body.contains(queueMsg)) { queueMsg.hidden = kind !== "problem"; queueMsg.textContent = kind === "problem" ? n : ""; }
   }
   function settle() {
     return queued().then(function (left) {
-      if (!left.length) sendState("sent");
+      if (problem && navigator.onLine) sendState("problem", problem);
+      else if (!left.length) sendState("sent");
       else sendState(navigator.onLine ? "waiting" : "offline");
     });
   }
@@ -89,7 +92,7 @@
   function send() {
     if (sending || !form) return Promise.resolve();
     if (!navigator.onLine) { settle(); return Promise.resolve(); }
-    sending = true;
+    sending = true; problem = null;
     return queued().then(function (items) {
       if (!items.length) return null;
       sendState("sending", items.length);
@@ -99,13 +102,16 @@
       return fetch("/api/public/submit", { method: "POST", headers: headers, credentials: "same-origin", body: JSON.stringify({ form: formId, test: Boolean(preview), responses: items.slice(0, 200).map(function (i) { return i.payload; }) }) })
         .then(function (res) {
           return res.json().catch(function () { return {}; }).then(function (data) {
-            if (res.status === 401 && !preview) { store(tokenKey()); return null; }
+            if (res.status === 401 && !preview) { store(tokenKey()); problem = "Not sent: this phone needs signing in again. Go back to the start screen and enter your code. The interviews stay saved on this phone."; return null; }
+            // A refusal the phone can't fix by waiting (e.g. a withdrawn code): say so instead of "trying again".
+            if (!res.ok && res.status !== 429 && res.status < 500) problem = "Not sent: " + (data.error || "the server refused them.") + " The interviews stay saved on this phone.";
             if (!res.ok) throw new Error(data.error || "Could not send.");
             var done = (data.accepted || []).concat((data.rejected || []).map(function (r) { return r.uid; }));
             var refused = data.rejected || [];
             return tx("queue", "readwrite", function (s) { done.forEach(function (u) { s.delete(u); }); })
               .then(function () {
                 if (!refused.length) return null;
+                problem = (refused.length === 1 ? "1 interview" : refused.length + " interviews") + " couldn't be accepted by the server. Show this message to your supervisor.";
                 return tx("refused", "readwrite", function (s) { refused.forEach(function (r) { var item = items.find(function (i) { return i.uid === r.uid; }); if (item) s.put(Object.assign({}, item, { reason: r.reason })); }); });
               });
           });
@@ -126,12 +132,19 @@
       .then(function (x) {
         if (!x.ok) throw new Error(x.d.error === "offline" ? "This form hasn't been opened on this phone with signal yet. Open it once with signal, then it works offline." : (x.d.error || "This form isn't available."));
         form = x.d.form;
+        // Save it for offline use now. The offline helper only starts saving forms once it's running, which on
+        // a phone's first visit is after this fetch; without this a phone that never reloads couldn't open it offline.
+        if (window.caches && !preview) caches.open("sv-saved-forms").then(function (c) { return c.put(url, new Response(JSON.stringify(x.d), { headers: { "content-type": "application/json" } })); }).catch(function () {});
         document.getElementById("form-title").textContent = form.title[form.languages[0]];
         document.title = form.title[form.languages[0]] + " - Subvators";
         lang = load("sv-lang:" + formId) || form.languages[0];
         if (form.languages.indexOf(lang) < 0) lang = form.languages[0];
         state = load(draftKey());
-        if (state && state.version !== form.version) state = null;
+        if (state && state.version !== form.version) {
+          // The form was updated mid-interview: send what was answered against the version it was started on.
+          var old = state; state = null; store(draftKey());
+          if (Object.keys(old.answers || {}).length) { keptOld = true; tx("queue", "readwrite", function (s) { s.put(queueItem(old, false, old.answers)); }).catch(function () {}); }
+        }
         home();
         send();
       })
@@ -150,12 +163,14 @@
     ]);
   }
 
-  var queueBox = null;
+  var queueBox = null, queueMsg = null, keptOld = false;
   function refreshQueue() {
     if (!queueBox || !document.body.contains(queueBox)) return;
     queued().then(function (items) {
       queueBox.querySelector("strong").textContent = String(items.length);
-      queueBox.querySelector("span").textContent = items.length === 1 ? "interview waiting to send" : "interviews waiting to send";
+      var self = form.mode === "self";
+      queueBox.querySelector("span").textContent = self ? (items.length === 1 ? "answer waiting to send" : "sets of answers waiting to send") : (items.length === 1 ? "interview waiting to send" : "interviews waiting to send");
+      queueBox.hidden = self && !items.length;
       queueBox.querySelector("button").disabled = !items.length || !navigator.onLine;
     });
   }
@@ -164,7 +179,7 @@
     var needCode = form.mode === "interviewer" && !preview && !(load(tokenKey()) || {}).token;
     if (needCode) return signIn();
     var who = load(tokenKey());
-    queueBox = el("div", { class: "queue" }, [
+    queueBox = el("div", { class: "queue", hidden: form.mode === "self" ? "" : null }, [
       el("div", {}, [el("strong", { text: "0" }), el("br"), el("span", { class: "muted", text: "interviews waiting to send" })]),
       el("button", { type: "button", class: "button outline", text: "Send now", on: { click: send } }),
     ]);
@@ -175,9 +190,11 @@
       who && who.name ? el("p", { class: "muted", text: "Enumerator: " + who.name }) : null,
       langPicker(),
       firstTime(),
+      keptOld ? el("p", { class: "note", text: "The form was updated, so the interview you hadn't finished was saved as incomplete and will be sent with the others." }) : null,
       el("button", { type: "button", class: "button", text: state ? "Continue the interview" : (form.mode === "interviewer" ? "Start an interview" : "Start"), on: { click: begin } }),
       state ? el("button", { type: "button", class: "link", text: "Discard it and start again", on: { click: function () { state = null; store(draftKey()); begin(); } } }) : null,
       queueBox,
+      (queueMsg = el("p", { class: "error", role: "alert", hidden: "" })),
       iphoneHint(),
       who && who.name ? el("button", { type: "button", class: "link", text: "Not " + who.name + "? Sign out this phone", on: { click: function () { store(tokenKey()); home(); } } }) : null
     );
@@ -254,6 +271,14 @@
     var hasOther = a === "other" || (Array.isArray(a) && a.indexOf("other") >= 0);
     return !(hasOther && !String(state.answers[q.id + "_other"] || "").trim());
   }
+  function inRange(q) {
+    var a = state.answers[q.id];
+    return q.type !== "number" || a === undefined || (Number.isFinite(a) && (q.min == null || a >= q.min) && (q.max == null || a <= q.max));
+  }
+  function rangeText(q) {
+    if (q.min != null && q.max != null) return "Enter a number from " + q.min + " to " + q.max + ".";
+    return q.min != null ? "Enter a number of at least " + q.min + "." : "Enter a number no bigger than " + q.max + ".";
+  }
   function ends(q) { var a = state.answers[q.id]; return Boolean(q.endIf) && q.endIf.indexOf(a) >= 0; }
 
   function ask() {
@@ -265,9 +290,11 @@
     document.getElementById("progress-bar").style.width = Math.round((state.at / list.length) * 100) + "%";
     var next = el("button", { type: "button", class: "button", on: { click: function () { if (ends(q)) return finish(false); state.at++; save(); ask(); } } });
     function update() {
-      next.disabled = q.required && !answered(q);
+      next.disabled = (q.required && !answered(q)) || !inRange(q);
+      if (rangeMsg) rangeMsg.hidden = inRange(q);
       next.textContent = ends(q) ? "Finish" : (state.at === list.length - 1 ? "Finish" : "Next");
     }
+    var rangeMsg = q.type === "number" && (q.min != null || q.max != null) ? el("p", { class: "error", role: "alert", text: rangeText(q), hidden: "" }) : null;
     var body = input(q, function () { save(); update(); });
     update();
     var back = el("button", { type: "button", class: "button outline", text: "Back", on: { click: function () { if (state.at === 0) { progress.hidden = true; return home(); } state.at--; save(); ask(); } } });
@@ -280,6 +307,7 @@
       el("h2", { text: tr(q.text), id: "qtext" }),
       q.note ? el("p", { class: "note", text: tr(q.note) }) : null,
       body,
+      rangeMsg,
       el("div", { class: "nav" }, [back, next]),
       state.at > 0 ? stop : null
     );
@@ -330,18 +358,22 @@
     return ta;
   }
 
+  function queueItem(st, complete, answers) {
+    var payload = { uid: st.uid, version: st.version, lang: st.lang, started: st.started, finished: new Date().toISOString(), complete: complete, answers: answers, lat: st.lat, lng: st.lng };
+    return { uid: st.uid, form: formId, test: Boolean(preview), payload: payload, savedAt: payload.finished };
+  }
+
   function finish(complete) {
     document.getElementById("progress").hidden = true;
     var shown = visible();
     var clean = {};
     shown.forEach(function (q) { if (state.answers[q.id] !== undefined) clean[q.id] = state.answers[q.id]; if (state.answers[q.id + "_other"]) clean[q.id + "_other"] = state.answers[q.id + "_other"]; });
-    var payload = { uid: state.uid, version: state.version, lang: state.lang, started: state.started, finished: new Date().toISOString(), complete: complete, answers: clean, lat: state.lat, lng: state.lng };
-    var item = { uid: state.uid, form: formId, test: Boolean(preview), payload: payload, savedAt: payload.finished };
+    var item = queueItem(state, complete, clean);
     tx("queue", "readwrite", function (s) { s.put(item); }).then(function () {
       state = null; store(draftKey());
       screen(
         el("div", { class: "done-mark", "aria-hidden": "true" }),
-        el("h1", { text: "Saved on this phone" }),
+        el("h1", { text: form.mode === "self" ? "Thank you" : "Saved on this phone" }),
         (sendNote = el("p", { class: "sendnote", role: "status", "aria-live": "polite", text: navigator.onLine ? "Sending it now…" : "No signal: it will be sent automatically when there is." })),
         el("button", { type: "button", class: "button", text: form.mode === "interviewer" ? "Start the next interview" : "Done", on: { click: function () { if (form.mode === "interviewer") begin(); else home(); } } }),
         el("button", { type: "button", class: "link", text: "Back to the start screen", on: { click: home } })

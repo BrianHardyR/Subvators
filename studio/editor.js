@@ -558,6 +558,7 @@
     try {
       await api("/api/forms/publish", { id: st.def.id, version: st.version, override: override });
       st.status = "published"; render();
+      if (onSaved) onSaved(st.def.id, false); // so the form's page shows it live (and its Enumerators panel) straight away
       status("Published. The form is live at " + location.host + "/s/" + st.def.id + ".", "ok");
     } catch (e) {
       busy(button, false);
