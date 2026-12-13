@@ -9,8 +9,7 @@ import { personalLink } from "../../_lib/links.js";
 import { json, error, readJson } from "../../_lib/http.js";
 
 export async function POST(request) {
-  let body;
-  try { body = await readJson(request, 2_000); } catch (err) { return error(err.status || 400, err.message); }
+  const body = await readJson(request, 2_000);
   const formId = String(body.form || "");
   const t = readToken(request);
   if (!t || t.kind !== "enumerator" || t.f !== formId) return error(401, "Sign this phone in with your enumerator code again.");

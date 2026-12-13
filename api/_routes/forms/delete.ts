@@ -8,11 +8,9 @@ import { closedState } from "../../_lib/forms.js";
 import { json, error, readJson, logEvent } from "../../_lib/http.js";
 
 export async function POST(request) {
-  let body;
-  try { body = await readJson(request, 5_000); } catch (err) { return error(err.status || 400, err.message); }
+  const body = await readJson(request, 5_000);
   const c = await db();
-  const { user, fail } = await requireUser(request, c);
-  if (fail) return error(...fail);
+  const user = await requireUser(request, c);
   const id = String(body.id || "");
   const form = (await c.execute({ sql: "SELECT id, status, closed_at, closes_at FROM forms WHERE id = ?", args: [id] })).rows[0];
   if (!form) return error(404, "No form with that id.");

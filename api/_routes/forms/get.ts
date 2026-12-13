@@ -6,8 +6,7 @@ import { json, error } from "../../_lib/http.js";
 
 export async function GET(request) {
   const c = await db();
-  const { fail } = await requireUser(request, c);
-  if (fail) return error(...fail);
+  await requireUser(request, c);
   const url = new URL(request.url);
   const id = url.searchParams.get("id") || "";
   const versions = (await c.execute({ sql: "SELECT version, status, created_by, created_at FROM form_versions WHERE form_id = ? ORDER BY version", args: [id] })).rows;

@@ -3,15 +3,31 @@
 // the result is then checked with checkDefinition like any hand-made form.
 import Anthropic from "@anthropic-ai/sdk";
 import { TYPES, ROLES } from "./forms.js";
+import type { FormDefinition, Mode, Option, Question, QuestionType, Text } from "../../shared/form.js";
+import type { AiNote, AiExplanation, AiTheme, AiUsage } from "../../shared/api/ai.js";
 
 export const MODEL = "claude-opus-5-5";
 export const DAILY_LIMIT = 100; // AI calls per day across the team, to keep API spend predictable
 
 export class AiError extends Error {
-  constructor(message, status = 502) { super(message); this.status = status; }
+  readonly status: number;
+  constructor(message: string, status = 502) { super(message); this.status = status; }
 }
 
-const nullable = (schema) => ({ anyOf: [schema, { type: "null" }] });
+// The shapes Claude replies in (one language, flat), matching the schemas below.
+export type AiQuestion = {
+  id: string; type: QuestionType; text: string; note: string | null; required: boolean; role: string | null;
+  options: { id: string; label: string }[]; other: boolean;
+  showIf: { question: string; answers: string[] } | null; endIf: string[]; min: number | null; max: number | null;
+};
+export type AiDraft = { title: string; intro: string | null; questions: AiQuestion[]; notes: { question: string | null; text: string }[] };
+type AiOneQuestion = { question: AiQuestion; note: string | null };
+type AiTranslation = { items: { key: string; text: string }[] };
+type AiThemes = { themes: { name: string; description: string; items: number[] }[]; note: string | null };
+type Effort = "low" | "medium" | "high";
+type Schema = Record<string, unknown>;
+
+const nullable = (schema: Schema): Schema => ({ anyOf: [schema, { type: "null" }] });
 const OPTION = { type: "object", properties: { id: { type: "string" }, label: { type: "string" } }, required: ["id", "label"], additionalProperties: false };
 export const QUESTION_SCHEMA = {
   type: "object",
@@ -84,18 +100,20 @@ Good practice:
 - Do not ask for names, phone numbers or exact addresses unless the brief clearly needs them; prefer age bands to exact ages.
 - Answer options cover the realistic answers without overlap, plus "Other" where the list can't be complete.`;
 
-let testFetch = null;
-export function setFetchForTests(fn) { testFetch = fn; }
+type Fetch = (url: string | URL | Request, init?: RequestInit) => Promise<Response>;
+let testFetch: Fetch | null = null;
+export function setFetchForTests(fn: Fetch | null): void { testFetch = fn; }
 
-function client() {
+function client(): Anthropic {
   if (!process.env.ANTHROPIC_API_KEY) throw new AiError("ANTHROPIC_API_KEY is not set for this deployment.", 503);
   return new Anthropic({ timeout: 280_000, maxRetries: testFetch ? 0 : 1, ...(testFetch ? { fetch: testFetch } : {}) });
 }
 
 // One structured-output request. Streams so long replies don't hit HTTP timeouts; falls back to another
 // model server-side if the request is declined.
-async function askJson({ system, content, schema, effort }) {
-  let message;
+type Content = string | Anthropic.Beta.BetaContentBlockParam[];
+async function askJson<T>({ system, content, schema, effort }: { system: string; content: Content; schema: Schema; effort: Effort }): Promise<{ data: T; usage: AiUsage }> {
+  let message: Anthropic.Beta.BetaMessage;
   try {
     const stream = client().beta.messages.stream({
       model: MODEL,
@@ -122,21 +140,21 @@ async function askJson({ system, content, schema, effort }) {
   if (message.stop_reason === "max_tokens") throw new AiError("The reply was too long. Try a shorter document or split it.", 422);
   const text = message.content.filter((b) => b.type === "text").map((b) => b.text).join("");
   try {
-    return { data: JSON.parse(text), usage: { input: message.usage.input_tokens, output: message.usage.output_tokens, model: message.model } };
+    return { data: JSON.parse(text) as T, usage: { input: message.usage.input_tokens, output: message.usage.output_tokens, model: message.model } };
   } catch {
     throw new AiError("The AI reply couldn't be read. Try again.");
   }
 }
 
 // ---------- converting between the AI shape (one language, flat) and the form format ----------
-const slug = (s, fallback) => (String(s || "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").replace(/^(\d)/, "q_$1").slice(0, 40) || fallback);
+const slug = (s: unknown, fallback: string): string => (String(s || "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").replace(/^(\d)/, "q_$1").slice(0, 40) || fallback);
 
-export function toQuestion(q, lang) {
-  const out = { id: slug(q.id, "q"), type: q.type, text: { [lang]: q.text } };
+export function toQuestion(q: AiQuestion, lang: string): Question {
+  const out: Question = { id: slug(q.id, "q"), type: q.type, text: { [lang]: q.text } };
   if (q.note) out.note = { [lang]: q.note };
   if (q.required) out.required = true;
   if (q.role) out.role = ROLES.includes(q.role) ? q.role : slug(q.role, out.id);
-  if (["one", "many", "scale"].includes(q.type)) out.options = (q.options || []).map((o, i) => ({ id: slug(o.id, "o" + (i + 1)), label: { [lang]: o.label } }));
+  if (["one", "many", "scale"].includes(q.type)) out.options = (q.options || []).map((o, i): Option => ({ id: slug(o.id, "o" + (i + 1)), label: { [lang]: o.label } }));
   if (q.other && (q.type === "one" || q.type === "many")) out.other = true;
   if (q.showIf && q.showIf.question) out.showIf = { [slug(q.showIf.question, "")]: q.showIf.answers.map((a) => (a === "yes" || a === "no" ? a : slug(a, a))) };
   if (q.endIf && q.endIf.length) out.endIf = q.endIf.map((a) => (a === "yes" || a === "no" ? a : slug(a, a)));
@@ -145,26 +163,26 @@ export function toQuestion(q, lang) {
 }
 
 // AI notes as margin comments: { question: an id in the form, or null for the whole form, text }.
-export function toNotes(notes, def) {
+export function toNotes(notes: unknown, def: FormDefinition): AiNote[] {
   const ids = new Set(def.questions.map((q) => q.id));
-  return (Array.isArray(notes) ? notes : []).map((n) => {
-    const text = String((n && n.text) || "").trim().slice(0, 600);
-    const raw = n && n.question ? slug(n.question, "") : "";
-    return text ? { question: ids.has(raw) ? raw : null, text } : null;
-  }).filter(Boolean);
+  return (Array.isArray(notes) ? (notes as ({ question?: unknown; text?: unknown } | null)[]) : []).flatMap((n): AiNote[] => {
+    const text = String(n?.text || "").trim().slice(0, 600);
+    const raw = n?.question ? slug(n.question, "") : "";
+    return text ? [{ question: ids.has(raw) ? raw : null, text }] : [];
+  });
 }
 
-export function toDefinition(draft, { id, mode, lang = "en" }) {
-  const def = { id, mode, languages: [lang], title: { [lang]: draft.title }, questions: draft.questions.map((q) => toQuestion(q, lang)) };
+export function toDefinition(draft: AiDraft, { id, mode, lang = "en" }: { id: string; mode: Mode; lang?: string }): FormDefinition {
+  const def: FormDefinition = { id, mode, languages: [lang], title: { [lang]: draft.title }, questions: draft.questions.map((q) => toQuestion(q, lang)) };
   if (draft.intro) def.intro = { [lang]: draft.intro };
   return def;
 }
 
 // Every text in a form, keyed so a translation can be put back in the right place.
-export function textsOf(def) {
-  const main = def.languages[0];
-  const items = [];
-  const add = (key, t) => { if (t && t[main]) items.push({ key, text: t[main] }); };
+export function textsOf(def: FormDefinition): { key: string; text: string }[] {
+  const main = def.languages[0] ?? "en";
+  const items: { key: string; text: string }[] = [];
+  const add = (key: string, t: Text | null | undefined): void => { if (t && t[main]) items.push({ key, text: t[main] }); };
   add("title", def.title);
   add("intro", def.intro);
   for (const q of def.questions) {
@@ -175,10 +193,10 @@ export function textsOf(def) {
   return items;
 }
 
-export function applyTranslation(def, lang, items) {
+export function applyTranslation(def: FormDefinition, lang: string, items: { key: string; text: string }[]): FormDefinition {
   const out = structuredClone(def);
   const byKey = new Map(items.map((i) => [i.key, String(i.text || "").trim()]));
-  const put = (t, key) => { if (t && byKey.get(key)) t[lang] = byKey.get(key); };
+  const put = (t: Text | null | undefined, key: string): void => { const v = byKey.get(key); if (t && v) t[lang] = v; };
   put(out.title, "title");
   put(out.intro, "intro");
   for (const q of out.questions) {
@@ -192,32 +210,32 @@ export function applyTranslation(def, lang, items) {
 }
 
 // ---------- the three Studio actions ----------
-export async function draftForm({ brief, pdf, mode }) {
-  const content = [];
+export async function draftForm({ brief, pdf, mode }: { brief: string; pdf: string | null; mode: Mode }): Promise<{ data: AiDraft; usage: AiUsage }> {
+  const content: Anthropic.Beta.BetaContentBlockParam[] = [];
   if (pdf) content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: pdf } });
   content.push({ type: "text", text: `Draft a ${mode === "self" ? "self-completed" : mode === "both" ? "survey form that respondents fill in themselves or enumerators read out (so it reads well both ways)," : "interviewer-led"} survey form in English from ${pdf ? "the attached document" : "the material below"}.
 If the material is an existing questionnaire, keep its questions and their order, fix only what the form format needs, and put any problems you see (a question asking two things, a missing answer scale, leading wording, overlapping options, sensitive questions) in "notes" for the team to decide on, rather than silently rewriting them.
 If it is a short description, design a sensible questionnaire of an appropriate length and say in "notes" what you assumed.
 Each note is about one question or decision: put that question's id in "question" (or null for the form as a whole) and keep "text" to one or two short sentences, at most 25 words, like a comment in the margin of a document. Don't repeat the question id or wording in the text.
 ${brief ? `\n<material>\n${brief}\n</material>` : ""}` });
-  return askJson({ system: FORMAT_GUIDE, content, schema: DRAFT_SCHEMA, effort: "high" });
+  return askJson<AiDraft>({ system: FORMAT_GUIDE, content, schema: DRAFT_SCHEMA, effort: "high" });
 }
 
-export async function draftQuestion({ def, ask }) {
-  const main = def.languages[0];
+export async function draftQuestion({ def, ask }: { def: FormDefinition; ask: string }): Promise<{ data: AiOneQuestion; usage: AiUsage }> {
+  const main = def.languages[0] ?? "en";
   const existing = def.questions.map((q) => `${q.id} (${q.type}): ${q.text[main]}${q.options ? " [" + q.options.map((o) => o.id).join(", ") + "]" : ""}`).join("\n");
   const content = `This form already has these questions:\n${existing}\n\nDraft one new question about: ${ask}\nUse a new id that isn't in the list. "showIf" may only refer to the questions listed. Put any caution for the team in "note" at the top level (not the question's note), or null.`;
-  return askJson({ system: FORMAT_GUIDE, content, schema: ONE_QUESTION_SCHEMA, effort: "medium" });
+  return askJson<AiOneQuestion>({ system: FORMAT_GUIDE, content, schema: ONE_QUESTION_SCHEMA, effort: "medium" });
 }
 
-export async function translateForm({ def, lang, languageName }) {
+export async function translateForm({ def, lang, languageName }: { def: FormDefinition; lang: string; languageName: string }): Promise<{ def: FormDefinition; usage: AiUsage; missing: number }> {
   const items = textsOf(def);
   const content = `Translate every text below from ${def.languages[0]} into ${languageName} (language code "${lang}"), for a survey with refugee and host communities in East Africa.
 Use plain, everyday spoken ${languageName} that an enumerator can read aloud, not formal or literary language. Keep the meaning exact, including answer options, so results stay comparable across languages. Keep names of places, organisations and radio programmes as they are.
 Return every key exactly once with its translation.
 
 ${JSON.stringify(items)}`;
-  const { data, usage } = await askJson({ system: "You are a careful survey translator.", content, schema: TRANSLATION_SCHEMA, effort: "medium" });
+  const { data, usage } = await askJson<AiTranslation>({ system: "You are a careful survey translator.", content, schema: TRANSLATION_SCHEMA, effort: "medium" });
   return { def: applyTranslation(def, lang, data.items), usage, missing: items.filter((i) => !data.items.some((d) => d.key === i.key && d.text.trim())).length };
 }
 
@@ -245,7 +263,7 @@ export const THEMES_SCHEMA = {
 };
 
 // Group written answers into themes. Answers are numbered; Claude returns the numbers in each theme.
-export async function groupThemes({ question, texts, otherOf }) {
+export async function groupThemes({ question, texts, otherOf }: { question: string; texts: string[]; otherOf: string | null }): Promise<{ themes: AiTheme[]; note: string | null; usage: AiUsage }> {
   const numbered = texts.map((t, i) => `${i}: ${t.replace(/\s+/g, " ").slice(0, 300)}`).join("\n");
   const content = `These are ${otherOf ? `"Other, please specify" answers to the survey question "${question}" (people who chose none of: ${otherOf})` : `written answers to the survey question "${question}"`}, from refugee and host communities in East Africa. Some may be in Kiswahili, Arabic or other languages.
 
@@ -253,12 +271,12 @@ Group them into between 3 and 10 themes that a programme team could act on. Give
 
 Answers:
 ${numbered}`;
-  const { data, usage } = await askJson({ system: "You are a careful qualitative researcher. You never invent answers.", content, schema: THEMES_SCHEMA, effort: "medium" });
-  const seen = new Set();
-  const themes = data.themes.map((t) => ({
+  const { data, usage } = await askJson<AiThemes>({ system: "You are a careful qualitative researcher. You never invent answers.", content, schema: THEMES_SCHEMA, effort: "medium" });
+  const seen = new Set<number>();
+  const themes = data.themes.map((t): AiTheme => ({
     name: String(t.name).slice(0, 80),
     description: String(t.description).slice(0, 300),
-    items: t.items.filter((i) => Number.isInteger(i) && i >= 0 && i < texts.length && !seen.has(i) && seen.add(i)),
+    items: t.items.filter((i) => Number.isInteger(i) && i >= 0 && i < texts.length && !seen.has(i) && Boolean(seen.add(i))),
   })).filter((t) => t.items.length);
   return { themes, note: data.note, usage };
 }
@@ -275,12 +293,12 @@ export const EXPLAIN_SCHEMA = {
 };
 
 // Explain a fitted model's results in plain language. Only the results table is sent, never answers.
-export async function explainModel({ model }) {
+export async function explainModel({ model }: { model: unknown }): Promise<{ explanation: AiExplanation; usage: AiUsage }> {
   const content = `Explain these survey model results to a programme team with no statistics training, in plain English.
 Write a two or three sentence summary, then up to 6 short points (one per finding that matters, strongest first), then cautions.
 Rules: say "linked with" or "more likely", never "causes". Mention when evidence is weak (p above 0.05) instead of reporting it as a finding. Mention the reference group when describing a category. Use the question wording, not variable codes. If there are warnings or few respondents, put them in cautions. Don't invent numbers that aren't in the table.
 
 ${JSON.stringify(model)}`;
-  const { data, usage } = await askJson({ system: "You explain statistics clearly and honestly.", content, schema: EXPLAIN_SCHEMA, effort: "medium" });
+  const { data, usage } = await askJson<AiExplanation>({ system: "You explain statistics clearly and honestly.", content, schema: EXPLAIN_SCHEMA, effort: "medium" });
   return { explanation: data, usage };
 }

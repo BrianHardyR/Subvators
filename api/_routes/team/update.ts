@@ -5,11 +5,9 @@ import { BREAKGLASS, hashPassword, requireUser, temporaryPassword } from "../../
 import { json, error, readJson, logEvent } from "../../_lib/http.js";
 
 export async function POST(request) {
-  let body;
-  try { body = await readJson(request, 10_000); } catch (err) { return error(err.status || 400, err.message); }
+  const body = await readJson(request, 10_000);
   const c = await db();
-  const { user, fail } = await requireUser(request, c, { admin: true });
-  if (fail) return error(...fail);
+  const user = await requireUser(request, c, { admin: true });
   const email = String(body.email || "").trim().toLowerCase();
   const action = String(body.action || "");
   const row = (await c.execute({ sql: "SELECT * FROM team_users WHERE email = ?", args: [email] })).rows[0];

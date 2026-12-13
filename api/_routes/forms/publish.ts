@@ -6,11 +6,9 @@ import { checkDefinition } from "../../_lib/forms.js";
 import { json, error, readJson, logEvent } from "../../_lib/http.js";
 
 export async function POST(request) {
-  let body;
-  try { body = await readJson(request, 10_000); } catch (err) { return error(err.status || 400, err.message); }
+  const body = await readJson(request, 10_000);
   const c = await db();
-  const { user, fail } = await requireUser(request, c);
-  if (fail) return error(...fail);
+  const user = await requireUser(request, c);
   const row = (await c.execute({ sql: "SELECT definition, status FROM form_versions WHERE form_id = ? AND version = ?", args: [String(body.id || ""), Number(body.version)] })).rows[0];
   if (!row) return error(404, "No such form version.");
   if (row.status === "published") return json({ ok: true, id: body.id, version: Number(body.version), status: "published" });

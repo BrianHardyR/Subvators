@@ -18,8 +18,7 @@ const UID = /^[A-Za-z0-9_-]{8,64}$/;
 const iso = (v) => (v && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
 
 export async function POST(request) {
-  let body;
-  try { body = await readJson(request, 2_000_000); } catch (err) { return error(err.status || 400, err.message); }
+  const body = await readJson(request, 2_000_000);
   const formId = String(body.form || "");
   const list = Array.isArray(body.responses) ? body.responses : [];
   if (!list.length) return error(400, "Nothing to send.");

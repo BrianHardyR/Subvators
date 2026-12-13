@@ -8,26 +8,28 @@
 // POST /api/enumerators {adopt: enumeratorRowId} - move an older form-only code onto the list, with every
 //                                          older code of the same name; they get one new code
 import { randomUUID } from "node:crypto";
-import { db } from "../_lib/db.js";
+import type { Client } from "@libsql/client";
+import { all, db, one } from "../_lib/db.js";
 import { requireUser, enumeratorCode, hashCode } from "../_lib/auth.js";
 import { modeSql, usesCodes } from "../_lib/forms.js";
 import { createPerson, assign, cleanEnumeratorName } from "../_lib/enumerators.js";
 import { json, error, readJson, logEvent } from "../_lib/http.js";
+import type { CodeForm, CodeReplaced, FieldPerson, FieldTeam, OlderCode, PersonAdded } from "../../shared/api/team.js";
+import type { Ok } from "../../shared/api/forms.js";
 
-async function codeForms(c) {
-  return (await c.execute(`SELECT id, title, ${modeSql()} AS mode, status FROM forms ORDER BY title`)).rows
+async function codeForms(c: Client): Promise<CodeForm[]> {
+  return (await all<CodeForm>(c, `SELECT id, title, ${modeSql()} AS mode, status FROM forms ORDER BY title`))
     .filter((f) => usesCodes(f.mode)).map((f) => ({ id: f.id, title: f.title, mode: f.mode, status: f.status }));
 }
 
-export async function GET(request) {
+export async function GET(request: Request): Promise<Response> {
   const c = await db();
-  const { fail } = await requireUser(request, c);
-  if (fail) return error(...fail);
-  const rows = (await c.execute(`SELECT e.id, e.person_id, e.form_id, e.name, e.active, f.title,
+  await requireUser(request, c);
+  const rows = await all<{ id: string; person_id: string | null; form_id: string; name: string; active: number; title: string; n: number; last: string | null }>(c, `SELECT e.id, e.person_id, e.form_id, e.name, e.active, f.title,
       (SELECT COUNT(*) FROM responses r WHERE r.enumerator_id = e.id AND r.is_test = 0) AS n,
       (SELECT MAX(received_at) FROM responses r WHERE r.enumerator_id = e.id AND r.is_test = 0) AS last
-    FROM enumerators e JOIN forms f ON f.id = e.form_id ORDER BY f.title`)).rows;
-  const people = (await c.execute("SELECT id, name, active, created_at FROM enumerator_people ORDER BY lower(name)")).rows.map((p) => {
+    FROM enumerators e JOIN forms f ON f.id = e.form_id ORDER BY f.title`);
+  const people = (await all<{ id: string; name: string; active: number; created_at: string }>(c, "SELECT id, name, active, created_at FROM enumerator_people ORDER BY lower(name)")).map((p): FieldPerson => {
     const mine = rows.filter((r) => r.person_id === p.id);
     const last = mine.map((r) => r.last).filter(Boolean).sort().at(-1) || null;
     return {
@@ -36,39 +38,37 @@ export async function GET(request) {
       forms: mine.map((r) => ({ id: r.form_id, title: r.title, active: Boolean(Number(r.active)), responses: Number(r.n) })),
     };
   });
-  const older = rows.filter((r) => !r.person_id).map((r) => ({ id: r.id, name: r.name, form: r.form_id, title: r.title, active: Boolean(Number(r.active)), responses: Number(r.n) }));
-  return json({ people, older, forms: await codeForms(c) });
+  const older = rows.filter((r) => !r.person_id).map((r): OlderCode => ({ id: r.id, name: r.name, form: r.form_id, title: r.title, active: Boolean(Number(r.active)), responses: Number(r.n) }));
+  return json({ people, older, forms: await codeForms(c) } satisfies FieldTeam);
 }
 
-export async function POST(request) {
-  let body;
-  try { body = await readJson(request, 10_000); } catch (err) { return error(err.status || 400, err.message); }
+export async function POST(request: Request): Promise<Response> {
+  const body = await readJson(request, 10_000);
   const c = await db();
-  const { user, fail } = await requireUser(request, c);
-  if (fail) return error(...fail);
+  const user = await requireUser(request, c);
   const allowed = new Set((await codeForms(c)).map((f) => f.id));
 
   if (body.adopt) {
-    const row = (await c.execute({ sql: "SELECT id, name FROM enumerators WHERE id = ? AND person_id IS NULL", args: [String(body.adopt)] })).rows[0];
+    const row = await one<{ id: string; name: string }>(c, "SELECT id, name FROM enumerators WHERE id = ? AND person_id IS NULL", [String(body.adopt)]);
     if (!row) return error(404, "That code is already on the team list, or no longer exists.");
     const person = await createPerson(c, row.name, user.email);
     const moved = await c.execute({ sql: `UPDATE enumerators SET person_id = ? WHERE person_id IS NULL AND lower(name) = lower(?)`, args: [person.id, row.name] });
     await logEvent(c, "info", "enumerator moved to the team list", { id: person.id, forms: moved.rowsAffected, by: user.email });
-    return json({ person: { id: person.id, name: person.name }, code: person.code, forms: moved.rowsAffected });
+    return json({ person: { id: person.id, name: person.name }, code: person.code, forms: moved.rowsAffected } satisfies PersonAdded);
   }
 
   if (!body.id) {
     const name = cleanEnumeratorName(body.name);
     if (!name) return error(400, "Enter the enumerator's name.");
-    const forms = (Array.isArray(body.forms) ? body.forms : []).map(String).filter((f) => allowed.has(f));
+    const forms = (Array.isArray(body.forms) ? (body.forms as unknown[]) : []).map(String).filter((f) => allowed.has(f));
     const person = await createPerson(c, name, user.email);
     for (const f of forms) await assign(c, person.id, f);
     await logEvent(c, "info", "enumerator added", { id: person.id, forms: forms.length, by: user.email });
-    return json({ person: { id: person.id, name }, code: person.code }, 201);
+    return json({ person: { id: person.id, name }, code: person.code } satisfies PersonAdded, 201);
   }
 
   const id = String(body.id);
-  const p = (await c.execute({ sql: "SELECT id, name FROM enumerator_people WHERE id = ?", args: [id] })).rows[0];
+  const p = await one<{ id: string; name: string }>(c, "SELECT id, name FROM enumerator_people WHERE id = ?", [id]);
   if (!p) return error(404, "No such enumerator.");
   if (body.name !== undefined) {
     const name = cleanEnumeratorName(body.name);
@@ -97,7 +97,7 @@ export async function POST(request) {
     const code = enumeratorCode();
     await c.execute({ sql: "UPDATE enumerator_people SET code_hash = ? WHERE id = ?", args: [await hashCode(code), id] });
     await logEvent(c, "info", "enumerator code replaced", { id, by: user.email });
-    return json({ ok: true, code, name: p.name });
+    return json({ ok: true, code, name: p.name } satisfies CodeReplaced);
   }
-  return json({ ok: true });
+  return json({ ok: true } satisfies Ok);
 }

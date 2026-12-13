@@ -9,8 +9,7 @@ import { json, error, readJson, clientKey } from "../../_lib/http.js";
 const PER_HOUR = 60; // per connection; mobile networks share addresses, so generous
 
 export async function POST(request) {
-  let body;
-  try { body = await readJson(request, 2_000); } catch (err) { return error(err.status || 400, err.message); }
+  const body = await readJson(request, 2_000);
   const formId = String(body.form || "");
   const link = LINK_CODE.test(String(body.link || "")) ? String(body.link) : null;
   const c = await db();

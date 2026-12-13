@@ -7,11 +7,9 @@ import { json, error, readJson, logEvent } from "../../_lib/http.js";
 const whole = (n) => Number.isInteger(n) && n >= 0 && n <= 10_000_000;
 
 export async function POST(request) {
-  let body;
-  try { body = await readJson(request, 20_000); } catch (err) { return error(err.status || 400, err.message); }
+  const body = await readJson(request, 20_000);
   const c = await db();
-  const { user, fail } = await requireUser(request, c);
-  if (fail) return error(...fail);
+  const user = await requireUser(request, c);
   const form = String(body.form || "");
   if (!(await c.execute({ sql: "SELECT 1 FROM forms WHERE id = ?", args: [form] })).rows.length) return error(404, "No form with that id.");
   const t = body.targets;

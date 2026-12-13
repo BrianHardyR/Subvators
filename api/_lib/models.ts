@@ -4,14 +4,18 @@
 //   - Embeddings: paraphrase-multilingual-MiniLM-L12-v2, 8-bit (Apache-2.0), 384 numbers per text.
 //   - Reranker:   bge-reranker-base, 8-bit (MIT), scores how well a text answers the query.
 // SEARCH_FAKE=1 swaps in a word-matching stand-in for tests and local runs.
-import { fakeModels } from "./search.js";
+import { fakeModels, type Models } from "./search.js";
+
+type Transformers = typeof import("@huggingface/transformers");
+type ModelSpec = { id: string; revision: string };
 
 export const EMBED_MODEL = { id: "Xenova/paraphrase-multilingual-MiniLM-L12-v2", revision: "2c4055b12046f11709e9df2c122e59ffbdc2f900" };
 export const RERANK_MODEL = { id: "Xenova/bge-reranker-base", revision: "280bcc27a84e0b898c251e06fddb25171bd9b101" };
 const TAG = "mmlm12-q8@" + EMBED_MODEL.revision.slice(0, 7);
 
-let tfP, embedP, rerankP;
-function lib() {
+type Loaded = { tf: Transformers; tok: Awaited<ReturnType<Transformers["AutoTokenizer"]["from_pretrained"]>>; model: Awaited<ReturnType<Transformers["AutoModel"]["from_pretrained"]>> };
+let tfP: Promise<Transformers> | null = null, embedP: Promise<Loaded> | null = null, rerankP: Promise<Loaded> | null = null;
+function lib(): Promise<Transformers> {
   tfP ||= import("@huggingface/transformers").then((tf) => {
     tf.env.cacheDir = process.env.SEARCH_MODEL_DIR || "/tmp/hf-models";
     tf.env.allowLocalModels = false;
@@ -21,7 +25,7 @@ function lib() {
 }
 // Tokenizer and model are loaded directly (not through pipeline()) so every file, config included,
 // comes from the pinned revision.
-function load(spec) {
+function load(spec: ModelSpec): Promise<Loaded> {
   return lib().then(async (tf) => {
     const opts = { revision: spec.revision };
     const config = await tf.AutoConfig.from_pretrained(spec.id, opts);
@@ -32,16 +36,16 @@ function load(spec) {
     return { tf, tok, model };
   });
 }
-function embedder() {
+function embedder(): Promise<Loaded> {
   embedP ||= load(EMBED_MODEL).catch((e) => { embedP = null; throw e; });
   return embedP;
 }
-function reranker() {
+function reranker(): Promise<Loaded> {
   rerankP ||= load(RERANK_MODEL).catch((e) => { rerankP = null; throw e; });
   return rerankP;
 }
 
-const realModels = {
+const realModels: Models = {
   tag: TAG,
   async embed(texts) {
     const { tf, tok, model } = await embedder();
@@ -52,7 +56,7 @@ const realModels = {
   },
   async rerank(query, docs) {
     const { tok, model } = await reranker();
-    const scores = [];
+    const scores: number[] = [];
     for (let i = 0; i < docs.length; i += 20) {
       const part = docs.slice(i, i + 20);
       const inputs = tok(new Array(part.length).fill(query), { text_pair: part, padding: true, truncation: true, max_length: 256 });
@@ -65,4 +69,4 @@ const realModels = {
   warm() { embedder().catch(() => {}); reranker().catch(() => {}); },
 };
 
-export const models = () => (process.env.SEARCH_FAKE === "1" ? { ...fakeModels, warm() {} } : realModels);
+export const models = (): Models => (process.env.SEARCH_FAKE === "1" ? fakeModels : realModels);

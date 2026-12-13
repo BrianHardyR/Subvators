@@ -195,10 +195,10 @@
   ],
   "regions": ["dub1"],
   "functions": {
-    "api/router.js": {
+    "api/router.ts": {
       "maxDuration": 300
     },
-    "api/search.js": {
+    "api/search.ts": {
       "maxDuration": 60,
       "excludeFiles": "node_modules/{onnxruntime-node/bin/napi-v6/{darwin,win32,linux/arm64}/**,onnxruntime-node/bin/napi-v6/linux/x64/*_{cuda,tensorrt}.so,onnxruntime-web/**,@img/*{wasm,musl,arm64,darwin,win32}*/**}"
     }

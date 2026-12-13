@@ -1,5 +1,9 @@
 // Numbered database changes. Never edit one that has shipped: add a new one instead.
-export const MIGRATIONS = [
+import type { Client } from "@libsql/client";
+
+export type Migration = { id: number; name: string; sql: string[] };
+
+export const MIGRATIONS: Migration[] = [
   {
     id: 1,
     name: "initial tables",
@@ -257,11 +261,11 @@ export const MIGRATIONS = [
   },
 ];
 
-export async function migrate(client) {
+export async function migrate(client: Client): Promise<number> {
   await client.execute(`CREATE TABLE IF NOT EXISTS _migrations (
     id INTEGER PRIMARY KEY, name TEXT NOT NULL,
     applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')))`);
-  const done = new Set((await client.execute("SELECT id FROM _migrations")).rows.map((r) => Number(r.id)));
+  const done = new Set((await client.execute("SELECT id FROM _migrations")).rows.map((r) => Number(r["id"])));
   for (const m of MIGRATIONS) {
     if (done.has(m.id)) continue;
     // Each migration and its record are applied together, or not at all.

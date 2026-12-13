@@ -1,6 +1,7 @@
 // The one Vercel function for every /api/* address. Vercel's Hobby plan allows 12 functions per
 // deployment, so the handlers live in api/_routes (folders starting with "_" are not functions)
 // and vercel.json sends /api/<path> here as ?__path=<path>.
+import { answerErrors, error, type Handler } from "./_lib/http.js";
 import * as health from "./_routes/health.js";
 import * as home from "./_routes/home.js";
 import * as aiStatus from "./_routes/ai/status.js";
@@ -37,7 +38,9 @@ import * as teamUpdate from "./_routes/team/update.js";
 import * as teamBackup from "./_routes/team/backup.js";
 import * as teamPrivacy from "./_routes/team/privacy.js";
 
-const ROUTES = {
+type Route = Partial<Record<"GET" | "POST", Handler>>;
+
+const ROUTES: Record<string, Route> = {
   "health": health,
   "home": home,
   "ai/status": aiStatus,
@@ -75,7 +78,7 @@ const ROUTES = {
   "team/privacy": teamPrivacy,
 };
 
-export function routeFor(request) {
+export function routeFor(request: Request): Route | null {
   const url = new URL(request.url);
   const path = (url.searchParams.get("__path") ?? url.pathname.replace(/^\/api\/?/, "")).replace(/^\/+|\/+$/g, "");
   return ROUTES[path] || null;
@@ -83,7 +86,7 @@ export function routeFor(request) {
 
 // Changes may only come from our own pages: a POST sent by another site's page is refused, on top of
 // the SameSite cookie. Requests without these headers (phones' background sync, tests) are allowed.
-export function crossSite(request) {
+export function crossSite(request: Request): boolean {
   if (request.method !== "POST") return false;
   if (request.headers.get("sec-fetch-site") === "cross-site") return true;
   const origin = request.headers.get("origin");
@@ -91,14 +94,15 @@ export function crossSite(request) {
   try { return new URL(origin).host !== new URL(request.url).host; } catch { return true; }
 }
 
-async function handle(request) {
-  if (crossSite(request)) return Response.json({ error: "Requests from other sites aren't accepted." }, { status: 403 });
+async function handle(request: Request): Promise<Response> {
+  if (crossSite(request)) return error(403, "Requests from other sites aren't accepted.");
   const mod = routeFor(request);
-  if (!mod) return Response.json({ error: "Not found." }, { status: 404 });
-  const handler = mod[request.method];
-  if (!handler) return Response.json({ error: "Method not allowed." }, { status: 405, headers: { allow: Object.keys(mod).filter((k) => /^[A-Z]+$/.test(k)).join(", ") } });
+  if (!mod) return error(404, "Not found.");
+  const handler = request.method === "GET" || request.method === "POST" ? mod[request.method] : undefined;
+  if (!handler) return Response.json({ error: "Method not allowed." }, { status: 405, headers: { allow: Object.keys(mod).join(", ") } });
   return handler(request);
 }
 
-export const GET = handle;
-export const POST = handle;
+// Handlers throw HttpError for answers like "Please sign in." or "Request too large."
+export const GET = answerErrors(handle);
+export const POST = GET;

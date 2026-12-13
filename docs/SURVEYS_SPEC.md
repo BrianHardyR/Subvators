@@ -1,6 +1,7 @@
 # Subvators Surveys: specification
 
-Status: agreed direction, December 2026. Nothing is built yet.
+Status: in use, December 2026. Studio, the phone form and Insights are live; the move to
+Vue and TypeScript described below is under way.
 
 Subvators Surveys adds questionnaires, live results and analysis to the
 Subvators website. It replaces the outside survey app used for the Bidibidi FM
@@ -19,6 +20,10 @@ password expired.
 | Software | Open-source libraries, Vercel, Turso (database, through the Vercel Marketplace) and the Anthropic API for AI drafting. |
 | Database | Turso (libSQL, an open-source SQLite fork, MIT). Connected to the Vercel project through the Vercel Marketplace. |
 | AI | Claude Opus 5.5 through the Anthropic API, with a key the team creates. |
+| Code | TypeScript everywhere, in strict mode. The API runs as Vercel Functions; the pages are Vue 3 apps built by Vite. Types shared by both live in `shared/`. |
+| Talking to the server | TanStack Vue Query for every request, including the phone form's sending and offline sync. |
+| Live updates | Pages ask `/api/changes` every few seconds while they are on screen and refresh only what changed (see section 8). |
+| Layout | One section per page, as set in [STUDIO_DESIGN.md](STUDIO_DESIGN.md). |
 
 ## 2. Parts and addresses
 
@@ -34,6 +39,20 @@ All parts share the website's colours, fonts and design rules (`DESIGN.md`).
 
 Studio and Insights need a team login. Forms are reached by link.
 
+### Code layout
+
+| Folder | What is in it |
+| --- | --- |
+| `api/` | The two Vercel Functions (`router.ts`, `search.ts`); route handlers in `api/_routes/`, shared server code in `api/_lib/`. |
+| `shared/` | Types used by both the API and the pages: the form format (`form.ts`) and each route's reply (`api/*.ts`). |
+| `app/` | The Vue pages, one folder per page, and `build.ts`, which builds the site into `dist/`. |
+| `scripts/` | Local development only: the dev server, the fake AI, database migration. Never deployed. |
+| `tests/` | `node --test` suites, run through tsx. |
+
+`npm run typecheck` checks the server (`tsconfig.json`) and the pages (`app/tsconfig.json`);
+Vercel runs it on every deployment, so code that doesn't type-check never goes live. Relative
+imports end in `.js` and resolve to the `.ts` files beside them.
+
 ## 3. Hosting and database limits
 
 Vercel Hobby, checked against Vercel's documentation in December 2026:
@@ -45,7 +64,7 @@ Vercel Hobby, checked against Vercel's documentation in December 2026:
 | Function length | 5 minutes per call | AI drafting streams its reply |
 | Scheduled jobs | Once a day at most | Nightly tidy-up only |
 | Logs | 1 hour | The app records its own errors in the database |
-| Functions per deployment | 12 | Two functions: `api/router.js` serves every `/api/*` address (handlers live in `api/_routes/`), and `api/search.js` runs search. A test fails if this passes 12. |
+| Functions per deployment | 12 | Two functions: `api/router.ts` serves every `/api/*` address (handlers live in `api/_routes/`), and `api/search.ts` runs search. A test fails if this passes 12. |
 
 Turso free plan (third-party figures; confirm in the Turso dashboard): several
 gigabytes of storage, about 500 million row reads and 10 million row writes a
@@ -530,14 +549,23 @@ Tables:
 | Table | Holds |
 | --- | --- |
 | `forms` | One row per form: id, title, mode, status, `self_link` (forms for both), opens of the main link |
-| `share_links` | Tracked links per form: code, name, active, opens |
+| `share_links` | Tracked links per form: code, name, active, opens; a link with a `sharer` (a team member or an enumerator) is that person's own "Shared by" link |
 | `form_versions` | Every saved version of a form's definition (JSON), draft or published |
-| `enumerators` | Enumerator codes per form (hashed), active or withdrawn |
+| `enumerator_people` | The field team: one row per enumerator, with one hashed code for all their forms, active or stopped |
+| `enumerators` | Which forms each enumerator is assigned to (older rows without a person keep their own per-form code) |
 | `responses` | One row per interview: the answer record above, plus received time, a test flag, the tracked link, who filled it in (`filled_by`), and where it was sent from (`geo_source`, `country`, `region`, `city`) |
 | `team_users` | Team members: name, role, password hash, must-change-password flag |
 | `login_attempts` | Recent failed sign-ins, used to slow down password guessing |
 | `app_log` | Errors and notable events, since Vercel keeps logs for one hour only |
 | `app_settings` | Organisation-wide settings as JSON by key: `privacy` (the notice and retention period) and `retention-run` (when deletion last ran and how many answers it removed) |
+| `app_changes` | A counter per area that database triggers raise on every change: `responses:<form>`, `forms`, `enumerators`, `links:<form>`, `team`, `settings`, `themes:<form>` |
+
+**Live updates:** `GET /api/changes` (team only) returns every area's counter. Pages ask for it
+every 8 seconds while they are on screen, and refresh only the queries of areas whose counter
+moved, so new answers, links and enumerators appear without a reload. The counters are kept by
+triggers (migration 12), so no route can forget to raise them, and reading them is one small
+table, which keeps Turso's row reads low. Polling is used instead of a held-open connection
+because Vercel Hobby functions are billed and cut off by run time.
 
 Database changes are applied by numbered migrations kept in the repository.
 The data can be exported as a single SQLite file and moved to any libSQL or
@@ -626,7 +654,12 @@ SQLite host.
 
 | Part | Licence | Use |
 | --- | --- | --- |
-| @tanstack/query-core 5.108.7 | MIT | The one data layer: Studio, Insights and the phone form (`vendor/`) |
+| Vue 3.5.46 | MIT | The pages |
+| Vite 8.4.0, @vitejs/plugin-vue 6.0.11 | MIT | Builds the pages |
+| TypeScript 6.0.3, vue-tsc 3.3.14, tsx 4.23.15 | Apache-2.0 / MIT | Type checking; running TypeScript locally and in tests |
+| @tanstack/vue-query 5.108.4, @tanstack/query-persist-client-core 5.108.4 | MIT | The one data layer for the Vue pages, kept on the phone between visits |
+| @tanstack/query-core 5.108.7 | MIT | The data layer of the pages not yet moved to Vue (`vendor/`) |
+| qrcode-generator 1.4.4 | MIT | QR codes for form links (`vendor/`) |
 | dc.js 4.2.7 | Apache-2.0 | Linked dashboard charts |
 | crossfilter2 1.5.4 | Apache-2.0 | Filtering engine |
 | D3 7.9.2 | ISC | Chart drawing |

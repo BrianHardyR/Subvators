@@ -3,8 +3,9 @@
 import { db } from "../../_lib/db.js";
 import { clearSessionCookie, readSession } from "../../_lib/auth.js";
 import { json, isSecure } from "../../_lib/http.js";
+import type { LogoutReply } from "../../../shared/api/auth.js";
 
-export async function POST(request) {
+export async function POST(request: Request): Promise<Response> {
   try {
     const c = await db();
     const user = await readSession(request, c);
@@ -12,5 +13,5 @@ export async function POST(request) {
   } catch (err) {
     console.error("sign-out could not end the session on the server", err);
   }
-  return json({ ok: true }, 200, { "set-cookie": clearSessionCookie(isSecure(request)) });
+  return json({ ok: true } satisfies LogoutReply, 200, { "set-cookie": clearSessionCookie(isSecure(request)) });
 }

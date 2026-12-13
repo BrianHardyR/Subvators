@@ -8,7 +8,7 @@ export default defineConfig({
   root: appRoot,
   publicDir: false,
   plugins: [vue()],
-  resolve: { alias: { "@shared": resolve(appRoot, "shared"), "@types": resolve(appRoot, "..", "shared") } },
+  resolve: { alias: { "@": appRoot, "@shared": resolve(appRoot, "..", "shared") } },
   build: {
     outDir: resolve(appRoot, "..", "dist"),
     emptyOutDir: false, // app/build.ts puts the rest of the site there first

@@ -7,8 +7,7 @@ import { json, error, readJson, logEvent } from "../../_lib/http.js";
 
 export async function GET(request) {
   const c = await db();
-  const { fail } = await requireUser(request, c);
-  if (fail) return error(...fail);
+  await requireUser(request, c);
   const rows = (await c.execute(`
     SELECT f.id, f.title, ${modeSql("f.")} AS mode, f.status, f.closed_at, f.closes_at, f.created_at,
       (SELECT MAX(version) FROM form_versions v WHERE v.form_id = f.id) AS latest,
@@ -24,11 +23,9 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
-  let body;
-  try { body = await readJson(request, 500_000); } catch (err) { return error(err.status || 400, err.message); }
+  const body = await readJson(request, 500_000);
   const c = await db();
-  const { user, fail } = await requireUser(request, c);
-  if (fail) return error(...fail);
+  const user = await requireUser(request, c);
   const def = body.definition;
   const { errors, warnings } = checkDefinition(def);
   if (errors.length) return json({ error: "The form has problems to fix first.", errors, warnings }, 400);

@@ -6,18 +6,15 @@ import { json, error, readJson, logEvent } from "../../_lib/http.js";
 
 export async function GET(request) {
   const c = await db();
-  const { user, fail } = await requireUser(request, c, { admin: true });
-  if (fail) return error(...fail);
+  const user = await requireUser(request, c, { admin: true });
   const rows = (await c.execute("SELECT email, name, role, must_reset, disabled, created_at FROM team_users ORDER BY email = 'breakglass', name")).rows;
   return json({ you: user.email, members: rows.map((r) => ({ email: r.email, name: r.name, role: r.role, mustReset: Boolean(Number(r.must_reset)), disabled: Boolean(Number(r.disabled)), breakglass: r.email === BREAKGLASS })) });
 }
 
 export async function POST(request) {
-  let body;
-  try { body = await readJson(request, 10_000); } catch (err) { return error(err.status || 400, err.message); }
+  const body = await readJson(request, 10_000);
   const c = await db();
-  const { user, fail } = await requireUser(request, c, { admin: true });
-  if (fail) return error(...fail);
+  const user = await requireUser(request, c, { admin: true });
   const email = String(body.email || "").trim().toLowerCase();
   const name = String(body.name || "").trim().slice(0, 80);
   const role = body.role === "admin" ? "admin" : "member";

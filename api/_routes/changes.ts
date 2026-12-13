@@ -5,14 +5,14 @@
 //   links:<form>      a form's tracked links   enumerators  the field team and assignments
 //   themes:<form>     saved AI theme groupings team         team members      settings   privacy and retention
 // It reads one small table, so asking often stays cheap.
-import { db } from "../_lib/db.js";
 import { requireUser } from "../_lib/auth.js";
-import { json, error } from "../_lib/http.js";
+import { all, db } from "../_lib/db.js";
+import { json } from "../_lib/http.js";
+import type { Changes } from "../../shared/api/changes.js";
 
-export async function GET(request) {
+export async function GET(request: Request): Promise<Response> {
   const c = await db();
-  const { fail } = await requireUser(request, c);
-  if (fail) return error(...fail);
-  const rows = (await c.execute("SELECT key, v FROM app_changes")).rows;
-  return json({ changes: Object.fromEntries(rows.map((r) => [r.key, Number(r.v)])) }, 200, { "cache-control": "private, no-store" });
+  await requireUser(request, c);
+  const rows = await all<{ key: string; v: number }>(c, "SELECT key, v FROM app_changes");
+  return json({ changes: Object.fromEntries(rows.map((r) => [r.key, Number(r.v)])) } satisfies Changes, 200, { "cache-control": "private, no-store" });
 }

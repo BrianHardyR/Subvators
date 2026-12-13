@@ -4,10 +4,11 @@ import { aiRoute } from "../../_lib/ai-route.js";
 import { draftForm, toDefinition, toNotes } from "../../_lib/ai.js";
 import { checkDefinition } from "../../_lib/forms.js";
 import { json, error } from "../../_lib/http.js";
+import type { AiDraftReply } from "../../../shared/api/ai.js";
 
 const FORM_ID = /^[a-z0-9][a-z0-9-]{2,63}$/;
 
-export async function POST(request) {
+export async function POST(request: Request): Promise<Response> {
   return aiRoute(request, 4_000_000, async (body, { log }) => {
     const id = String(body.id || "").trim();
     const mode = body.mode === "self" || body.mode === "both" ? body.mode : "interviewer";
@@ -19,6 +20,6 @@ export async function POST(request) {
     const definition = toDefinition(data, { id, mode });
     const { errors, warnings } = checkDefinition(definition);
     await log("AI drafted a form", usage, { form: id, questions: definition.questions.length });
-    return json({ definition, notes: toNotes(data.notes, definition), errors, warnings });
+    return json({ definition, notes: toNotes(data.notes, definition), errors, warnings } satisfies AiDraftReply);
   });
 }

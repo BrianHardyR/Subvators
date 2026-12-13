@@ -9,8 +9,7 @@ import { scoreMin, scoreMax, modeSql } from "../../_lib/forms.js";
 
 export async function GET(request) {
   const c = await db();
-  const { fail } = await requireUser(request, c);
-  if (fail) return error(...fail);
+  await requireUser(request, c);
   await applyRetention(c); // at most once a day; deletes answers past the retention period, if one is set
   const url = new URL(request.url);
   const formId = url.searchParams.get("form") || "";

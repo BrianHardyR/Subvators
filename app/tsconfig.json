@@ -8,7 +8,7 @@
     "types": ["vite/client"],
     "jsx": "preserve",
     "baseUrl": ".",
-    "paths": { "@shared/*": ["shared/*"], "@types/*": ["../shared/*"] }
+    "paths": { "@/*": ["./*"], "@shared/*": ["../shared/*"] }
   },
   "include": ["**/*.ts", "**/*.vue", "../shared/**/*.ts"],
   "exclude": ["build.ts", "pages.ts"]

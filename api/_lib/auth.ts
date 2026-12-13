@@ -16,8 +16,16 @@
 // Enumerator codes use the lighter setting: a code is checked against each enumerator of a form.
 import { scrypt, randomBytes, randomInt, timingSafeEqual, createHmac, createHash } from "node:crypto";
 import { promisify } from "node:util";
+import type { Client } from "@libsql/client";
+import { HttpError } from "./http.js";
+import { one } from "./db.js";
 
-const scryptAsync = promisify(scrypt);
+type ScryptOptions = { N?: number; r?: number; p?: number; maxmem?: number };
+const scryptAsync = promisify(scrypt) as (password: string, salt: string, keylen: number, options?: ScryptOptions) => Promise<Buffer>;
+
+export type Role = "admin" | "member";
+/** A signed-in team member. */
+export type User = { email: string; name: string; role: Role; mustReset: boolean };
 const COOKIE = "sv_session";
 const SESSION_DAYS = 14;
 export const BREAKGLASS = "breakglass";
@@ -27,24 +35,24 @@ export const TEMP_DAYS = 7; // temporary passwords from an admin stop working af
 const LOG_N = 17;
 const MAXMEM = 256 * 1024 * 1024;
 
-export async function hashPassword(password) {
+export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16).toString("base64url");
   const key = await scryptAsync(String(password), salt, 32, { N: 2 ** LOG_N, r: 8, p: 1, maxmem: MAXMEM });
   return `scrypt2$${LOG_N}$${salt}$${key.toString("base64url")}`;
 }
 
 // Enumerator codes: the older, lighter scrypt setting (see above).
-export async function hashCode(code) {
+export async function hashCode(code: string): Promise<string> {
   const salt = randomBytes(16).toString("base64url");
   const key = await scryptAsync(String(code), salt, 32);
   return `scrypt$${salt}$${key.toString("base64url")}`;
 }
 
-export async function checkPassword(password, stored) {
+export async function checkPassword(password: string, stored: string | null | undefined): Promise<boolean> {
   const parts = String(stored || "").split("$");
-  let salt, expected, opts = {};
+  let salt: string | undefined, expected: string | undefined, opts: ScryptOptions = {};
   if (parts[0] === "scrypt" && parts.length === 3) [, salt, expected] = parts;
-  else if (parts[0] === "scrypt2" && parts.length === 4 && /^(1[4-9]|20)$/.test(parts[1])) {
+  else if (parts[0] === "scrypt2" && parts.length === 4 && /^(1[4-9]|20)$/.test(parts[1] ?? "")) {
     [, , salt, expected] = parts;
     opts = { N: 2 ** Number(parts[1]), r: 8, p: 1, maxmem: MAXMEM };
   } else return false;
@@ -54,30 +62,30 @@ export async function checkPassword(password, stored) {
   return want.length === key.length && timingSafeEqual(want, key);
 }
 export const checkCode = checkPassword;
-export const needsRehash = (stored) => !String(stored || "").startsWith(`scrypt2$${LOG_N}$`);
+export const needsRehash = (stored: string | null | undefined): boolean => !String(stored || "").startsWith(`scrypt2$${LOG_N}$`);
 
-export const sameText = (a, b) => {
+export const sameText = (a: string, b: string): boolean => {
   const x = createHash("sha256").update(String(a)).digest();
   const y = createHash("sha256").update(String(b)).digest();
   return timingSafeEqual(x, y);
 };
 
-export const fingerprint = (value) => createHash("sha256").update("breakglass:" + value).digest("base64url");
+export const fingerprint = (value: string): string => createHash("sha256").update("breakglass:" + value).digest("base64url");
 
 // Easy-to-read temporary password: 4 groups of 4, no look-alike characters.
-export function temporaryPassword() {
+export function temporaryPassword(): string {
   const abc = "abcdefghjkmnpqrstuvwxyz23456789";
-  const group = () => Array.from({ length: 4 }, () => abc[randomInt(abc.length)]).join("");
+  const group = () => Array.from({ length: 4 }, () => abc.charAt(randomInt(abc.length))).join("");
   return [group(), group(), group(), group()].join("-");
 }
 
-export function passwordProblem(next, { current, email } = {}) {
+export function passwordProblem(next: unknown, { current, email }: { current?: string; email?: string } = {}): string | null {
   const p = String(next || "");
   if (p.length < MIN_PASSWORD) return `Use at least ${MIN_PASSWORD} characters.`;
   if (p.length > MAX_PASSWORD) return `Use at most ${MAX_PASSWORD} characters.`;
   if (/^(.)\1+$/.test(p) || COMMON.some((w) => p.toLowerCase().replace(/[^a-z0-9]/g, "").startsWith(w))) return "That password is too easy to guess. A short sentence works well.";
   if (current && p === current) return "Choose a password different from the current one.";
-  if (email && p.toLowerCase().includes(String(email).toLowerCase().split("@")[0])) return "Don't include your name or email in the password.";
+  if (email && p.toLowerCase().includes(String(email).toLowerCase().split("@")[0] ?? "")) return "Don't include your name or email in the password.";
   if (process.env.BREAKGLASS_PASSWORD && p === process.env.BREAKGLASS_PASSWORD) return "Choose a password that's different from the setup password.";
   return null;
 }
@@ -85,7 +93,7 @@ export function passwordProblem(next, { current, email } = {}) {
 // The start of the most common long passwords, so "password1234" and "123456789012" are refused.
 const COMMON = ["password", "123456789", "qwertyuiop", "abcdefghijkl", "iloveyou", "letmein", "welcome", "subvators", "changeme", "admin"];
 
-function secret() {
+function secret(): string {
   const s = process.env.SESSION_SECRET;
   if (!s || s.length < 32) throw new Error("SESSION_SECRET must be set to at least 32 characters.");
   return s;
@@ -93,8 +101,9 @@ function secret() {
 
 // Each kind of signed value has its own purpose in the signature, so a phone token can never pass as a
 // session cookie, or the other way round.
-const sign = (purpose, data) => createHmac("sha256", secret()).update(purpose + "\u0000" + data).digest("base64url");
-function verify(purpose, raw) {
+type Signed = Record<string, unknown> & { exp: number };
+const sign = (purpose: string, data: string): string => createHmac("sha256", secret()).update(purpose + "\u0000" + data).digest("base64url");
+function verify(purpose: string, raw: string): Signed | null {
   const [payload, mac] = String(raw || "").split(".");
   if (!payload || !mac) return null;
   const good = Buffer.from(sign(purpose, payload));
@@ -102,60 +111,62 @@ function verify(purpose, raw) {
   if (good.length !== given.length || !timingSafeEqual(good, given)) return null;
   try {
     const data = JSON.parse(Buffer.from(payload, "base64url").toString());
-    return data && typeof data === "object" && data.exp > Date.now() ? data : null;
+    return data && typeof data === "object" && typeof data.exp === "number" && data.exp > Date.now() ? (data as Signed) : null;
   } catch {
     return null;
   }
 }
 
-export function makeSessionCookie(user, secure = true) {
+export function makeSessionCookie(user: { email: string; pw_version: number | string }, secure = true): string {
   const payload = Buffer.from(JSON.stringify({ email: user.email, pv: Number(user.pw_version), exp: Date.now() + SESSION_DAYS * 864e5 })).toString("base64url");
   return `${COOKIE}=${payload}.${sign("session", payload)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${secure ? "; Secure" : ""}`;
 }
 
-export function clearSessionCookie(secure = true) {
+export function clearSessionCookie(secure = true): string {
   return `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure ? "; Secure" : ""}`;
 }
 
-function readCookie(request) {
+function readCookie(request: Request): { email: string; pv: number } | null {
   const cookie = request.headers.get("cookie") || "";
   const raw = cookie.split(/;\s*/).find((c) => c.startsWith(COOKIE + "="));
   if (!raw) return null;
   const data = verify("session", raw.slice(COOKIE.length + 1));
-  return data && typeof data.email === "string" ? data : null;
+  return data && typeof data.email === "string" ? { email: data.email, pv: Number(data.pv) } : null;
 }
 
 // Returns {email, name, role, mustReset} for a valid session, otherwise null.
-export async function readSession(request, client) {
+export async function readSession(request: Request, client: Client): Promise<User | null> {
   const data = readCookie(request);
   if (!data) return null;
-  const row = (await client.execute({ sql: "SELECT email, name, role, must_reset, pw_version, disabled FROM team_users WHERE email = ?", args: [data.email] })).rows[0];
+  const row = await one<{ email: string; name: string; role: Role; must_reset: number; pw_version: number; disabled: number }>(client,
+    "SELECT email, name, role, must_reset, pw_version, disabled FROM team_users WHERE email = ?", [data.email]);
   if (!row || Number(row.disabled) || Number(row.pw_version) !== Number(data.pv)) return null;
   return { email: row.email, name: row.name, role: row.role, mustReset: Boolean(Number(row.must_reset)) };
 }
 
-// For API functions: the signed-in person, refusing anyone who still has to change their password.
-export async function requireUser(request, client, { admin = false } = {}) {
+// For API functions: the signed-in person. Throws HttpError (answered by the router) when nobody is
+// signed in, when they still have to change their password, or when admin is asked for and they aren't one.
+export async function requireUser(request: Request, client: Client, { admin = false } = {}): Promise<User> {
   const user = await readSession(request, client);
-  if (!user) return { fail: [401, "Please sign in."] };
-  if (user.mustReset) return { fail: [403, "Choose a new password first."] };
-  if (admin && user.role !== "admin") return { fail: [403, "Only admins can do this."] };
-  return { user };
+  if (!user) throw new HttpError(401, "Please sign in.");
+  if (user.mustReset) throw new HttpError(403, "Choose a new password first.");
+  if (admin && user.role !== "admin") throw new HttpError(403, "Only admins can do this.");
+  return user;
 }
 
 // Signed tokens for enumerator phones (kept in the phone's storage, sent as "Authorization: Bearer ...").
-export function signToken(data, days = 30) {
+export function signToken(data: Record<string, unknown>, days = 30): string {
   const payload = Buffer.from(JSON.stringify({ ...data, exp: Date.now() + days * 864e5 })).toString("base64url");
   return `${payload}.${sign("phone", payload)}`;
 }
 
-export function readToken(request) {
+export function readToken(request: Request): Signed | null {
   return verify("phone", (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, ""));
 }
 
 // Short codes for enumerators: 3+3 characters, no look-alikes, e.g. "kx4-29p".
-export function enumeratorCode() {
+export function enumeratorCode(): string {
   const abc = "abcdefghjkmnpqrstuvwxyz23456789";
-  const part = () => Array.from({ length: 3 }, () => abc[randomInt(abc.length)]).join("");
+  const part = () => Array.from({ length: 3 }, () => abc.charAt(randomInt(abc.length))).join("");
   return `${part()}-${part()}`;
 }

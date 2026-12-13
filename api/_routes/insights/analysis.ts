@@ -35,11 +35,9 @@ export function cleanAnalysis(a) {
 }
 
 export async function POST(request) {
-  let body;
-  try { body = await readJson(request, 10_000); } catch (err) { return error(err.status || 400, err.message); }
+  const body = await readJson(request, 10_000);
   const c = await db();
-  const { user, fail } = await requireUser(request, c);
-  if (fail) return error(...fail);
+  const user = await requireUser(request, c);
   const form = String(body.form || "");
   if (!(await c.execute({ sql: "SELECT 1 FROM forms WHERE id = ?", args: [form] })).rows.length) return error(404, "No form with that id.");
   let analysis;

@@ -18,8 +18,7 @@ const TABLES = {
 
 export async function GET(request) {
   const c = await db();
-  const { user, fail } = await requireUser(request, c, { admin: true });
-  if (fail) return error(...fail);
+  const user = await requireUser(request, c, { admin: true });
   const url = new URL(request.url);
   if (url.searchParams.get("download") === "1") {
     const out = { kind: "subvators-backup", made: new Date().toISOString(), by: user.email, schema: null, tables: {} };

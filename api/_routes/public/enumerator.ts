@@ -11,8 +11,7 @@ const MAX_FAILURES = 10;
 const MAX_FORM_FAILURES = 60;
 
 export async function POST(request) {
-  let body;
-  try { body = await readJson(request, 5_000); } catch (err) { return error(err.status || 400, err.message); }
+  const body = await readJson(request, 5_000);
   const form = String(body.form || "");
   const code = String(body.code || "").trim().toLowerCase().replace(/\s+/g, "");
   if (!code) return error(400, "Enter your enumerator code.");

@@ -1,28 +1,42 @@
 // GET /api/home?tz=<minutes> - everything Studio's Home tab shows, in one call (team):
 // recent forms, live surveys in progress with their numbers, and what needs attention.
 // tz is the browser's getTimezoneOffset(), so "today" means the team's own day.
-import { db } from "../_lib/db.js";
+import { all, db, one } from "../_lib/db.js";
 import { applyRetention } from "../_lib/privacy.js";
 import { requireUser } from "../_lib/auth.js";
-import { json, error } from "../_lib/http.js";
+import { json } from "../_lib/http.js";
 import { closedState, modeSql, usesCodes } from "../_lib/forms.js";
+import type { Mode } from "../../shared/form.js";
+import type { Attention, AttentionKind, HomeForm, HomeReply, InProgress } from "../../shared/api/home.js";
 
 const DAY = 86_400_000;
 const QUIET_DAYS = 3;
 
-export async function GET(request) {
+type FormRow = {
+  id: string; title: string; mode: Mode; status: "draft" | "published" | "closed"; closed_at: string | null; closes_at: string | null;
+  latest: number | null; published: number | null; responses: number; last_answer: string | null; updated: string; targets: string | null;
+};
+
+// The total in a form's saved targets, if it has one.
+function targetTotal(targets: string | null): number | null {
+  try {
+    const t: unknown = JSON.parse(targets || "null");
+    return t && typeof t === "object" && "total" in t && t.total ? Number(t.total) : null;
+  } catch { return null; }
+}
+
+export async function GET(request: Request): Promise<Response> {
   const c = await db();
-  const { user, fail } = await requireUser(request, c);
-  if (fail) return error(...fail);
+  const user = await requireUser(request, c);
   await applyRetention(c); // at most once a day; deletes answers past the retention period, if one is set
   const tz = Math.max(-840, Math.min(840, Number(new URL(request.url).searchParams.get("tz")) || 0));
   const now = Date.now();
   // Midnight of the team's local day, as a UTC timestamp string comparable with stored ones.
   const localMidnight = Math.floor((now - tz * 60_000) / DAY) * DAY + tz * 60_000;
-  const iso = (ms) => new Date(ms).toISOString();
+  const iso = (ms: number): string => new Date(ms).toISOString();
   const weekStart = localMidnight - 6 * DAY;
 
-  const forms = (await c.execute(`
+  const forms: HomeForm[] = (await all<FormRow>(c, `
     SELECT f.id, f.title, ${modeSql("f.")} AS mode, f.status, f.closed_at, f.closes_at,
       (SELECT MAX(version) FROM form_versions v WHERE v.form_id = f.id) AS latest,
       (SELECT MAX(version) FROM form_versions v WHERE v.form_id = f.id AND v.status = 'published') AS published,
@@ -32,44 +46,45 @@ export async function GET(request) {
         COALESCE((SELECT MAX(created_at) FROM form_versions v WHERE v.form_id = f.id), ''),
         COALESCE((SELECT MAX(received_at) FROM responses r WHERE r.form_id = f.id AND r.is_test = 0), '')) AS updated,
       (SELECT targets FROM form_settings s WHERE s.form_id = f.id) AS targets
-    FROM forms f ORDER BY updated DESC`)).rows.map((r) => ({
+    FROM forms f ORDER BY updated DESC`)).map((r) => ({
     id: r.id, title: r.title, mode: r.mode, status: closedState(r).closed ? "closed" : r.status, closesAt: r.closes_at || null,
     latest: Number(r.latest), published: r.published == null ? null : Number(r.published),
     responses: Number(r.responses), lastAnswer: r.last_answer || null, updated: r.updated,
-    target: (() => { try { const t = JSON.parse(r.targets || "null"); return t && t.total ? Number(t.total) : null; } catch { return null; } })(),
+    target: targetTotal(r.targets),
   }));
 
   // Answers per local day over the last 7 days, for live forms.
   const live = forms.filter((f) => f.published && f.status !== "closed");
-  const days = new Map();
+  const days = new Map<string, number[]>();
   if (live.length) {
-    const rows = (await c.execute({
-      sql: `SELECT form_id, received_at FROM responses WHERE is_test = 0 AND received_at >= ? AND form_id IN (${live.map(() => "?").join(",")})`,
-      args: [iso(weekStart), ...live.map((f) => f.id)],
-    })).rows;
+    const rows = await all<{ form_id: string; received_at: string }>(c,
+      `SELECT form_id, received_at FROM responses WHERE is_test = 0 AND received_at >= ? AND form_id IN (${live.map(() => "?").join(",")})`,
+      [iso(weekStart), ...live.map((f) => f.id)]);
     for (const r of rows) {
       const i = Math.floor((Date.parse(r.received_at) - weekStart) / DAY);
       if (i < 0 || i > 6) continue;
-      if (!days.has(r.form_id)) days.set(r.form_id, [0, 0, 0, 0, 0, 0, 0]);
-      days.get(r.form_id)[i]++;
+      let week = days.get(r.form_id);
+      if (!week) days.set(r.form_id, (week = [0, 0, 0, 0, 0, 0, 0]));
+      week[i] = (week[i] ?? 0) + 1;
     }
   }
-  const inProgress = live.map((f) => {
+  const inProgress: InProgress[] = live.map((f) => {
     const week = days.get(f.id) || [0, 0, 0, 0, 0, 0, 0];
-    return { id: f.id, title: f.title, mode: f.mode, responses: f.responses, target: f.target, today: week[6], week, lastAnswer: f.lastAnswer };
+    return { id: f.id, title: f.title, mode: f.mode, responses: f.responses, target: f.target, today: week[6] ?? 0, week, lastAnswer: f.lastAnswer };
   });
 
-  const attention = [];
+  const attention: Attention[] = [];
   // Drafts waiting to be published, and AI translations nobody has checked.
-  const latestDefs = (await c.execute(`
+  const latestDefs = await all<{ form_id: string; version: number; definition: string }>(c, `
     SELECT v.form_id, v.version, v.definition FROM form_versions v
-    WHERE v.version = (SELECT MAX(version) FROM form_versions x WHERE x.form_id = v.form_id)`)).rows;
+    WHERE v.version = (SELECT MAX(version) FROM form_versions x WHERE x.form_id = v.form_id)`);
   const defOf = new Map(latestDefs.map((r) => [r.form_id, r.definition]));
   for (const f of forms) {
-    let def = null;
-    try { def = JSON.parse(defOf.get(f.id) || "null"); } catch { /* skip */ }
-    const names = (def && def.languageNames) || {};
-    for (const l of (def && Array.isArray(def.needsCheck) ? def.needsCheck : [])) {
+    // Read loosely: an older or damaged definition must not stop Home from loading.
+    let def: { languageNames?: Record<string, string>; needsCheck?: unknown } | null = null;
+    try { def = JSON.parse(defOf.get(f.id) || "null") as typeof def; } catch { /* skip */ }
+    const names = def?.languageNames || {};
+    for (const l of (Array.isArray(def?.needsCheck) ? def.needsCheck as string[] : [])) {
       attention.push({ kind: "translation", form: f.id, title: `Check the ${names[l] || l} translation`, sub: `Drafted by AI · ${f.title}` });
     }
     if (f.published == null) attention.push({ kind: "publish", form: f.id, title: `Publish “${f.title}”`, sub: "Draft, not live yet" });
@@ -79,13 +94,12 @@ export async function GET(request) {
   }
 
   // Enumerators with a code who haven't sent anything for a few days.
-  const quiet = (await c.execute({
-    sql: `SELECT e.name, e.form_id, f.title, e.created_at,
+  const quiet = await all<{ name: string; form_id: string; title: string; created_at: string; last: string | null }>(c,
+    `SELECT e.name, e.form_id, f.title, e.created_at,
             (SELECT MAX(received_at) FROM responses r WHERE r.enumerator_id = e.id AND r.is_test = 0) AS last
           FROM enumerators e JOIN forms f ON f.id = e.form_id LEFT JOIN enumerator_people p ON p.id = e.person_id
           WHERE e.active = 1 AND (p.id IS NULL OR p.active = 1) AND e.created_at < ?`,
-    args: [iso(now - QUIET_DAYS * DAY)],
-  })).rows;
+    [iso(now - QUIET_DAYS * DAY)]);
   for (const e of quiet) {
     const since = e.last ? Date.parse(e.last) : Date.parse(e.created_at);
     if (now - since < QUIET_DAYS * DAY) continue;
@@ -94,11 +108,11 @@ export async function GET(request) {
   }
 
   if (user.role === "admin") {
-    const pending = Number((await c.execute("SELECT COUNT(*) AS n FROM team_users WHERE must_reset = 1 AND disabled = 0 AND email <> 'breakglass'")).rows[0].n);
+    const pending = Number((await one<{ n: number }>(c, "SELECT COUNT(*) AS n FROM team_users WHERE must_reset = 1 AND disabled = 0 AND email <> 'breakglass'"))?.n ?? 0);
     if (pending) attention.push({ kind: "team", title: `${pending} team member${pending === 1 ? " hasn't" : "s haven't"} set a password yet`, sub: "They need the temporary password you gave them" });
   }
 
-  const order = { translation: 0, quiet: 1, publish: 2, empty: 3, target: 4, team: 5 };
+  const order: Record<AttentionKind, number> = { translation: 0, quiet: 1, publish: 2, empty: 3, target: 4, team: 5 };
   attention.sort((a, b) => order[a.kind] - order[b.kind]);
-  return json({ recent: forms.slice(0, 8), inProgress, attention }, 200, { "cache-control": "private, no-store" });
+  return json({ recent: forms.slice(0, 8), inProgress, attention } satisfies HomeReply, 200, { "cache-control": "private, no-store" });
 }

@@ -24,8 +24,7 @@ async function formRow(c, id) {
 
 export async function GET(request) {
   const c = await db();
-  const { fail } = await requireUser(request, c);
-  if (fail) return error(...fail);
+  await requireUser(request, c);
   const id = new URL(request.url).searchParams.get("form") || "";
   const f = await formRow(c, id);
   if (!f) return error(404, "No form with that id.");
@@ -38,11 +37,9 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
-  let body;
-  try { body = await readJson(request, 5_000); } catch (err) { return error(err.status || 400, err.message); }
+  const body = await readJson(request, 5_000);
   const c = await db();
-  const { user, fail } = await requireUser(request, c);
-  if (fail) return error(...fail);
+  const user = await requireUser(request, c);
   const form = String(body.form || "");
   const f = await formRow(c, form);
   if (!f) return error(404, "No form with that id.");

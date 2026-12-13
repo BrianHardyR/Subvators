@@ -1,19 +1,24 @@
 // POST /api/auth/login {email, password} - team sign-in, including the break-glass admin.
-import { db } from "../../_lib/db.js";
+import { db, one } from "../../_lib/db.js";
 import { randomBytes } from "node:crypto";
+import type { Client } from "@libsql/client";
 import { BREAKGLASS, TEMP_DAYS, checkPassword, fingerprint, hashPassword, makeSessionCookie, needsRehash, sameText } from "../../_lib/auth.js";
 import { json, error, readJson, isSecure, clientKey, logEvent, pruneRateRows } from "../../_lib/http.js";
 import { explainCrash } from "../../_lib/setup.js";
+import type { Role, SignedIn } from "../../../shared/api/auth.js";
+
+type TeamUser = { email: string; name: string; role: Role; hash: string; must_reset: number; pw_version: number; disabled: number; env_fingerprint: string | null; updated_at: string };
+const teamUser = (c: Client, email: string) => one<TeamUser>(c, "SELECT email, name, role, hash, must_reset, pw_version, disabled, env_fingerprint, updated_at FROM team_users WHERE email = ?", [email]);
 
 // Failed sign-ins in the last 15 minutes are limited three ways: per address and account together,
 // per account from anywhere (slow guessing from many addresses), and per address across accounts.
 const WINDOW_MINUTES = 15;
-const LIMITS = { pair: 8, account: 20, address: 40 };
+const LIMITS = { pair: 8, account: 20, address: 40 } as const;
 // Unknown accounts still run a full-cost check, so timing doesn't reveal who has an account.
-let dummy = null;
-const dummyHash = () => (dummy ||= hashPassword(randomBytes(18).toString("base64url")));
+let dummy: Promise<string> | null = null;
+const dummyHash = (): Promise<string> => (dummy ||= hashPassword(randomBytes(18).toString("base64url")));
 
-export async function POST(request) {
+export async function POST(request: Request): Promise<Response> {
   try { return await signIn(request); } catch (err) {
     console.error("sign-in failed", err);
     // The technical reason goes to the logs and /api/health; people signing in get plain words.
@@ -22,9 +27,8 @@ export async function POST(request) {
   }
 }
 
-async function signIn(request) {
-  let body;
-  try { body = await readJson(request, 10_000); } catch (err) { return error(err.status || 400, err.message); }
+async function signIn(request: Request): Promise<Response> {
+  const body = await readJson(request, 10_000);
   const email = String(body.email || "").trim().toLowerCase();
   const password = String(body.password || "");
   if (!email || !password) return error(400, "Enter your email and password.");
@@ -35,14 +39,14 @@ async function signIn(request) {
   await pruneRateRows(c);
   const ip = clientKey(request);
   const key = ip + "|" + email;
-  const keys = { pair: key, account: "acct|" + email, address: "addr|" + ip };
+  const keys: Record<keyof typeof LIMITS, string> = { pair: key, account: "acct|" + email, address: "addr|" + ip };
   const since = new Date(Date.now() - WINDOW_MINUTES * 60e3).toISOString();
-  for (const [kind, k] of Object.entries(keys)) {
-    const recent = Number((await c.execute({ sql: "SELECT COUNT(*) AS n FROM login_attempts WHERE key = ? AND at > ?", args: [k, since] })).rows[0].n);
+  for (const kind of Object.keys(LIMITS) as (keyof typeof LIMITS)[]) {
+    const recent = Number((await one<{ n: number }>(c, "SELECT COUNT(*) AS n FROM login_attempts WHERE key = ? AND at > ?", [keys[kind], since]))?.n ?? 0);
     if (recent >= LIMITS[kind]) return error(429, `Too many attempts. Try again in ${WINDOW_MINUTES} minutes.`);
   }
 
-  let row = (await c.execute({ sql: "SELECT * FROM team_users WHERE email = ?", args: [email] })).rows[0];
+  let row = await teamUser(c, email);
   let ok = false, fromVercel = false;
 
   if (email === BREAKGLASS) {
@@ -59,14 +63,14 @@ async function signIn(request) {
                 updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
         args: [BREAKGLASS, hash, fingerprint(envPassword)],
       });
-      row = (await c.execute({ sql: "SELECT * FROM team_users WHERE email = ?", args: [email] })).rows[0];
+      row = await teamUser(c, email);
       await logEvent(c, "warn", "break-glass password from Vercel used", {});
       ok = true; fromVercel = true;
     }
   }
   if (!ok) ok = row && !Number(row.disabled) ? await checkPassword(password, row.hash) : await checkPassword(password, await dummyHash()).then(() => false);
 
-  if (!ok) {
+  if (!ok || !row) {
     await c.batch(Object.values(keys).map((k) => ({ sql: "INSERT INTO login_attempts (key) VALUES (?)", args: [k] })), "write");
     await logEvent(c, "warn", "failed sign-in", { email });
     return error(401, "That email and password don't match.");
@@ -82,7 +86,7 @@ async function signIn(request) {
   }
   await c.execute({ sql: "DELETE FROM login_attempts WHERE key = ? OR at < ?", args: [key, since] });
   return json(
-    { email: row.email, name: row.name, role: row.role, mustReset: Boolean(Number(row.must_reset)) },
+    { email: row.email, name: row.name, role: row.role, mustReset: Boolean(Number(row.must_reset)) } satisfies SignedIn,
     200, { "set-cookie": makeSessionCookie(row, isSecure(request)) },
   );
 }
