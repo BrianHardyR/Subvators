@@ -3,10 +3,12 @@
 // start from the sample, or start blank. New forms started on this device and not saved are listed
 // first, to continue or discard.
 import { computed, nextTick, onMounted, ref, useId } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import type { FormDefinition, Mode } from "@shared/form.js";
 import type { AiDraftReply } from "@shared/api/ai.js";
-import { ApiError, getJson, postJson } from "@/lib/api.js";
+import type { FormsList } from "@shared/api/forms.js";
+import { getJson, postJson } from "@/lib/api.js";
+import { keys, queryClient } from "@/lib/query.js";
 import { confirmDialog } from "@/lib/dialog.js";
 import { when } from "@/lib/format.js";
 import { runTour } from "@/lib/tour.js";
@@ -21,6 +23,7 @@ import { handOff, type Handoff } from "@/studio/editor/state.js";
 
 usePage({ title: "New form", back: { to: { name: "forms" }, label: "Forms" } });
 const router = useRouter();
+const route = useRoute();
 const ids = { id: useId(), mode: useId(), brief: useId(), pdf: useId() };
 
 const id = ref("");
@@ -48,14 +51,13 @@ async function freeId(): Promise<string | null> {
     return null;
   }
   try {
-    await getJson(`/api/forms/get?id=${encodeURIComponent(v)}`);
+    const list = await queryClient.fetchQuery({ queryKey: keys.forms, queryFn: () => getJson<FormsList>("/api/forms"), staleTime: 0 });
+    if (!list.forms.some((f) => f.id === v)) return v;
     error.value = `There is already a form at /s/${v}. Choose another link name, or open that form from Forms.`;
-    return null;
   } catch (e) {
-    if (e instanceof ApiError && e.status === 404) return v;
     error.value = e instanceof Error ? e.message : String(e);
-    return null;
   }
+  return null;
 }
 
 function start(h: Handoff): void {
@@ -130,6 +132,8 @@ onMounted(async () => {
   refresh();
   await nextTick();
   idBox.value?.focus();
+  // "Draft with AI" from Home: bring the brief into view; the link name still comes first.
+  if ("ai" in route.query) document.getElementById(ids.brief)?.closest(".panel, section, .field")?.scrollIntoView({ block: "center" });
   runTour("new-form", [
     { target: () => idBox.value?.closest(".field") ?? null, title: "Name the link", text: "A short name like “radio-listeners-2027”. It becomes the end of the form's web address, so it can't be changed later." },
     { target: () => document.getElementById(ids.mode)?.closest(".field") ?? null, title: "Who fills it in", text: "Interviewer-led forms are read out by enumerators who sign in with a code. Self-completed forms are filled in by people on their own phones. Both: anyone with the link can answer, and enumerators can sign in with a code to interview people." },

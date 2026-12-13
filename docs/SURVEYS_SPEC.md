@@ -1,7 +1,7 @@
 # Subvators Surveys: specification
 
-Status: in use, December 2026. Studio, the phone form and Insights are live; the move to
-Vue and TypeScript described below is under way.
+Status: in use, December 2026. Studio, the phone form and Insights are live. The server and Studio
+are TypeScript and Vue; Insights and the phone form move next.
 
 Subvators Surveys adds questionnaires, live results and analysis to the
 Subvators website. It replaces the outside survey app used for the Bidibidi FM
@@ -45,12 +45,14 @@ Studio and Insights need a team login. Forms are reached by link.
 | --- | --- |
 | `api/` | The two Vercel Functions (`router.ts`, `search.ts`); route handlers in `api/_routes/`, shared server code in `api/_lib/`. |
 | `shared/` | Types used by both the API and the pages: the form format (`form.ts`) and each route's reply (`api/*.ts`). |
-| `app/` | The Vue pages, one folder per page, and `build.ts`, which builds the site into `dist/`. |
-| `scripts/` | Local development only: the dev server, the fake AI, database migration. Never deployed. |
+| `app/` | The Vue pages and `build.ts`, which builds the site into `dist/`. `app/studio/` is Studio (pages in `pages/<area>/`, the editor in `editor/`, one how-to guide per file in `help/`); `app/lib/` is code every page shares (requests, queries, live updates, modals, tours, the share sheet); `app/styles/base.css` is the shared look. |
+| `app/legacy/` | Small entry points that bundle shared code for the pages not yet moved (Insights, the phone form) to the addresses they load it from. They go when those pages move. |
+| `insights/`, `s/`, `vendor/` | Insights and the phone form, still plain JavaScript, copied into `dist/` as they are until they move to Vue. |
+| `scripts/` | Local development only: the dev server (builds the site, then serves `dist/` with the API; `NO_BUILD=1` skips the build, `SV_OUT` picks another output folder), the fake AI, database migration. Never deployed. |
 | `tests/` | `node --test` suites, run through tsx. |
 
-`npm run typecheck` checks the server (`tsconfig.json`), and the pages (`app/tsconfig.json`, with
-vue-tsc) once the first one has moved to Vue; Vercel runs it on every deployment, so code that doesn't type-check never goes live. Relative
+`npm run typecheck` checks the server (`tsconfig.json`) and the Vue pages (`app/tsconfig.json`, with
+vue-tsc); Vercel runs it on every deployment, so code that doesn't type-check never goes live. Relative
 imports end in `.js` and resolve to the `.ts` files beside them.
 
 ## 3. Hosting and database limits

@@ -29,7 +29,7 @@
   function tr(t) { return t ? t[main()] || "" : ""; }
   function pct(v, base) { return base ? Math.round((v / base) * 100) + "%" : "0%"; }
   function fmtDate(iso) { return iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "never"; }
-  // Through the shared data layer (studio/data.js). AI requests change nothing stored, so they leave the cache alone.
+  // Through the shared data layer (insights/data.js). AI requests change nothing stored, so they leave the cache alone.
   function api(path, body) {
     if (!body) return window.SVData.get(path);
     return window.SVData.send(path, body, { invalidate: !/^\/api\/ai\//.test(path) });
@@ -928,7 +928,7 @@
     else { themeFilter = { id: t.id, name: t.name, uids: new Set(t.uids) }; themeDim.filterFunction(function (u) { return themeFilter.uids.has(u); }); }
     dc.redrawAll(); sync();
   }
-  // First visit: a short tour (studio/guide.js), shown once per browser.
+  // First visit: a short tour (app/lib/tour.ts, bundled as SVGuide), shown once per browser.
   function guide() {
     if (!window.SVGuide) return;
     window.SVGuide.run("insights", [

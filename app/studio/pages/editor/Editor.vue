@@ -4,9 +4,10 @@
 // changes asks first (they stay kept on this device either way). Publishing is on the form's Publishing page.
 import { computed, onMounted, onUnmounted, shallowRef, ref } from "vue";
 import { onBeforeRouteLeave, useRoute } from "vue-router";
-import type { FormDetail } from "@shared/api/forms.js";
+import type { FormDetail, FormsList } from "@shared/api/forms.js";
 import { ApiError, getJson } from "@/lib/api.js";
 import { confirmDialog } from "@/lib/dialog.js";
+import { keys, queryClient } from "@/lib/query.js";
 import { when } from "@/lib/format.js";
 import QueryState from "@/studio/components/QueryState.vue";
 import { usePage } from "@/studio/page.js";
@@ -29,28 +30,33 @@ usePage(() => {
   return { title, back: { to: { name: "form", params: { form: formId } }, label: "Form" } };
 });
 
+/** Whether Studio has a form with this id (from the form list, so a new form costs no failed request). */
+async function inStudio(id: string): Promise<boolean> {
+  const list = await queryClient.fetchQuery({ queryKey: keys.forms, queryFn: () => getJson<FormsList>("/api/forms") });
+  return list.forms.some((f) => f.id === id);
+}
+
 async function open(): Promise<void> {
   loading.value = true; error.value = null;
   const k = kept(formId);
+  const h = takeHandoff(formId);
   let r: FormDetail;
   try {
+    // A new form, just started on New form or kept on this device and not saved to Studio yet.
+    if ((h || (k && !k.base)) && !(await inStudio(formId))) {
+      if (h) {
+        ed.value = createEditor({ def: h.def, version: null, status: "new", notes: h.notes, lang: h.def.languages[0] ?? "en", dirty: true, problems: h.problems });
+        ed.value.keepNow();
+        ed.value.say(h.message.text, h.message.kind);
+      } else if (k) {
+        ed.value = createEditor({ def: k.def, version: null, status: "new", notes: normNotes(k.notes), lang: k.def.languages.includes(k.lang) ? k.lang : k.def.languages[0] ?? "en", dirty: true, problems: null });
+        ed.value.say("Picked up where you left off. Save to keep it in Studio.", "ok");
+      }
+      loading.value = false;
+      return;
+    }
     r = await getJson<FormDetail>(`/api/forms/get?id=${encodeURIComponent(formId)}`);
   } catch (e) {
-    // A new form, started on this device and not saved to Studio yet.
-    const h = takeHandoff(formId);
-    if (e instanceof ApiError && e.status === 404 && h) {
-      ed.value = createEditor({ def: h.def, version: null, status: "new", notes: h.notes, lang: h.def.languages[0] ?? "en", dirty: true, problems: h.problems });
-      ed.value.keepNow();
-      ed.value.say(h.message.text, h.message.kind);
-      loading.value = false;
-      return;
-    }
-    if (e instanceof ApiError && e.status === 404 && k && !k.base) {
-      ed.value = createEditor({ def: k.def, version: null, status: "new", notes: normNotes(k.notes), lang: k.def.languages.includes(k.lang) ? k.lang : k.def.languages[0] ?? "en", dirty: true, problems: null });
-      ed.value.say("Picked up where you left off. Save to keep it in Studio.", "ok");
-      loading.value = false;
-      return;
-    }
     error.value = e instanceof ApiError && e.status === 404 ? new Error("No form with that id. It may never have been saved to Studio.") : e;
     loading.value = false;
     return;

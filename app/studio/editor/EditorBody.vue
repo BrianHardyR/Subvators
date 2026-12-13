@@ -81,7 +81,7 @@ onMounted(() => {
       <BusyButton class="button" :busy="st.saving" label="Save draft" busy-label="Saving…" @click="ed.save()" />
       <template v-if="st.version && !st.dirty">
         <a class="button outline" :href="preview" target="_blank" rel="noopener" aria-label="Test on this phone">Test<span class="long"> on this phone</span></a>
-        <RouterLink class="button outline" :to="{ name: 'form-publishing', params: { form: st.def.id } }" aria-label="Go to Publishing">Publish<span class="long">ing page</span></RouterLink>
+        <RouterLink class="button outline" :to="{ name: 'form-publishing', params: { form: st.def.id } }" aria-label="Go to Publishing"><span class="long">Go to </span>Publishing</RouterLink>
       </template>
       <p class="ed-status" :class="st.message.kind" role="status">{{ st.message.text }}</p>
     </div>
@@ -90,4 +90,6 @@ onMounted(() => {
 
 <style scoped>
 .bar a.button { display: inline-flex; align-items: center; text-decoration: none; }
+/* Flex drops the spaces at the joins; keep them. */
+.bar a.button .long { white-space: pre; }
 </style>

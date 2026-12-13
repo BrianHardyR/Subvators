@@ -3,7 +3,7 @@
 ## tanstack-query-core.min.js
 
 [TanStack Query](https://tanstack.com/query) core, version 5.108.7 (MIT, see `tanstack-query-core.LICENSE`).
-It is the one data layer for Studio, Insights (through `studio/data.js`) and the phone form (`s/app.js`).
+It is the one data layer for Insights (through `insights/data.js`) and the phone form (`s/app.js`).
 
 It is copied here so the site never loads code from another site at run time. Rebuild:
 
