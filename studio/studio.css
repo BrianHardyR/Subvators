@@ -210,10 +210,22 @@ body.sheet-open { overflow: hidden; }
 .panel.publishing { display: grid; gap: 14px; margin: 0; padding: 20px; }
 .panel.publishing h2 { margin: 0; }
 .pubstate { margin: 0; color: var(--ink); }
-.closeat { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; align-items: end; }
-.closeat label { grid-column: 1 / -1; font-weight: 600; }
-.closeat input { min-height: 44px; padding: 8px 12px; border: 1px solid var(--ink); border-radius: var(--radius); background: var(--white); color: var(--ink); font: 16px var(--sans); }
-.closeat .button { min-height: 44px; }
+/* Closing date: the date box on its own line on phones, the button beside it on wider screens.
+   Date boxes on iPhones keep their own width unless told otherwise, and spill under the button. */
+.closeat { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px 10px; align-items: end; }
+.closeat label { font-weight: 600; }
+.dtbox { position: relative; display: block; min-width: 0; }
+.closeat input { display: block; box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; min-height: 48px; margin: 0; padding: 10px 12px; border: 1px solid var(--ink); border-radius: var(--radius); background: var(--white); color: var(--ink); font: 16px var(--sans); text-align: left; -webkit-appearance: none; appearance: none; }
+.closeat input::-webkit-date-and-time-value { text-align: left; min-height: 1.4em; }
+/* Only iPhones and iPads (others draw their own "dd/mm/yyyy" hint). */
+@supports (-webkit-touch-callout: none) {
+  .dtbox.empty::after { content: attr(data-placeholder); position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 16px; pointer-events: none; }
+}
+.closeat .button { margin-top: 0; min-height: 48px; justify-self: start; }
+@media (min-width: 560px) {
+  .closeat { grid-template-columns: minmax(0, 1fr) auto; }
+  .closeat label { grid-column: 1 / -1; }
+}
 .panel.publishing > .link { justify-self: start; margin-top: -6px; }
 .panel.publishing .hint { margin: -6px 0 0; }
 .deletezone { border-top: 1px dashed var(--line); padding-top: 14px; }

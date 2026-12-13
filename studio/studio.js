@@ -484,7 +484,12 @@
       var input = el("input"); input.id = "closes-" + f.id; input.type = "datetime-local"; input.min = localInput(new Date(Date.now() + 60000).toISOString());
       if (f.closesAt) input.value = localInput(f.closesAt);
       var save = el("button", "button", f.closesAt ? "Change" : "Set closing date"); save.type = "submit"; save.dataset.busy = "Saving…";
-      form.append(label, input, save);
+      // iPhones show an empty date box as a blank strip, so a hint sits inside it until a date is picked.
+      var box = el("span", "dtbox"); box.dataset.placeholder = "Choose a date and time";
+      var empty = function () { box.classList.toggle("empty", !input.value); };
+      input.addEventListener("input", empty); input.addEventListener("change", empty); empty();
+      box.append(input);
+      form.append(label, box, save);
       form.addEventListener("submit", async function (ev) {
         ev.preventDefault();
         if (!input.value) { oops(new Error("Choose the date and time it should close.")); return; }
