@@ -181,6 +181,10 @@
     window.SVEditor.reset(); editorHash = null; stopWatching(); window.SVData.clear(); members = []; forms = []; formsLoaded = homeLoaded = false; route(null);
   });
 
+  function leaveEditor() {
+    return window.SVDialog.confirm({ title: "Leave without saving?", body: "Your changes to this form haven't been saved. If you leave now, they're lost.", ok: "Leave without saving", cancel: "Keep editing", danger: true });
+  }
+
   // ---------- tabs ----------
   function openTab(hash) {
     var h = String(hash || "").replace(/^#/, "");
@@ -188,7 +192,12 @@
     var pane = m ? "pane-form" : e || h === "new" ? "pane-editor" : ({ forms: "pane-forms", insights: "pane-insights", team: "pane-team" })[h] || "pane-home";
     // Leaving the editor with unsaved changes: ask first, and stay if they say no.
     if (editorHash && editorHash !== "#" + h) {
-      if (window.SVEditor.dirty() && !window.confirm("Leave without saving your changes?")) { stayHash = editorHash; location.hash = editorHash; return; }
+      if (window.SVEditor.dirty()) {
+        var target = "#" + h;
+        stayHash = editorHash; location.hash = editorHash;
+        leaveEditor().then(function (yes) { if (yes) { window.SVEditor.reset(); editorHash = null; location.hash = target; } });
+        return;
+      }
       window.SVEditor.reset(); editorHash = null;
     }
     if (h !== "forms") formsFilter = null;
@@ -308,7 +317,7 @@
       await navigator.clipboard.writeText(url);
       var old = btn.lastChild.textContent; btn.lastChild.textContent = "Link copied";
       setTimeout(function () { btn.lastChild.textContent = old; }, 2000);
-    } catch (e) { if (e && e.name !== "AbortError") window.prompt("Copy the form link:", url); }
+    } catch (e) { if (e && e.name !== "AbortError") window.SVDialog.prompt({ title: "Copy the form link", body: "Copy this link and send it to the people who should fill in the form.", fields: [{ label: "Form link", value: url }], ok: "Done", cancel: null }); }
   }
 
   var ATTENTION_ICON = { translation: "lang", quiet: "clock", publish: "publish", empty: "share", target: "flag", team: "key" };
@@ -375,8 +384,13 @@
       // A job that returns a promise shows a spinner and opts.busy ("Publishing…") until it ends.
       b.addEventListener("click", function (e) {
         if (b.classList.contains("is-busy")) return;
-        var r = fn.call(b, e);
-        if (r && r.then) window.SVBusy.run(b, opts.busy || "Working…", r);
+        var go = function (answer) {
+          var r = fn.call(b, e, answer);
+          if (r && r.then) window.SVBusy.run(b, opts.busy || "Working…", r);
+        };
+        // opts.ask: a modal asked first; the job runs only if it returns something truthy.
+        if (opts.ask) Promise.resolve(opts.ask()).then(function (answer) { if (answer) go(answer); });
+        else go();
       });
     }
     b.append(el("span", "ic"), el("span", null, label));
@@ -447,13 +461,15 @@
     var acts = el("div", "actions");
     if (f.published !== f.latest) acts.append(action("publish", "Publish version " + f.latest, function () { return publish(f, false, oops); }, { primary: true, busy: "Publishing…" }));
     if (f.published && f.latest > f.published) acts.append(action("undo", "Discard draft version " + f.latest, async function () {
-      if (!window.confirm("Discard draft version " + f.latest + " of “" + f.title + "”? The live version " + f.published + " stays as it is.")) return;
       try { await api("/api/forms/delete", { id: f.id, version: f.latest }); } catch (e) { oops(e); }
-    }, { danger: true, busy: "Discarding…" }));
+    }, { danger: true, busy: "Discarding…", ask: function () {
+      return window.SVDialog.confirm({ title: "Discard draft version " + f.latest + "?", body: "The changes in this draft of “" + f.title + "” are thrown away. The live version " + f.published + " stays as it is.", ok: "Discard draft", danger: true });
+    } }));
     if (live) acts.append(action("stop", "Close it now", async function () {
-      if (!window.confirm("Close “" + f.title + "” now?\n\nPeople with the link will see that the survey has closed, and enumerator codes stop signing in. Interviews already started on phones are still accepted. You can reopen it at any time.")) return;
       try { await api("/api/forms/close", { id: f.id }); } catch (e) { oops(e); }
-    }, { busy: "Closing…" }));
+    }, { busy: "Closing…", ask: function () {
+      return window.SVDialog.confirm({ title: "Close “" + f.title + "” now?", list: ["People with the link see that the survey has closed.", "Enumerator codes stop signing in.", "Interviews already started on phones are still accepted when they arrive."], note: "You can reopen it at any time.", ok: "Close the survey" });
+    } }));
     if (closed) acts.append(action("undo", "Reopen it", async function () {
       try { await api("/api/forms/close", { id: f.id, open: true }); } catch (e) { oops(e); }
     }, { busy: "Reopening…" }));
@@ -486,15 +502,20 @@
     // Deleting: forms without real answers go straight away; with real answers, an admin deletes a closed form.
     var del = el("div", "deletezone");
     if (!f.responses) del.append(action("trash", "Delete form", async function () {
-      if (!window.confirm("Delete “" + f.title + "” completely? Its versions, enumerator codes and test answers are removed. This can't be undone.")) return;
       try { await api("/api/forms/delete", { id: f.id }); location.hash = "#forms"; } catch (e) { oops(e); }
-    }, { danger: true, busy: "Deleting…" }));
-    else if (closed && me && me.role === "admin") del.append(action("trash", "Delete form and its " + plural(f.responses, "answer", "answers"), async function () {
-      var typed = window.prompt("This permanently deletes “" + f.title + "”, its " + plural(f.responses, "real answer", "real answers") + ", enumerator codes, and anything worked out from them (search, AI summaries). It can't be undone.\n\nIf the answers might be needed, download a backup first (Team → Your data).\n\nType the form's link name to confirm: " + f.id);
-      if (typed === null) return;
-      if (typed.trim() !== f.id) { oops(new Error("The link name didn't match, so nothing was deleted.")); return; }
-      try { await api("/api/forms/delete", { id: f.id, confirm: typed.trim() }); location.hash = "#forms"; } catch (e) { oops(e); }
-    }, { danger: true, busy: "Deleting…" }));
+    }, { danger: true, busy: "Deleting…", ask: function () {
+      return window.SVDialog.confirm({ title: "Delete “" + f.title + "”?", body: "Its versions, enumerator codes and test answers are removed. This can't be undone.", ok: "Delete form", danger: true });
+    } }));
+    else if (closed && me && me.role === "admin") del.append(action("trash", "Delete form and its " + plural(f.responses, "answer", "answers"), async function (e, typed) {
+      try { await api("/api/forms/delete", { id: f.id, confirm: typed[0] }); location.hash = "#forms"; } catch (err) { oops(err); }
+    }, { danger: true, busy: "Deleting…", ask: function () {
+      return window.SVDialog.prompt({
+        title: "Delete “" + f.title + "” and its answers?",
+        body: "This permanently deletes the form, its " + plural(f.responses, "real answer", "real answers") + ", enumerator codes, and anything worked out from them (search, AI summaries). It can't be undone.\n\nIf the answers might be needed, download a backup first (Team → Your data).",
+        fields: [{ label: "Type the form's link name to confirm: " + f.id, placeholder: f.id }],
+        match: f.id, ok: "Delete for good", danger: true,
+      });
+    } }));
     else del.append(el("p", "hint", closed ? "Only an admin can delete a form that has answers." : "To delete this form and its answers, close it first. Only an admin can delete a form with answers."));
     sect.append(del);
     return sect;
@@ -504,7 +525,11 @@
     try {
       await api("/api/forms/publish", { id: f.id, version: f.latest, override: override });
     } catch (err) {
-      if (err.status === 409 && !override && window.confirm(err.message + "\n\n" + (err.warnings || []).join("\n"))) return publish(f, true, oops);
+      if (err.status === 409 && !override) {
+        var yes = await window.SVDialog.confirm({ title: "Publish with these warnings?", body: err.message, list: err.warnings || [], ok: "Publish anyway" });
+        if (yes) return publish(f, true, oops);
+        return;
+      }
       oops(err);
     }
   }
@@ -618,7 +643,7 @@
         link.href = u; link.download = name; document.body.append(link); link.click(); link.remove();
         setTimeout(function () { URL.revokeObjectURL(u); }, 1000);
       });
-    }).catch(function (err) { window.alert(err.message); }));
+    }).catch(function (err) { window.SVDialog.alert({ title: "The backup wasn't made", body: err.message }); }));
   });
 
   async function checkConnections() {

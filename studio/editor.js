@@ -223,8 +223,10 @@
         acts.append(el("button", { type: "button", class: "button", text: "Mark " + langName(l) + " as checked", on: { click: function () { def.needsCheck = def.needsCheck.filter(function (x) { return x !== l; }); if (!def.needsCheck.length) delete def.needsCheck; changed(); render(); } } }));
       }
       acts.append(el("button", { type: "button", class: "link", text: "Remove " + langName(l), on: { click: function () {
-        if (!window.confirm("Remove all " + langName(l) + " texts from this form?")) return;
-        removeLanguage(l); st.lang = main(); changed(); render();
+        window.SVDialog.confirm({ title: "Remove " + langName(l) + "?", body: "All the " + langName(l) + " texts in this form are removed. The other languages stay.", ok: "Remove " + langName(l), danger: true }).then(function (yes) {
+          if (!yes) return;
+          removeLanguage(l); st.lang = main(); changed(); render();
+        });
       } } }));
       panel.append(acts);
       return panel;
@@ -238,9 +240,11 @@
       var code = pick.value, name = langName(code);
       if (!code) return;
       if (code === "other") {
-        code = (window.prompt("Language code (2 or 3 letters, e.g. 'lgg' for Lugbara):") || "").trim().toLowerCase();
-        if (!code) return;
-        name = (window.prompt("Language name:") || code).trim();
+        var typed = await window.SVDialog.prompt({ title: "Another language", body: "Which language should the AI draft?", fields: [{ label: "Language name", placeholder: "e.g. Lugbara" }, { label: "Language code", placeholder: "e.g. lgg", hint: "2 or 3 letters (ISO 639). Look it up if unsure." }], ok: "Draft translation" });
+        if (!typed) return;
+        code = typed[1].toLowerCase();
+        if (!/^[a-z]{2,3}$/.test(code)) { err.textContent = "The language code should be 2 or 3 letters, like 'lgg'."; err.hidden = false; return; }
+        name = typed[0] || code;
       }
       busy(go, true, "Translating… about a minute");
       try {
@@ -354,9 +358,11 @@
         el("button", { type: "button", class: "link", text: "Down", "aria-label": "Move question " + (i + 1) + " down", disabled: i === def.questions.length - 1, on: { click: function () { move(i, 1); } } }),
         el("button", { type: "button", class: "link danger", text: "Delete", "aria-label": "Delete question " + (i + 1), on: { click: function () {
           var users = def.questions.filter(function (x) { return x.showIf && Object.keys(x.showIf)[0] === q.id; });
-          if (!window.confirm("Delete this question?" + (users.length ? " " + users.length + " later question(s) are only shown based on it; that condition will be removed." : ""))) return;
-          users.forEach(function (x) { delete x.showIf; });
-          def.questions.splice(i, 1); changed(); render();
+          window.SVDialog.confirm({ title: "Delete question " + (i + 1) + "?", body: ((q.text || {})[main()] ? "“" + q.text[main()] + "”\n\n" : "") + (users.length ? users.length + (users.length === 1 ? " later question is" : " later questions are") + " only shown based on this one; that condition will be removed." : "You can't undo this, other than by not saving."), ok: "Delete question", danger: true }).then(function (yes) {
+            if (!yes) return;
+            users.forEach(function (x) { delete x.showIf; });
+            def.questions.splice(i, 1); changed(); render();
+          });
         } } }),
       ]);
       head.append(tools);
@@ -561,14 +567,17 @@
     } catch (e) {
       busy(button, false);
       if (e.status === 409 && !override) {
-        if (window.confirm(e.message + "\n\n" + (e.data.warnings || []).join("\n"))) return publish(button, true);
+        if (await window.SVDialog.confirm({ title: "Publish with these warnings?", body: e.message, list: e.data.warnings || [], ok: "Publish anyway" })) return publish(button, true);
         st.problems = { errors: [], warnings: e.data.warnings || [] }; render();
       } else status(e.message, "bad");
     }
   }
 
   function close() {
-    if (st && st.dirty && !window.confirm("Leave without saving your changes?")) return;
+    if (st && st.dirty) {
+      window.SVDialog.confirm({ title: "Leave without saving?", body: "Your changes to this form haven't been saved. If you leave now, they're lost.", ok: "Leave without saving", cancel: "Keep editing", danger: true }).then(function (yes) { if (yes) { st.dirty = false; close(); } });
+      return;
+    }
     var id = st && st.version ? st.def.id : null;
     st = null;
     onClose(id);

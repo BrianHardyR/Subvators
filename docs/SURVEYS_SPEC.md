@@ -78,6 +78,12 @@ Vercel Blob is no longer needed.
   it again). "Show the guides again" on the Team tab replays them. The phone form shows
   a one-time "How this works" card on its start screen, worded for enumerators or for
   people filling it in themselves.
+- **Modals, never browser pop-ups** (`studio/dialog.js`, shared with Insights). Every
+  confirm, question and error notice opens in a page-styled modal (`<dialog>`, so focus
+  stays inside and Escape or a tap outside cancels). Destructive ones are burgundy and
+  start on Cancel; deleting a form with answers keeps "Delete for good" disabled until
+  the link name is typed. A button's spinner starts only after the person says yes. A
+  test fails if `confirm(`, `prompt(` or `alert(` comes back.
 - **Loading states** (`studio/busy.js`, shared with Insights). Screens show grey
   placeholder shapes while they load (Home campaigns, form lists, a form's page, the
   editor, the team, enumerators, the Insights dashboard). Buttons doing a job show a

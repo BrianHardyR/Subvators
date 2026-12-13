@@ -100,3 +100,15 @@ test("TanStack Query is the one data layer: vendored, loaded before the code tha
   assert.match(readFileSync("s/sw.js", "utf8"), /"\/vendor\/tanstack-query-core\.min\.js"/, "the phone keeps the library for offline use");
   for (const f of ["studio/studio.js", "studio/editor.js", "insights/insights.js"]) assert.ok(!/fetch\(\s*path/.test(readFileSync(f, "utf8")), `${f} goes through studio/data.js`);
 });
+
+test("Studio, Insights and the phone form ask with our own modals, never the browser's pop-ups", () => {
+  const files = ["studio/studio.js", "studio/editor.js", "insights/insights.js", "insights/analysis.js", "s/app.js"];
+  for (const f of files) {
+    const src = readFileSync(new URL("../" + f, import.meta.url), "utf8");
+    assert.doesNotMatch(src, /(^|[^.\w])(window\.)?(confirm|prompt|alert)\(/m, f + " uses a browser pop-up");
+  }
+  for (const page of ["studio/index.html", "insights/index.html"]) {
+    const html = readFileSync(new URL("../" + page, import.meta.url), "utf8");
+    assert.match(html, /\/studio\/dialog\.js/, page + " loads the modal helper");
+  }
+});

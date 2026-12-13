@@ -400,3 +400,20 @@ body.in-app .filterbar { top: 60px; }
 .skel-panel { display: grid; gap: 12px; padding: 20px; border: 1px solid var(--line); border-radius: 16px; background: var(--white); }
 @keyframes skel { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @media (prefers-reduced-motion: reduce) { .spin, .skel, .loadbar::before { animation-duration: 2.4s; } .skel { animation: none; } }
+
+/* Modals (dialog.js): our confirm / prompt / alert instead of the browser's pop-ups */
+.svdialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; padding: 0; border: 1px solid var(--line); border-radius: 18px; background: var(--paper); color: var(--ink); box-shadow: 0 24px 60px rgba(17, 22, 17, .28); }
+.svdialog::backdrop { background: rgba(17, 22, 17, .45); }
+.svdialog form { display: grid; gap: 12px; padding: 22px 22px 18px; }
+.svdialog h2 { margin: 0; font: 500 1.4rem/1.25 var(--serif); }
+.svdialog p { margin: 0; line-height: 1.5; }
+.svdialog ul { margin: 0; padding-left: 20px; line-height: 1.5; }
+.svdialog.danger h2 { color: var(--burgundy); }
+.svdialog .field { margin-top: 4px; font-weight: 600; font-size: 14px; }
+.svdialog .field input { font: 16px var(--sans); }
+.svdialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 6px; }
+.svdialog-actions .button { margin-top: 0; }
+.button.danger { background: var(--burgundy); }
+.button.danger:hover { background: #5a0c0d; }
+.button.danger[disabled] { opacity: .45; cursor: not-allowed; }
+@media (max-width: 480px) { .svdialog-actions .button { flex: 1 1 auto; } }

@@ -255,7 +255,7 @@
       var edit = X.el("button", { type: "button", class: "link", text: "Edit" });
       edit.addEventListener("click", function () { editing = { index: i, model: JSON.parse(JSON.stringify(m)) }; drawModels(); });
       var del = X.el("button", { type: "button", class: "link danger", text: "Delete" });
-      del.addEventListener("click", function () { if (!window.confirm("Delete the saved model “" + m.name + "”?")) return; var list = X.D.models.slice(); list.splice(i, 1); saveModels(list); });
+      del.addEventListener("click", function () { window.SVDialog.confirm({ title: "Delete the saved model?", body: "“" + m.name + "” is removed for everyone on the team.", ok: "Delete model", danger: true }).then(function (yes) { if (!yes) return; var list = X.D.models.slice(); list.splice(i, 1); saveModels(list); }); });
       c.append(X.el("div", { class: "row" }, [run, edit, del]));
       saved.append(c);
     });
@@ -329,7 +329,7 @@
   function saveModels(list, err) {
     return X.api("/api/insights/models", { form: X.D.form.id, models: list }).then(function (r) {
       X.D.models = r.models; editing = null; drawModels();
-    }).catch(function (e) { if (err) { err.textContent = e.message; err.hidden = false; } else window.alert(e.message); });
+    }).catch(function (e) { if (err) { err.textContent = e.message; err.hidden = false; } else window.SVDialog.alert({ body: e.message }); });
   }
 
   function runModel(err) {
