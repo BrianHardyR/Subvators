@@ -38,7 +38,7 @@
   function rows() { return X.ndx.allFiltered().map(function (d) { return d.r; }); }
   function short(s, n) { s = String(s || ""); n = n || 60; return s.length > n ? s.slice(0, n - 1) + "…" : s; }
   function fmtP(p) { return p < 0.001 ? "p < 0.001" : "p = " + p.toFixed(3); }
-  function evidence(p) { return p < 0.05 ? "significant" : "not significant"; }
+  function evidence(p) { return p < S.alpha() ? "significant" : "not significant"; }
   var stars = S.stars;
 
   // ---------- standard terms, each with a short definition ----------
@@ -47,17 +47,18 @@
     "Negative correlation": "As one answer increases, the other tends to decrease.",
     "Association": "The answers to one question are distributed differently across the groups of the other. An association has no direction.",
     "Difference between groups": "A number or rating differs between the groups of a question (tested on ranks, not only the mean).",
-    "Effect size": "How large an association is, separate from how many people answered. Labelled negligible, weak, moderate or strong using Cohen's cut-offs for each measure.",
-    "Spearman's ρ": "Spearman's rank correlation (rho), from −1 to +1. 0 means no monotonic relationship. Around ±0.1 is weak, ±0.3 moderate, ±0.5 strong.",
-    "Cramér's V": "Strength of association between two categorical questions, from 0 (none) to 1 (complete). Cut-offs follow the table's size (Cohen): 0.1, 0.3 and 0.5 when one question has two groups, lower for bigger tables.",
-    "ε²": "Epsilon-squared: the share of variation in ranks explained by the groups, from 0 to 1. Around 0.01 is weak, 0.06 moderate, 0.14 strong.",
+    "Effect size": function () { return "How large an association is, separate from how many people answered. Labelled negligible, weak, moderate or strong using " + (custom("v") || custom("rho") || custom("eps") ? "the cut-offs set for this form" : "Cohen's cut-offs") + " for each measure."; },
+    "Spearman's ρ": function () { var c = S.settings().rho; return "Spearman's rank correlation (rho), from −1 to +1. 0 means no monotonic relationship. From ±" + num(c[0]) + " is weak, ±" + num(c[1]) + " moderate, ±" + num(c[2]) + " strong."; },
+    "Cramér's V": function () { var c = S.settings().v; return "Strength of association between two categorical questions, from 0 (none) to 1 (complete). From " + num(c[0]) + " is weak, " + num(c[1]) + " moderate and " + num(c[2]) + " strong when one question has two groups; for bigger tables these are divided by √(smaller side − 1)."; },
+    "ε²": function () { var c = S.settings().eps; return "Epsilon-squared: the share of variation in ranks explained by the groups, from 0 to 1. From " + num(c[0]) + " is weak, " + num(c[1]) + " moderate, " + num(c[2]) + " strong."; },
     "Spearman correlation": "A test of whether two ordered questions or numbers rise or fall together, using ranks.",
     "Chi-square test": "χ² test of independence: tests whether the answers to two categorical questions are unrelated.",
     "Kruskal–Wallis test": "A rank-based (non-parametric) test of whether a number or rating differs between groups.",
-    "p": "p-value: the probability of a result at least this large if there were truly no association. Below 0.05 is conventionally called significant.",
-    "q": "q-value: the p-value adjusted for testing many pairs at once (Benjamini–Hochberg false discovery rate). Below 0.05 is called significant.",
-    "Benjamini–Hochberg correction": "Adjusts p-values when many tests are run, so that among results called significant only about 5% are expected to be false positives.",
-    "Significance": "*** q < 0.001, very unlikely to be chance. ** q < 0.01, unlikely to be chance. * q < 0.05, probably not chance. No stars: could be chance.",
+    "p": function () { return "p-value: the probability of a result at least this large if there were truly no association. Below " + num(S.alpha()) + " is called significant."; },
+    "q": function () { return "q-value: the p-value adjusted for testing many pairs at once (Benjamini–Hochberg false discovery rate). Below " + num(S.alpha()) + " is called significant."; },
+    "Benjamini–Hochberg correction": function () { return "Adjusts p-values when many tests are run, so that among results called significant only about " + num(S.alpha() * 100) + "% are expected to be false positives."; },
+    "Significance": function () { var s = S.settings().stars; return "*** below " + num(s[2]) + ", very unlikely to be chance. ** below " + num(s[1]) + ", unlikely to be chance. * below " + num(s[0]) + ", probably not chance. No stars: could be chance."; },
+    "Minimum respondents": function () { return "A pair of questions is tested only when at least " + S.settings().minN + " respondents answered both."; },
     "n": "Number of respondents who answered both questions.",
     "Standardized residual": "The cell where the observed count is furthest above what independence would predict: the combination that stands out most.",
     "Association matrix": "Every pair of questions in a grid. Colour shows the kind of association and its depth the effect size; blank cells are not significant.",
@@ -69,31 +70,108 @@
   };
   var TEST_TERM = { "chi-square": "Chi-square test", Spearman: "Spearman correlation", "Kruskal-Wallis": "Kruskal–Wallis test" };
   var EFFECT_TERM = { "Cramér's V": "Cramér's V", "Spearman's rho": "Spearman's ρ", "epsilon-squared": "ε²" };
+  function num(x) { return String(+(+x).toFixed(4)); }
+  // Values a team can change, by term: which setting, and what each box is called.
+  var EDIT = {
+    "Cramér's V": { key: "v", title: "Cramér's V cut-offs (two groups)", boxes: ["Weak", "Moderate", "Strong"] },
+    "Spearman's ρ": { key: "rho", title: "Spearman's ρ cut-offs", boxes: ["Weak", "Moderate", "Strong"] },
+    "ε²": { key: "eps", title: "Epsilon-squared cut-offs", boxes: ["Weak", "Moderate", "Strong"] },
+    "Significance": { key: "stars", title: "Significance levels", boxes: ["*", "**", "***"] },
+    "q": { key: "stars", title: "Significance levels", boxes: ["*", "**", "***"] },
+    "p": { key: "stars", title: "Significance levels", boxes: ["*", "**", "***"] },
+    "Minimum respondents": { key: "minN", title: "Minimum respondents per test", boxes: ["Respondents"] },
+  };
+  function custom(key) { return JSON.stringify(S.settings()[key]) !== JSON.stringify(S.defaults()[key]); }
+  function defOf(key) { var d = GLOSSARY[key]; return typeof d === "function" ? d() : (d || ""); }
   // A term with its definition: shown on hover, keyboard focus or tap, in one shared bubble kept inside the screen.
+  // Terms with values (cut-offs, significance levels) open the same bubble with the values to change on tap.
   function term(label, key) {
-    var def = GLOSSARY[key || label] || "";
-    var b = X.el("button", { type: "button", class: "term", text: label, "aria-label": label + ". " + def });
-    b.dataset.def = def;
+    key = key || label;
+    var ed = EDIT[key], b = X.el("button", { type: "button", class: "term" + (ed ? " editable" + (custom(ed.key) ? " custom" : "") : ""), text: label, "aria-label": label + ". " + defOf(key) + (ed ? " Activate to change the values." : "") });
+    if (ed) b.setAttribute("aria-haspopup", "dialog");
+    b.dataset.k = key;
     return b;
+  }
+  function place(el, b, width) {
+    var r = b.getBoundingClientRect(), W = document.documentElement.clientWidth, w = Math.min(width, W - 24);
+    el.style.width = w + "px";
+    el.style.left = Math.max(12, Math.min(W - w - 12, r.left + r.width / 2 - w / 2)) + "px";
+    var h = el.offsetHeight, top = r.top - h - 8;
+    if (top < 8) top = r.bottom + 8;
+    el.style.top = Math.max(8, Math.min(innerHeight - h - 8, top)) + "px";
   }
   var tipEl = null, tipFor = null;
   function showTip(b) {
+    if (editEl && !editEl.hidden) return; // the value editor is open: don't cover it
     if (!tipEl) { tipEl = X.el("div", { class: "termtip", role: "tooltip", hidden: "" }); document.body.append(tipEl); }
-    tipFor = b; tipEl.textContent = b.dataset.def; tipEl.hidden = false;
-    var r = b.getBoundingClientRect(), W = document.documentElement.clientWidth, w = Math.min(280, W - 24);
-    tipEl.style.width = w + "px";
-    tipEl.style.left = Math.max(12, Math.min(W - w - 12, r.left + r.width / 2 - w / 2)) + "px";
-    var h = tipEl.offsetHeight, top = r.top - h - 8;
-    tipEl.style.top = (top < 8 ? r.bottom + 8 : top) + "px";
+    tipFor = b; tipEl.textContent = defOf(b.dataset.k) + (EDIT[b.dataset.k] ? " Tap to change." : ""); tipEl.hidden = false;
+    place(tipEl, b, 280);
   }
   function hideTip() { if (tipEl) tipEl.hidden = true; tipFor = null; }
+
+  // ---------- changing the values, in the same bubble ----------
+  var editEl = null, editFor = null;
+  function openEditor(b) {
+    hideTip();
+    var key = b.dataset.k, ed = EDIT[key], cur = S.settings()[ed.key], def = S.defaults()[ed.key];
+    var vals = Array.isArray(cur) ? cur : [cur], defs = Array.isArray(def) ? def : [def];
+    if (!editEl) { editEl = X.el("div", { class: "termedit", role: "dialog", hidden: "" }); document.body.append(editEl); }
+    editEl.textContent = "";
+    editEl.setAttribute("aria-label", ed.title);
+    var inputs = vals.map(function (v, i) {
+      return X.el("input", { type: "number", inputmode: "decimal", step: ed.key === "minN" ? "1" : "any", min: "0", value: num(v), id: "tv-" + ed.key + "-" + i, "aria-label": ed.title + ": " + ed.boxes[i] });
+    });
+    var err = X.el("p", { class: "error", hidden: "" });
+    var save = X.el("button", { type: "button", class: "button small", text: "Save" });
+    var reset = X.el("button", { type: "button", class: "link", text: "Reset to default" });
+    var cancel = X.el("button", { type: "button", class: "link", text: "Cancel" });
+    editEl.append(
+      X.el("p", { class: "tetitle", text: ed.title }),
+      X.el("p", { class: "tedef", text: defOf(key) }),
+      X.el("div", { class: "tefields" }, inputs.map(function (inp, i) { return X.el("label", { for: inp.id }, [X.el("span", { text: ed.boxes[i] }), inp]); })),
+      X.el("p", { class: "tenote", text: (custom(ed.key) ? "Changed for this form. " : "") + "Default: " + defs.map(num).join(" · ") + (ed.key === "v" || ed.key === "rho" || ed.key === "eps" ? " (Cohen)" : "") + ". Applies to everyone on the team, for this form." }),
+      err,
+      X.el("div", { class: "teacts" }, [save, reset, cancel]));
+    function send(value) {
+      var next = S.settings();
+      next[ed.key] = value;
+      var same = JSON.stringify(next) === JSON.stringify(S.defaults());
+      save.disabled = reset.disabled = true; err.hidden = true;
+      X.api("/api/insights/analysis", { form: X.D.form.id, analysis: same ? null : next }).then(function (r) {
+        X.D.analysis = r.analysis; S.configure(r.analysis); closeEditor(); update();
+      }).catch(function (e) { err.textContent = e.message; err.hidden = false; save.disabled = reset.disabled = false; });
+    }
+    save.addEventListener("click", function () {
+      if (inputs.some(function (inp) { return inp.value.trim() === "" || !isFinite(Number(inp.value)); })) { err.textContent = "Fill in every box with a number."; err.hidden = false; return; }
+      var v = inputs.map(function (inp) { return Number(inp.value); });
+      send(ed.key === "minN" ? v[0] : v);
+    });
+    reset.addEventListener("click", function () { send(def); });
+    cancel.addEventListener("click", function () { closeEditor(); });
+    editEl.addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target.tagName === "INPUT") save.click(); });
+    editFor = b; editEl.hidden = false; place(editEl, b, 320);
+    inputs[0].focus({ preventScroll: true }); inputs[0].select();
+  }
+  function closeEditor() {
+    if (!editEl || editEl.hidden) return;
+    editEl.hidden = true;
+    var b = editFor; editFor = null;
+    if (b && document.body.contains(b)) b.focus({ preventScroll: true });
+  }
   document.addEventListener("mouseover", function (e) { var b = e.target.closest && e.target.closest(".term"); if (b) showTip(b); else if (tipFor && !tipFor.matches(":focus")) hideTip(); });
   document.addEventListener("focusin", function (e) { if (e.target.classList && e.target.classList.contains("term")) showTip(e.target); });
   document.addEventListener("focusout", function (e) { if (e.target === tipFor) hideTip(); });
-  document.addEventListener("click", function (e) { var b = e.target.closest && e.target.closest(".term"); if (b) showTip(b); else hideTip(); });
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape") hideTip(); });
-  // Follow the term while scrolling; close once it leaves the screen.
+  document.addEventListener("click", function (e) {
+    if (editEl && !editEl.hidden && editEl.contains(e.target)) return;
+    var b = e.target.closest && e.target.closest(".term");
+    if (b && EDIT[b.dataset.k]) { if (editFor === b && !editEl.hidden) closeEditor(); else openEditor(b); return; }
+    closeEditor();
+    if (b) showTip(b); else hideTip();
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") { if (editEl && !editEl.hidden) closeEditor(); else hideTip(); } });
+  // Follow the term while scrolling; close the definition once its term leaves the screen.
   window.addEventListener("scroll", function () {
+    if (editFor && editEl && !editEl.hidden) place(editEl, editFor, 320);
     if (!tipFor) return;
     var r = tipFor.getBoundingClientRect();
     if (r.bottom < 0 || r.top > innerHeight) hideTip(); else showTip(tipFor);
@@ -136,7 +214,7 @@
   // ---------- one test between two variables ----------
   function pairTest(a, b, recs) {
     var pairs = recs.map(function (r) { return [a.get(r), b.get(r)]; }).filter(function (p) { return p[0] != null && p[1] != null; });
-    if (pairs.length < 20) return null;
+    if (pairs.length < S.settings().minN) return null;
     var t, detail = {};
     if (a.kind === "category" && b.kind === "category") {
       if (a.ordinal && b.ordinal) {
@@ -289,8 +367,8 @@
   function verdictLine(t, multi) {
     if (multi) return X.el("p", { class: "verdict" , text: "Several answers were allowed, so no single test applies. Compare the percentages." });
     if (!t) return X.el("p", { class: "verdict", text: "Too few respondents in these groups to test the difference." });
-    var p = X.el("p", { class: "verdict" + (t.p < 0.05 ? " sig" : "") });
-    var sig = t.p < 0.05;
+    var sig = t.p < S.alpha();
+    var p = X.el("p", { class: "verdict" + (sig ? " sig" : "") });
     p.append(X.el("strong", { text: (sig ? "Significant " + stars(t.p) + ", " : "Not significant, ") + gloss(t.p) + ". " }),
       frag([(sig ? finding(t) + " " : ""), term("Effect size"), ": " + strength(t) + " (", term(EFFECT_TERM[t.effectName] || t.effectName), " " + (t.test === "Spearman" ? t.rho : t.effect).toFixed(2) + "). ",
         X.el("span", { class: "vdetail" }, [frag([term(TEST_TERM[t.test] || t.test), ", ", term("p"), " " + fmtP(t.p).replace(/^p /, "") + "."])])]));
@@ -312,10 +390,10 @@
     }
     var qs = S.bh(tests.map(function (t) { return t.p; }));
     tests.forEach(function (t, k) { t.q = qs[k]; });
-    var found = tests.filter(function (t) { return t.q < 0.05 && strength(t) !== "negligible"; }).sort(function (a, b) { return a.q - b.q || b.effect - a.effect; });
+    var found = tests.filter(function (t) { return t.q < S.alpha() && strength(t) !== "negligible"; }).sort(function (a, b) { return a.q - b.q || b.effect - a.effect; });
     box.append(
       X.el("h2", { text: "What's related" }),
-      X.el("p", { class: "lead" }, [frag(["Every pair of questions was tested on the " + recs.length + " respondents matching your filters (" + tests.length + " tests). P-values are adjusted for multiple comparisons with the ", term("Benjamini–Hochberg correction"), " and shown as ", term("q"), "-values; only significant associations (q < 0.05) with at least a weak ", term("effect size", "Effect size"), " are listed. ", term("Correlation does not imply causation"), "."])])
+      X.el("p", { class: "lead" }, [frag(["Every pair of questions was tested on the " + recs.length + " respondents matching your filters (" + tests.length + " tests). P-values are adjusted for multiple comparisons with the ", term("Benjamini–Hochberg correction"), " and shown as ", term("q"), "-values; only significant associations (q < " + num(S.alpha()) + ") with at least a weak ", term("effect size", "Effect size"), " are listed. Pairs need at least " + S.settings().minN + " ", term("respondents", "Minimum respondents"), " answering both. ", term("Correlation does not imply causation"), "."])])
     );
     if (!found.length) { box.append(X.el("p", { class: "note", text: "No clear relationships at this sample size." })); return; }
     var map = relMatrix(cands, tests); if (map) box.append(map);
@@ -386,7 +464,7 @@
       qsv.slice(0, -1).forEach(function (col, j) {
         if (j >= i) { tr.append(X.el("td", { class: "off" })); return; }
         var t = find(row, col), td = X.el("td");
-        if (t && t.q < 0.05 && strength(t) !== "negligible") {
+        if (t && t.q < S.alpha() && strength(t) !== "negligible") {
           var pos = position(t), kind = t.test === "Spearman" ? (t.rho > 0 ? "pos" : "neg") : "grp";
           var b = X.el("button", { type: "button", class: "cell " + kind, style: "--s:" + Math.max(0.18, pos).toFixed(2), title: shortQ(row) + " × " + shortQ(col) + ": " + (kind === "pos" ? "positive correlation" : kind === "neg" ? "negative correlation" : "association") + ", effect size " + strength(t) + ", q " + fmtP(t.q).replace(/^p /, "") });
           b.setAttribute("aria-label", b.title);
@@ -554,7 +632,7 @@
       var ans = c.level != null ? labelOf(v, c.level) + " (vs " + labelOf(v, d.refs[c.pred]) + ")" : "each 1 higher";
       var fmt = function (x) { return logit ? x.toFixed(2) : (x >= 0 ? "+" : "") + x.toFixed(2); };
       var reading = logit ? (est >= 1 ? est.toFixed(1) + "× the odds" : "odds ×" + est.toFixed(2)) : (est >= 0 ? "+" : "") + est.toFixed(2);
-      tb.append(X.el("tr", { class: fit.p[i] < 0.05 ? "sig" : "" }, [
+      tb.append(X.el("tr", { class: fit.p[i] < S.alpha() ? "sig" : "" }, [
         X.el("td", { text: short(v.label, 60) }), X.el("td", { text: ans }),
         X.el("td", { text: fmt(est) + " (" + fmt(lo) + " to " + fmt(hi) + ")", title: logit ? "Odds ratio (95% confidence interval)" : "Coefficient (95% confidence interval)" }),
         X.el("td", { text: fmtP(fit.p[i]).replace(/^p /, "") + " " + stars(fit.p[i]) }),
@@ -667,6 +745,7 @@
   window.SVAnalysis = {
     init: function (ctx) {
       X = ctx; breakdown = ""; view = "charts"; editing = null; lastModel = null;
+      S.configure(X.D.analysis || null);
       buildVars();
       X.bar.insertBefore(breakdownControl(), X.bar.querySelector("#clear"));
       var t = tabs();

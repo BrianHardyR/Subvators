@@ -144,6 +144,13 @@ export const MIGRATIONS = [
       `ALTER TABLE ai_cache ADD COLUMN form_id TEXT`,
     ],
   },
+  {
+    id: 8,
+    name: "analysis values a form's team can change (significance levels, effect-size cut-offs, minimum respondents)",
+    sql: [
+      `ALTER TABLE form_settings ADD COLUMN analysis TEXT CHECK (analysis IS NULL OR json_valid(analysis))`,
+    ],
+  },
 ];
 
 export async function migrate(client) {

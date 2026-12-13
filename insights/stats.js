@@ -261,20 +261,32 @@
     return { X: X, y: y, cols: cols, refs: refs, n: used.length, dropped: answers.length - used.length };
   }
 
-  // Effect-size cut-offs (weak, moderate, strong) plus the end of the display scale, per test (Cohen).
-  // Cramér's V cut-offs shrink with the table's smaller side, k = smaller side − 1: 0.1, 0.3, 0.5 over √k.
+  // Analysis values. Defaults are Cohen's effect-size conventions and the usual significance levels;
+  // a form's team can change them (saved per form, applied with configure()). Every label reads these.
+  var DEFAULTS = { stars: [0.05, 0.01, 0.001], v: [0.1, 0.3, 0.5], rho: [0.1, 0.3, 0.5], eps: [0.01, 0.06, 0.14], minN: 20 };
+  var cfg = JSON.parse(JSON.stringify(DEFAULTS));
+  function configure(o) {
+    cfg = JSON.parse(JSON.stringify(DEFAULTS));
+    if (o) Object.keys(DEFAULTS).forEach(function (k) { if (o[k] != null) cfg[k] = JSON.parse(JSON.stringify(o[k])); });
+    return settings();
+  }
+  function settings() { return JSON.parse(JSON.stringify(cfg)); }
+  function defaults() { return JSON.parse(JSON.stringify(DEFAULTS)); }
+  function alpha() { return cfg.stars[0]; }
+  // Effect-size cut-offs (weak, moderate, strong) plus the end of the display scale, per test.
+  // Cramér's V cut-offs shrink with the table's smaller side, k = smaller side − 1: the two-group values over √k.
   function effectCuts(t) {
-    if (t.test === "chi-square") { var r = Math.sqrt(Math.max(1, t.k || 1)); return [0.1 / r, 0.3 / r, 0.5 / r, 0.5 / r * 5 / 3]; }
-    if (t.test === "Spearman") return [0.1, 0.3, 0.5, 0.8];
-    return [0.01, 0.06, 0.14, 0.3];
+    if (t.test === "chi-square") { var r = Math.sqrt(Math.max(1, t.k || 1)); return cfg.v.map(function (x) { return x / r; }).concat(Math.min(1, cfg.v[2] / r * 5 / 3)); }
+    if (t.test === "Spearman") return cfg.rho.concat(Math.min(1, cfg.rho[2] * 1.6));
+    return cfg.eps.concat(Math.min(1, cfg.eps[2] * 15 / 7));
   }
   function effectLabel(t) {
     var e = Math.abs(t.effect), c = effectCuts(t);
     return e < c[0] ? "negligible" : e < c[1] ? "weak" : e < c[2] ? "moderate" : "strong";
   }
-  function stars(p) { return p < 0.001 ? "***" : p < 0.01 ? "**" : p < 0.05 ? "*" : ""; }
+  function stars(p) { var s = cfg.stars; return p < s[2] ? "***" : p < s[1] ? "**" : p < s[0] ? "*" : ""; }
   // Plain reading of a p- or q-value, fixed per significance level.
-  function gloss(p) { return p < 0.001 ? "very unlikely to be chance" : p < 0.01 ? "unlikely to be chance" : p < 0.05 ? "probably not chance" : "could be chance"; }
+  function gloss(p) { var s = cfg.stars; return p < s[2] ? "very unlikely to be chance" : p < s[1] ? "unlikely to be chance" : p < s[0] ? "probably not chance" : "could be chance"; }
 
-  root.SVStats = { effectCuts: effectCuts, effectLabel: effectLabel, stars: stars, gloss: gloss, chiSquare: chiSquare, spearman: spearman, kruskal: kruskal, bh: bh, logistic: logistic, ols: ols, design: design, chi2Sf: chi2Sf, tP: tP, normP: normP, ranks: ranks };
+  root.SVStats = { configure: configure, settings: settings, defaults: defaults, alpha: alpha, effectCuts: effectCuts, effectLabel: effectLabel, stars: stars, gloss: gloss, chiSquare: chiSquare, spearman: spearman, kruskal: kruskal, bh: bh, logistic: logistic, ols: ols, design: design, chi2Sf: chi2Sf, tP: tP, normP: normP, ranks: ranks };
 })(typeof window !== "undefined" ? window : globalThis);

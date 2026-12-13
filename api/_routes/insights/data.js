@@ -39,7 +39,7 @@ export async function GET(request) {
       (SELECT MAX(received_at) FROM responses r WHERE r.enumerator_id = e.id AND r.is_test = 0) AS last
     FROM enumerators e WHERE e.form_id = ? ORDER BY e.name`, args: [formId] })).rows;
   const names = new Map(enumerators.map((e) => [e.id, e.name]));
-  const settings = (await c.execute({ sql: "SELECT targets, models FROM form_settings WHERE form_id = ?", args: [formId] })).rows[0];
+  const settings = (await c.execute({ sql: "SELECT targets, models, analysis FROM form_settings WHERE form_id = ?", args: [formId] })).rows[0];
   // AI theme groupings saved for these answers (this version or "all", test or real), by question.
   const scope = all ? "all" : String(version);
   const themes = {};
@@ -74,6 +74,7 @@ export async function GET(request) {
     enumerators: enumerators.map((e) => ({ name: e.name, active: Boolean(Number(e.active)), responses: Number(e.n), last: e.last })),
     targets: settings && settings.targets ? JSON.parse(settings.targets) : null,
     models: settings && settings.models ? JSON.parse(settings.models) : [],
+    analysis: settings && settings.analysis ? JSON.parse(settings.analysis) : null,
     themes,
   }, 200, { "cache-control": "private, no-store" });
 }

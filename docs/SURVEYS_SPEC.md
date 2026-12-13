@@ -358,6 +358,19 @@ server function.
     three 0.07 / 0.21 / 0.35, five or more 0.05 / 0.15 / 0.25). The rules live in
     `SVStats.effectCuts`, `effectLabel`, `stars` and `gloss` (insights/stats.js, unit
     tested); labels, gauges and matrix shading all read them.
+  - The values are editable per form, the same way definitions are shown: tapping a term
+    with values (Cramér's V, Spearman's ρ, ε², Significance, p, q, the minimum
+    respondents in the intro) opens its bubble with the definition, one box per value,
+    the default, Save, Reset to default and Cancel. Saved for the whole team in
+    `form_settings.analysis` (`POST /api/insights/analysis`, `analysis: null` resets;
+    returned by `insights/data`). Editable: the three significance levels (the first is
+    the significance threshold used everywhere, including the related list, verdicts and
+    models), weak / moderate / strong cut-offs for Cramér's V (two-group values, still
+    divided by √k), Spearman's ρ and ε², and the minimum respondents per test (default
+    20). The server checks the values (levels fall, between 0 and 0.2; cut-offs rise,
+    between 0 and 1; minimum a whole number 10 to 1000). Definitions are written from the
+    current values, and a term whose values were changed for the form gets a small gold
+    dot. New forms start on the defaults.
   - The associations themselves are shown, not the answers again (those are on the
     Charts tab). Association matrix: one cell per pair of questions, darker for a larger
     effect size; one colour each for positive correlation, negative correlation and

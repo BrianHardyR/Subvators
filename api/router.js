@@ -26,6 +26,7 @@ import * as publicSubmit from "./_routes/public/submit.js";
 import * as insightsData from "./_routes/insights/data.js";
 import * as insightsTargets from "./_routes/insights/targets.js";
 import * as insightsModels from "./_routes/insights/models.js";
+import * as insightsAnalysis from "./_routes/insights/analysis.js";
 import * as team from "./_routes/team/index.js";
 import * as teamUpdate from "./_routes/team/update.js";
 import * as teamBackup from "./_routes/team/backup.js";
@@ -56,6 +57,7 @@ const ROUTES = {
   "insights/data": insightsData,
   "insights/targets": insightsTargets,
   "insights/models": insightsModels,
+  "insights/analysis": insightsAnalysis,
   "team": team,
   "team/update": teamUpdate,
   "team/backup": teamBackup,

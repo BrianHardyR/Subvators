@@ -319,3 +319,18 @@
 .relkind.pos::before { background: var(--viz-main); } .relkind.neg::before { background: var(--viz-sel, var(--burgundy)); } .relkind.grp::before { background: var(--viz-grp); }
 .relgauge .stars { font-weight: 700; margin-left: 6px; letter-spacing: 1px; }
 .verdict .vdetail { color: var(--muted); font-size: 14px; }
+
+/* Terms with values a team can change: a small mark, and the same bubble with the values on tap */
+/* Only values changed for this form get a mark: a small gold dot. */
+.term.custom::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 3px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 1px var(--ink); vertical-align: super; }
+.termedit { position: fixed; z-index: 1001; box-sizing: border-box; max-width: calc(100vw - 24px); padding: 14px 16px; background: var(--white); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.18); font-size: 14px; line-height: 1.45; }
+.termedit p { margin: 0; }
+.termedit .tetitle { font-weight: 600; font-size: 15px; }
+.termedit .tedef { color: var(--muted); margin-top: 4px; }
+.termedit .tefields { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 8px; margin-top: 12px; }
+.termedit label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.termedit input { width: 100%; min-height: 44px; box-sizing: border-box; padding: 8px 10px; font: 16px var(--sans); font-variant-numeric: tabular-nums; border: 1px solid var(--line); border-radius: 8px; background: var(--white); color: var(--ink); }
+.termedit input:focus { outline: 2px solid var(--forest); outline-offset: 1px; }
+.termedit .tenote { margin-top: 10px; font-size: 13px; color: var(--muted); }
+.termedit .teacts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 12px; }

@@ -102,3 +102,59 @@ test("explain: only the results table is sent", async () => {
   assert.ok(prompt.includes("Listens daily") && !prompt.includes("secret"), "unknown fields are dropped");
   assert.equal((await post("ai/explain", { model: { rows: [] } })).status, 400);
 });
+
+test("analysis values: defaults until changed, saved per form, checked, reset, and team-only", async () => {
+  const { cleanAnalysis, DEFAULTS } = await import("../api/_routes/insights/analysis.js");
+  // Same defaults as the browser's statistics, so a new form starts identical on both sides.
+  await import("../insights/stats.js");
+  assert.deepEqual(globalThis.SVStats.defaults(), DEFAULTS);
+
+  const url = "insights/data?form=" + sample.id + "&version=1&test=1";
+  assert.equal((await (await get(url)).json()).analysis, null, "a new form uses the defaults");
+
+  const mine = { stars: [0.1, 0.05, 0.01], v: [0.1, 0.2, 0.3], rho: [0.1, 0.3, 0.5], eps: [0.01, 0.06, 0.14], minN: 30 };
+  const saved = await post("insights/analysis", { form: sample.id, analysis: mine });
+  assert.equal(saved.status, 200, await saved.clone().text());
+  assert.deepEqual((await (await get(url)).json()).analysis, mine);
+  // Saving values keeps the saved models (same settings row).
+  assert.ok(Array.isArray((await (await get(url)).json()).models));
+
+  // A partial change fills the rest from the defaults.
+  assert.deepEqual(cleanAnalysis({ v: [0.2, 0.4, 0.6] }), { ...DEFAULTS, v: [0.2, 0.4, 0.6] });
+  for (const [bad, msg] of [
+    [{ stars: [0.01, 0.05, 0.001] }, /smaller than the one before/],
+    [{ stars: [0.5, 0.01, 0.001] }, /between 0 and 0.2/],
+    [{ v: [0.3, 0.2, 0.5] }, /must rise/],
+    [{ rho: [0.1, 0.3, 1.2] }, /must rise/],
+    [{ eps: [0.01, "x", 0.14] }, /use numbers/],
+    [{ eps: [0.01, 0.06] }, /three values/],
+    [{ minN: 5 }, /10 to 1000/],
+    [{ minN: 20.5 }, /whole number/],
+  ]) {
+    const r = await post("insights/analysis", { form: sample.id, analysis: bad });
+    assert.equal(r.status, 400, JSON.stringify(bad));
+    assert.match((await r.json()).error, msg);
+  }
+  assert.deepEqual((await (await get(url)).json()).analysis, mine, "a refused change leaves the saved values alone");
+
+  assert.equal((await post("insights/analysis", { form: sample.id, analysis: null })).status, 200);
+  assert.equal((await (await get(url)).json()).analysis, null, "reset goes back to the defaults");
+  assert.equal((await post("insights/analysis", { form: "no-such-form", analysis: null })).status, 404);
+
+  const saveCookie = cookie; cookie = "";
+  assert.equal((await post("insights/analysis", { form: sample.id, analysis: mine })).status, 401);
+  cookie = saveCookie;
+});
+
+test("changed values change the labels, stars and readings in the browser statistics", async () => {
+  const S = globalThis.SVStats;
+  S.configure({ stars: [0.1, 0.05, 0.01], v: [0.1, 0.2, 0.3] });
+  assert.equal(S.alpha(), 0.1);
+  assert.equal(S.stars(0.07), "*");
+  assert.equal(S.gloss(0.03), "unlikely to be chance");
+  assert.equal(S.effectLabel({ test: "chi-square", effect: 0.25, k: 1 }), "moderate");
+  assert.equal(S.effectLabel({ test: "Spearman", effect: 0.25 }), "weak", "untouched measures keep their defaults");
+  S.configure(null);
+  assert.equal(S.stars(0.07), "");
+  assert.equal(S.effectLabel({ test: "chi-square", effect: 0.25, k: 1 }), "weak");
+});
