@@ -333,6 +333,19 @@ cache is written to IndexedDB after each change, and an interview counts as save
 write is done. Reopening the form restores the cache and carries on sending. Interviews saved by
 the app before TanStack are moved across on first open.
 
+**Publishing settings (the form page's Publishing section):** publish a version, discard a draft
+version, set a closing date and time, close now, reopen, and delete.
+- *Closing:* a closed form's link says the survey has closed and enumerator codes stop signing in.
+  Interviews *started* before the close are still accepted whenever phones send them, so offline work
+  and an interview under way at the deadline aren't lost. Publishing a new version keeps a closed
+  form closed; reopening is a deliberate step (and clears any closing date).
+- *Closing on a date:* the form counts as closed from that time, worked out on every request, so no
+  background job is needed. Phones are told the time when they open the form and stop starting
+  interviews after it, even with no signal. A phone told a form has closed remembers that offline.
+- *Deleting:* a form without real answers can be deleted by any team member. A form with real answers
+  is deleted only by an admin, only once it is closed, with its link name typed to confirm. Its
+  answers, versions, codes, search entries and AI summaries all go.
+
 **Phone safeguards (field use):** the phone saves a form for offline use the moment it first
 opens, so an enumerator who never reloads can still reopen it with no signal. Number answers are
 checked against their limits before "Next". If sending is refused for a reason waiting won't fix

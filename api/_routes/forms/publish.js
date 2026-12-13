@@ -19,7 +19,8 @@ export async function POST(request) {
   if (warnings.length && body.override !== true) return json({ error: "Check these before publishing, or publish anyway.", warnings }, 409);
   await c.batch([
     { sql: "UPDATE form_versions SET status = 'published' WHERE form_id = ? AND version = ?", args: [body.id, Number(body.version)] },
-    { sql: "UPDATE forms SET status = 'published' WHERE id = ?", args: [body.id] },
+    // A closed form stays closed (it is reopened on purpose, with forms/close).
+    { sql: "UPDATE forms SET status = CASE WHEN status = 'closed' THEN 'closed' ELSE 'published' END WHERE id = ?", args: [body.id] },
   ], "write");
   await logEvent(c, "info", "form published", { form: body.id, version: Number(body.version), by: user.email, override: body.override === true });
   return json({ ok: true, id: body.id, version: Number(body.version), status: "published" });

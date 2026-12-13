@@ -129,3 +129,12 @@ export function cleanAnswers(def, answers) {
 export function publicDefinition(def, version) {
   return { id: def.id, version, mode: def.mode, languages: def.languages, languageNames: def.languageNames || {}, title: def.title, intro: def.intro || null, questions: def.questions };
 }
+
+// A form is closed when the team closed it, or once its scheduled closing time (closes_at) has passed.
+// Worked out on every request, so a schedule needs no background job. `at` is when it closed.
+export function closedState(row, now = Date.now()) {
+  if (!row) return { closed: false, at: null };
+  if (row.status === "closed") return { closed: true, at: row.closed_at || row.closes_at || "" };
+  if (row.status === "published" && row.closes_at && Date.parse(row.closes_at) <= now) return { closed: true, at: row.closes_at };
+  return { closed: false, at: null };
+}

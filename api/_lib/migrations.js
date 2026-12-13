@@ -135,6 +135,15 @@ export const MIGRATIONS = [
       `CREATE INDEX idx_search_kind ON search_index (kind, form_id)`,
     ],
   },
+  {
+    id: 7,
+    name: "closing live forms (now or at a set time), and AI summaries tied to their form so deleting the form removes them",
+    sql: [
+      `ALTER TABLE forms ADD COLUMN closed_at TEXT`,
+      `ALTER TABLE forms ADD COLUMN closes_at TEXT`,
+      `ALTER TABLE ai_cache ADD COLUMN form_id TEXT`,
+    ],
+  },
 ];
 
 export async function migrate(client) {

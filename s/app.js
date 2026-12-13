@@ -9,6 +9,7 @@
   var form = null;
   var lang = null;
   var state = null; // the interview in progress
+  var closesAt = null; // when the team set the form to close (the phone stops starting interviews then)
 
   // ---------- small helpers ----------
   function el(tag, attrs, kids) {
@@ -59,7 +60,7 @@
   }
   function getJSON(path) {
     return fetch(path, { credentials: "same-origin" }).then(function (res) { return res.json().catch(function () { return {}; }).then(function (data) {
-      if (!res.ok) throw Object.assign(new Error(data.error || "This form isn't available."), { status: res.status });
+      if (!res.ok) throw Object.assign(new Error(data.error || "This form isn't available."), { status: res.status, data: data });
       return data;
     }); });
   }
@@ -191,6 +192,11 @@
   function refusedText(n) { return (n === 1 ? "1 interview" : n + " interviews") + " couldn't be accepted by the server. Show this message to your supervisor."; }
   function show() {
     refreshQueue();
+    if (closedNote && document.body.contains(closedNote)) {
+      var left = waitingHere().length;
+      closedNote.hidden = !left;
+      closedNote.textContent = left === 1 ? "1 interview saved on this phone is still being sent." : left + " interviews saved on this phone are still being sent.";
+    }
     if (!sendNote || !document.body.contains(sendNote)) return;
     var m = qc.getMutationCache().getAll().find(function (x) { return x.state.variables && x.state.variables.uid === lastUid; });
     var kind = !m ? "sent" : refusedM(m) ? "problem" : m.state.status === "error" ? "problem" : m.state.isPaused || !navigator.onLine ? "offline" : m.state.failureCount ? "waiting" : "sending";
@@ -219,7 +225,8 @@
         return olderCopy(url).then(function (d) { if (!d) throw new Error("This form hasn't been opened on this phone with signal yet. Open it once with signal, then it works offline."); qc.setQueryData(key, d); return d; });
       });
     }).then(function (d) {
-      form = d.form;
+      if (d.closed) return closedScreen(d); // remembered from the last time there was signal
+      form = d.form; closesAt = d.closesAt || null;
       document.getElementById("form-title").textContent = form.title[form.languages[0]];
       document.title = form.title[form.languages[0]] + " - Subvators";
       lang = load("sv-lang:" + formId) || form.languages[0];
@@ -232,7 +239,24 @@
       }
       home();
       sendAll();
-    }).catch(function (err) { screen(el("h1", { text: "Can't open the form" }), el("p", { class: "muted", text: err.message })); });
+    }).catch(function (err) {
+      if (err.status === 410) { var info = { closed: true, title: err.data.title, mode: err.data.mode }; qc.setQueryData(key, info); persist().catch(noop); return closedScreen(info); }
+      screen(el("h1", { text: "Can't open the form" }), el("p", { class: "muted", text: err.message }), waitingNote());
+      sendAll(); show();
+    });
+  }
+  function isClosed() { return !preview && closesAt && Date.parse(closesAt) <= Date.now(); }
+  // The form has closed: say so, and keep sending any interviews still saved on this phone.
+  var closedNote = null;
+  function waitingNote() { return (closedNote = el("p", { class: "note", hidden: "" })); }
+  function closedScreen(info) {
+    var title = (info && info.title) || (form && form.title[form.languages[0]]);
+    var mode = (info && info.mode) || (form && form.mode);
+    if (title) { document.getElementById("form-title").textContent = title; document.title = title + " - Subvators"; }
+    screen(el("h1", { text: "This survey has closed" }),
+      el("p", { class: "muted", text: mode === "interviewer" ? "The team has closed this form, so new interviews can't be started. Check with your supervisor." : "Thank you for your interest." }),
+      waitingNote());
+    sendAll(); show();
   }
   // A form saved for offline use by the app's previous version (the offline helper kept a copy).
   function olderCopy(url) {
@@ -272,6 +296,7 @@
   }
 
   function home() {
+    if (isClosed() && !state) return closedScreen();
     var needCode = form.mode === "interviewer" && !preview && !(load(tokenKey()) || {}).token;
     if (needCode) return signIn();
     var who = load(tokenKey());
@@ -350,6 +375,7 @@
   function save() { store(draftKey(), state); }
 
   function begin() {
+    if (!state && isClosed()) return closedScreen();
     if (!state) {
       state = { uid: uid(), version: form.version, lang: lang, started: new Date().toISOString(), answers: {}, at: 0 };
       if (form.mode === "interviewer" && navigator.geolocation) {

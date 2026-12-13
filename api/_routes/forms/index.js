@@ -2,7 +2,7 @@
 // POST /api/forms {definition}    - save a definition: creates the form, or a new draft version (team)
 import { db } from "../../_lib/db.js";
 import { requireUser } from "../../_lib/auth.js";
-import { checkDefinition } from "../../_lib/forms.js";
+import { checkDefinition, closedState } from "../../_lib/forms.js";
 import { json, error, readJson, logEvent } from "../../_lib/http.js";
 
 export async function GET(request) {
@@ -10,7 +10,7 @@ export async function GET(request) {
   const { fail } = await requireUser(request, c);
   if (fail) return error(...fail);
   const rows = (await c.execute(`
-    SELECT f.id, f.title, f.mode, f.status, f.created_at,
+    SELECT f.id, f.title, f.mode, f.status, f.closed_at, f.closes_at, f.created_at,
       (SELECT MAX(version) FROM form_versions v WHERE v.form_id = f.id) AS latest,
       (SELECT MAX(version) FROM form_versions v WHERE v.form_id = f.id AND v.status = 'published') AS published,
       (SELECT COUNT(*) FROM responses r WHERE r.form_id = f.id AND r.is_test = 0) AS responses,
@@ -19,7 +19,8 @@ export async function GET(request) {
         COALESCE((SELECT MAX(created_at) FROM form_versions v WHERE v.form_id = f.id), ''),
         COALESCE((SELECT MAX(received_at) FROM responses r WHERE r.form_id = f.id AND r.is_test = 0), '')) AS updated
     FROM forms f ORDER BY updated DESC`)).rows;
-  return json({ forms: rows.map((r) => ({ id: r.id, title: r.title, mode: r.mode, status: r.status, latest: Number(r.latest), published: r.published == null ? null : Number(r.published), responses: Number(r.responses), complete: Number(r.complete), updated: r.updated })) });
+  // status is "closed" once a scheduled closing time has passed; closedAt says when it closed.
+  return json({ forms: rows.map((r) => ({ id: r.id, title: r.title, mode: r.mode, status: closedState(r).closed ? "closed" : r.status, closedAt: closedState(r).at, closesAt: r.closes_at || null, latest: Number(r.latest), published: r.published == null ? null : Number(r.published), responses: Number(r.responses), complete: Number(r.complete), updated: r.updated })) });
 }
 
 export async function POST(request) {

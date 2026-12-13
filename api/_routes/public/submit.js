@@ -3,7 +3,7 @@
 // Returns which uids were accepted (including ones already received) and which were refused, with reasons.
 import { db } from "../../_lib/db.js";
 import { readSession, readToken } from "../../_lib/auth.js";
-import { cleanAnswers } from "../../_lib/forms.js";
+import { cleanAnswers, closedState } from "../../_lib/forms.js";
 import { json, error, readJson, clientKey, logEvent } from "../../_lib/http.js";
 
 const MAX_BATCH = 200;
@@ -21,7 +21,7 @@ export async function POST(request) {
   if (list.length > MAX_BATCH) return error(413, `Send at most ${MAX_BATCH} interviews at a time.`);
 
   const c = await db();
-  const form = (await c.execute({ sql: "SELECT mode, status FROM forms WHERE id = ?", args: [formId] })).rows[0];
+  const form = (await c.execute({ sql: "SELECT mode, status, closed_at, closes_at FROM forms WHERE id = ?", args: [formId] })).rows[0];
   if (!form) return error(404, "This form isn't available.");
 
   // Test answers come from signed-in team members previewing a form; they are kept apart from real data.
@@ -29,7 +29,11 @@ export async function POST(request) {
   if (isTest) {
     const user = await readSession(request, c);
     if (!user || user.mustReset) return error(401, "Sign in to Studio to send test answers.");
-  } else if (form.status !== "published") return error(403, "This form isn't accepting answers.");
+  } else if (form.status !== "published" && form.status !== "closed") return error(403, "This form isn't accepting answers.");
+  // A closed form still accepts interviews started before it closed (phones may send them days later,
+  // and an interview under way at the closing time can be finished).
+  const shut = closedState(form);
+  const closedAt = shut.closed && !isTest ? shut.at : null;
 
   let enumeratorId = null;
   if (form.mode === "interviewer" && !isTest) {
@@ -54,6 +58,7 @@ export async function POST(request) {
   for (const r of list) {
     const uid = String((r && r.uid) || "");
     if (!UID.test(uid)) { rejected.push({ uid, reason: "Missing or invalid id." }); continue; }
+    if (closedAt !== null) { const began = iso(r.started) || iso(r.finished); if (!began || began > closedAt) { rejected.push({ uid, reason: "The form had closed before this was started." }); continue; } }
     const version = Number(r.version);
     if (!versions.has(version)) {
       const row = (await c.execute({ sql: "SELECT definition, status FROM form_versions WHERE form_id = ? AND version = ?", args: [formId, version] })).rows[0];

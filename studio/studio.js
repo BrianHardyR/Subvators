@@ -31,6 +31,7 @@
     plus: '<path d="M12 5v14M5 12h14"/>',
     spark: '<path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z"/><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z"/>',
     chevron: '<path d="m9 6 6 6-6 6"/>',
+    stop: '<circle cx="12" cy="12" r="8.5"/><path d="M9.5 9.5h5v5h-5z"/>',
     history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
   };
   function icon(name) {
@@ -70,6 +71,7 @@
   }
   function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
   function statusOf(f) {
+    if (f.status === "closed") return { text: "Closed", live: false };
     if (!f.published) return { text: "Draft", live: false };
     if (f.latest > f.published) return { text: "Live · draft v" + f.latest, live: true };
     return { text: "Live", live: true };
@@ -382,10 +384,19 @@
     return b;
   }
 
+  var checkedFor = null;
   function renderFormDetail(id) {
     var box = $("form-detail"); box.textContent = "";
     var f = forms.find(function (x) { return x.id === id; });
-    if (!f) { if (formsLoaded) box.append(el("p", "hint", "This form wasn't found. It may have been deleted.")); else window.SVBusy.skeleton(box, "detail", 1, "Loading the form…"); return; }
+    if (!f) {
+      // Not in the list we have: it may be new (made by someone else, or a moment ago), so ask the server once.
+      if (formsLoaded && checkedFor !== id) { checkedFor = id; window.SVBusy.skeleton(box, "detail", 1, "Loading the form…");
+        refresh().then(function () { if (!$("pane-form").hidden && location.hash === "#form/" + encodeURIComponent(id)) renderFormDetail(id); });
+        return;
+      }
+      if (formsLoaded) box.append(el("p", "hint", "This form wasn't found. It may have been deleted.")); else window.SVBusy.skeleton(box, "detail", 1, "Loading the form…");
+      return;
+    }
     window.SVBusy.done(box);
     var st = statusOf(f);
     var head = el("div", "fhead");
@@ -395,28 +406,20 @@
     var err = el("p", "error"); err.hidden = true; err.setAttribute("role", "alert");
     function oops(e) { err.textContent = e.message; err.hidden = false; err.scrollIntoView({ block: "center" }); }
 
+    var live = Boolean(f.published) && f.status !== "closed";
     var grid = el("div", "actions");
-    if (f.published !== f.latest) grid.append(action("publish", "Publish version " + f.latest, function () { return publish(f, false, oops); }, { primary: true, busy: "Publishing…" }));
     grid.append(action("edit", "Edit", function () { openEditor(f.id); }));
     grid.append(action("phone", "Test on this phone", null, { href: "/s/" + encodeURIComponent(f.id) + "?preview=" + f.latest, newTab: true }));
-    if (f.published) grid.append(action("open", "Open live form", null, { href: "/s/" + encodeURIComponent(f.id), newTab: true }));
-    if (f.published) grid.append(action("share", "Share link", function () { shareLink(f, this); }));
+    if (live) grid.append(action("open", "Open live form", null, { href: "/s/" + encodeURIComponent(f.id), newTab: true }));
+    if (live) grid.append(action("share", "Share link", function () { shareLink(f, this); }));
     grid.append(action("chart", "Insights", null, { href: "/insights/" + encodeURIComponent(f.id) }));
     grid.append(action("flask", "Add 300 made-up test answers", async function () {
       try { var r = await api("/api/forms/sample-answers", { id: f.id, count: 300 }); location.href = "/insights/" + encodeURIComponent(f.id) + "?test=1&version=" + r.version; await new Promise(function () {}); }
       catch (e) { oops(e); }
     }, { busy: "Adding 300 answers…" }));
-    if (f.published && f.latest > f.published) grid.append(action("undo", "Discard draft version " + f.latest, async function () {
-      if (!window.confirm("Discard draft version " + f.latest + " of “" + f.title + "”? The live version " + f.published + " stays as it is.")) return;
-      try { await api("/api/forms/delete", { id: f.id, version: f.latest }); } catch (e) { oops(e); }
-    }, { danger: true, busy: "Discarding…" }));
-    if (!f.responses) grid.append(action("trash", "Delete form", async function () {
-      if (!window.confirm("Delete “" + f.title + "” completely? Its versions, enumerator codes and test answers are removed. This can't be undone.")) return;
-      try { await api("/api/forms/delete", { id: f.id }); location.hash = "#forms"; } catch (e) { oops(e); }
-    }, { danger: true, busy: "Deleting…" }));
-    box.append(grid, err);
+    box.append(grid, err, publishingPanel(f, live, oops));
 
-    if (f.mode === "interviewer" && f.published) {
+    if (f.mode === "interviewer" && live) {
       var sect = el("section", "panel enumerators");
       sect.append(el("h2", null, "Enumerators"));
       var wait = el("div"); sect.append(wait); window.SVBusy.skeleton(wait, "rows", 2, "Loading enumerators…");
@@ -424,6 +427,77 @@
       loadEnumerators(f, sect, oops);
     }
     setTimeout(function () { if (!$("pane-form").hidden) formGuide(f); }, 0);
+  }
+
+  // ---------- publishing: putting a form up, when it closes, taking it down, deleting it ----------
+  function when(iso) { return new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }); }
+  function localInput(iso) { // ISO time -> the value a datetime-local box shows, in this device's time
+    var d = new Date(iso), pad = function (n) { return String(n).padStart(2, "0"); };
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+  function publishingPanel(f, live, oops) {
+    var sect = el("section", "panel publishing");
+    sect.append(el("h2", null, "Publishing"));
+    var closed = f.status === "closed";
+    sect.append(el("p", "pubstate", closed
+      ? "Closed" + (f.closedAt ? " since " + when(f.closedAt) : "") + ". The link says the survey has closed and enumerator codes no longer sign in. Interviews started on phones before then are still accepted when they arrive."
+      : live ? "Live: version " + f.published + " is taking answers" + (f.closesAt ? " until " + when(f.closesAt) + ", then it closes by itself." : ".")
+      : "Not published yet. Nobody can open it until you publish it."));
+
+    var acts = el("div", "actions");
+    if (f.published !== f.latest) acts.append(action("publish", "Publish version " + f.latest, function () { return publish(f, false, oops); }, { primary: true, busy: "Publishing…" }));
+    if (f.published && f.latest > f.published) acts.append(action("undo", "Discard draft version " + f.latest, async function () {
+      if (!window.confirm("Discard draft version " + f.latest + " of “" + f.title + "”? The live version " + f.published + " stays as it is.")) return;
+      try { await api("/api/forms/delete", { id: f.id, version: f.latest }); } catch (e) { oops(e); }
+    }, { danger: true, busy: "Discarding…" }));
+    if (live) acts.append(action("stop", "Close it now", async function () {
+      if (!window.confirm("Close “" + f.title + "” now?\n\nPeople with the link will see that the survey has closed, and enumerator codes stop signing in. Interviews already started on phones are still accepted. You can reopen it at any time.")) return;
+      try { await api("/api/forms/close", { id: f.id }); } catch (e) { oops(e); }
+    }, { busy: "Closing…" }));
+    if (closed) acts.append(action("undo", "Reopen it", async function () {
+      try { await api("/api/forms/close", { id: f.id, open: true }); } catch (e) { oops(e); }
+    }, { busy: "Reopening…" }));
+    if (acts.childNodes.length) sect.append(acts);
+
+    // Closing on a date: the form counts as closed from then on, even if nobody is around to close it.
+    if (!closed) {
+      var form = el("form", "inline closeat"); form.noValidate = true;
+      var label = el("label", null, f.closesAt ? "Closes automatically on" : "Close automatically on a date"); label.htmlFor = "closes-" + f.id;
+      var input = el("input"); input.id = "closes-" + f.id; input.type = "datetime-local"; input.min = localInput(new Date(Date.now() + 60000).toISOString());
+      if (f.closesAt) input.value = localInput(f.closesAt);
+      var save = el("button", "button", f.closesAt ? "Change" : "Set closing date"); save.type = "submit"; save.dataset.busy = "Saving…";
+      form.append(label, input, save);
+      form.addEventListener("submit", async function (ev) {
+        ev.preventDefault();
+        if (!input.value) { oops(new Error("Choose the date and time it should close.")); return; }
+        window.SVBusy.button(save, true, "Saving…");
+        try { await api("/api/forms/close", { id: f.id, closesAt: new Date(input.value).toISOString() }); }
+        catch (e) { oops(e); window.SVBusy.button(save, false); }
+      });
+      sect.append(form);
+      if (f.closesAt) {
+        var clear = el("button", "link", "Remove the closing date"); clear.type = "button";
+        clear.addEventListener("click", function () { window.SVBusy.run(clear, "Removing…", api("/api/forms/close", { id: f.id, closesAt: null }).catch(oops)); });
+        sect.append(clear);
+      }
+      sect.append(el("p", "hint", "Times are in this device's time zone." + (f.published ? "" : " The date applies once the form is published.")));
+    }
+
+    // Deleting: forms without real answers go straight away; with real answers, an admin deletes a closed form.
+    var del = el("div", "deletezone");
+    if (!f.responses) del.append(action("trash", "Delete form", async function () {
+      if (!window.confirm("Delete “" + f.title + "” completely? Its versions, enumerator codes and test answers are removed. This can't be undone.")) return;
+      try { await api("/api/forms/delete", { id: f.id }); location.hash = "#forms"; } catch (e) { oops(e); }
+    }, { danger: true, busy: "Deleting…" }));
+    else if (closed && me && me.role === "admin") del.append(action("trash", "Delete form and its " + plural(f.responses, "answer", "answers"), async function () {
+      var typed = window.prompt("This permanently deletes “" + f.title + "”, its " + plural(f.responses, "real answer", "real answers") + ", enumerator codes, and anything worked out from them (search, AI summaries). It can't be undone.\n\nIf the answers might be needed, download a backup first (Team → Your data).\n\nType the form's link name to confirm: " + f.id);
+      if (typed === null) return;
+      if (typed.trim() !== f.id) { oops(new Error("The link name didn't match, so nothing was deleted.")); return; }
+      try { await api("/api/forms/delete", { id: f.id, confirm: typed.trim() }); location.hash = "#forms"; } catch (e) { oops(e); }
+    }, { danger: true, busy: "Deleting…" }));
+    else del.append(el("p", "hint", closed ? "Only an admin can delete a form that has answers." : "To delete this form and its answers, close it first. Only an admin can delete a form with answers."));
+    sect.append(del);
+    return sect;
   }
 
   async function publish(f, override, oops) {

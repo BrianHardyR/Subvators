@@ -77,13 +77,13 @@ test("the index follows changes: new answers are added and deleted forms disappe
   assert.equal(s.indexed, 1);
   assert.equal((await syncIndex(c, m.embed, m.tag)).indexed, 0); // nothing new, nothing embedded again
   assert.ok((await searchIndex(c, "queues water point", "answers", m)).some((r) => r.text.startsWith("Long queues")));
-  // Forms with real answers can't be deleted (a safeguard), so remove the made-up ones first.
+  // A live form with real answers can't be deleted (a safeguard), so remove the made-up ones first.
   await c.execute({ sql: "DELETE FROM responses WHERE form_id = ?", args: [sample.id] });
   assert.equal((await post("forms/delete", { id: sample.id })).status, 200);
-  assert.deepEqual(await searchIndex(c, "water", "all", m), []); // hidden at once, before the next sync
-  const after = await syncIndex(c, m.embed, m.tag);
-  assert.ok(after.removed > 0);
+  assert.deepEqual(await searchIndex(c, "water", "all", m), []);
+  // Deleting a form removes its index entries straight away, not at the next sync.
   assert.equal(Number((await c.execute("SELECT COUNT(*) AS n FROM search_index")).rows[0].n), 0);
+  assert.equal((await syncIndex(c, m.embed, m.tag)).indexed, 0);
 });
 
 test("wildcards in a query are plain text, and short or empty queries return nothing", async () => {

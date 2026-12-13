@@ -226,3 +226,60 @@ test("deleting: drafts and unused forms can go, forms with real answers can't", 
   const left = (await (await db()).execute("SELECT COUNT(*) AS n FROM enumerators WHERE form_id = 'throwaway'")).rows[0].n;
   assert.equal(Number(left), 0);
 });
+
+test("publishing settings: close now, close on a date, reopen, and delete a form with answers", async () => {
+  const close = await import("../api/_routes/forms/close.js");
+  const del = await import("../api/_routes/forms/delete.js");
+  const list = async () => (await (await forms.GET(req("/api/forms", undefined, admin))).json()).forms.find((f) => f.id === "closing-form");
+  const def = structuredClone(sample);
+  def.id = "closing-form"; def.mode = "self";
+  await forms.POST(req("/api/forms", { definition: def }, admin));
+  // Not live yet: nothing to close.
+  assert.equal((await close.POST(req("/api/forms/close", { id: "closing-form" }, admin))).status, 409);
+  await publish.POST(req("/api/forms/publish", { id: "closing-form", version: 1, override: true }, admin));
+  const send = (n, started) => submit.POST(req("/api/public/submit", { form: "closing-form", responses: [{ uid: uid(5000 + n), version: 1, started, finished: started, answers: full }] }));
+  const before = new Date(Date.now() - 3600e3).toISOString();
+  assert.deepEqual((await (await send(1, before)).json()).rejected, []);
+
+  // Close now: the link says so, codes stop, only interviews started before the close are accepted.
+  assert.equal((await close.POST(req("/api/forms/close", { id: "closing-form" }, admin))).status, 200);
+  const shut = await publicForm.GET(req("/api/public/form?id=closing-form"));
+  assert.equal(shut.status, 410);
+  assert.match((await shut.json()).error, /closed/);
+  assert.equal((await enumLogin.POST(req("/api/public/enumerator", { form: "closing-form", code: "abc-123" }))).status, 410);
+  assert.deepEqual((await (await send(2, before)).json()).rejected, [], "started before it closed: accepted");
+  const late = await (await send(3, new Date(Date.now() + 1000).toISOString())).json();
+  assert.match(late.rejected[0].reason, /closed before/);
+  assert.equal((await list()).status, "closed");
+  // Publishing a new version doesn't reopen it by accident.
+  await forms.POST(req("/api/forms", { definition: { ...def, title: { en: "Closing v2" } } }, admin));
+  await publish.POST(req("/api/forms/publish", { id: "closing-form", version: 2, override: true }, admin));
+  assert.equal((await list()).status, "closed");
+
+  // Reopen.
+  assert.equal((await close.POST(req("/api/forms/close", { id: "closing-form", open: true }, admin))).status, 200);
+  assert.equal((await publicForm.GET(req("/api/public/form?id=closing-form"))).status, 200);
+
+  // Close on a date: must be in the future; phones are told when; it counts as closed once the time passes.
+  assert.equal((await close.POST(req("/api/forms/close", { id: "closing-form", closesAt: before }, admin))).status, 400);
+  const at = new Date(Date.now() + 86400e3).toISOString();
+  assert.equal((await close.POST(req("/api/forms/close", { id: "closing-form", closesAt: at }, admin))).status, 200);
+  assert.equal((await list()).closesAt, at);
+  assert.equal((await (await publicForm.GET(req("/api/public/form?id=closing-form"))).json()).closesAt, at);
+  const c = await db();
+  await c.execute({ sql: "UPDATE forms SET closes_at = ? WHERE id = 'closing-form'", args: [new Date(Date.now() - 1000).toISOString()] });
+  assert.equal((await publicForm.GET(req("/api/public/form?id=closing-form"))).status, 410, "past its closing time: closed with nobody around");
+  assert.equal((await list()).status, "closed");
+
+  // Delete with real answers: not while live, only with the link name typed, and everything derived goes too.
+  await close.POST(req("/api/forms/close", { id: "closing-form", open: true }, admin));
+  assert.equal((await list()).closesAt, null, "reopening clears the schedule");
+  assert.equal((await del.POST(req("/api/forms/delete", { id: "closing-form", confirm: "closing-form" }, admin))).status, 409, "live: close it first");
+  await close.POST(req("/api/forms/close", { id: "closing-form" }, admin));
+  assert.equal((await del.POST(req("/api/forms/delete", { id: "closing-form" }, admin))).status, 400, "needs the typed link name");
+  await c.execute({ sql: "INSERT INTO ai_cache (key, kind, result, form_id) VALUES ('k-closing', 'themes', '{}', 'closing-form')" });
+  assert.equal((await del.POST(req("/api/forms/delete", { id: "closing-form", confirm: "closing-form" }, admin))).status, 200);
+  for (const [t, col] of [["responses", "form_id"], ["form_versions", "form_id"], ["enumerators", "form_id"], ["search_index", "form_id"], ["ai_cache", "form_id"], ["forms", "id"]]) {
+    assert.equal(Number((await c.execute({ sql: `SELECT COUNT(*) AS n FROM ${t} WHERE ${col} = 'closing-form'` })).rows[0].n), 0, t);
+  }
+});

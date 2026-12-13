@@ -4,6 +4,7 @@
 import { db } from "../_lib/db.js";
 import { requireUser } from "../_lib/auth.js";
 import { json, error } from "../_lib/http.js";
+import { closedState } from "../_lib/forms.js";
 
 const DAY = 86_400_000;
 const QUIET_DAYS = 3;
@@ -20,7 +21,7 @@ export async function GET(request) {
   const weekStart = localMidnight - 6 * DAY;
 
   const forms = (await c.execute(`
-    SELECT f.id, f.title, f.mode,
+    SELECT f.id, f.title, f.mode, f.status, f.closed_at, f.closes_at,
       (SELECT MAX(version) FROM form_versions v WHERE v.form_id = f.id) AS latest,
       (SELECT MAX(version) FROM form_versions v WHERE v.form_id = f.id AND v.status = 'published') AS published,
       (SELECT COUNT(*) FROM responses r WHERE r.form_id = f.id AND r.is_test = 0) AS responses,
@@ -30,14 +31,14 @@ export async function GET(request) {
         COALESCE((SELECT MAX(received_at) FROM responses r WHERE r.form_id = f.id AND r.is_test = 0), '')) AS updated,
       (SELECT targets FROM form_settings s WHERE s.form_id = f.id) AS targets
     FROM forms f ORDER BY updated DESC`)).rows.map((r) => ({
-    id: r.id, title: r.title, mode: r.mode,
+    id: r.id, title: r.title, mode: r.mode, status: closedState(r).closed ? "closed" : r.status, closesAt: r.closes_at || null,
     latest: Number(r.latest), published: r.published == null ? null : Number(r.published),
     responses: Number(r.responses), lastAnswer: r.last_answer || null, updated: r.updated,
     target: (() => { try { const t = JSON.parse(r.targets || "null"); return t && t.total ? Number(t.total) : null; } catch { return null; } })(),
   }));
 
   // Answers per local day over the last 7 days, for live forms.
-  const live = forms.filter((f) => f.published);
+  const live = forms.filter((f) => f.published && f.status !== "closed");
   const days = new Map();
   if (live.length) {
     const rows = (await c.execute({

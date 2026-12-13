@@ -39,7 +39,7 @@ export async function POST(request) {
     else {
       const { themes, note, usage } = await groupThemes({ question, texts: used.map((r) => r.t), otherOf });
       result = { themes, note };
-      await c.execute({ sql: "INSERT OR REPLACE INTO ai_cache (key, kind, result) VALUES (?, 'themes', ?)", args: [cacheKey, JSON.stringify(result)] });
+      await c.execute({ sql: "INSERT OR REPLACE INTO ai_cache (key, kind, result, form_id) VALUES (?, 'themes', ?, ?)", args: [cacheKey, JSON.stringify(result), String(body.form || "") || null] });
       await log("AI grouped answers into themes", usage, { form, question: qid, answers: used.length });
     }
     return json({

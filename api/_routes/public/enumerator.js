@@ -2,6 +2,7 @@
 import { db } from "../../_lib/db.js";
 import { checkCode, signToken } from "../../_lib/auth.js";
 import { json, error, readJson, clientKey } from "../../_lib/http.js";
+import { closedState } from "../../_lib/forms.js";
 
 // Wrong codes in 15 minutes: per address, and per form from anywhere (which also caps the work done).
 const WINDOW_MINUTES = 15;
@@ -21,6 +22,8 @@ export async function POST(request) {
   const formKey = "enumform|" + form;
   const count = async (k) => Number((await c.execute({ sql: "SELECT COUNT(*) AS n FROM login_attempts WHERE key = ? AND at > ?", args: [k, since] })).rows[0].n);
   if ((await count(key)) >= MAX_FAILURES || (await count(formKey)) >= MAX_FORM_FAILURES) return error(429, `Too many attempts. Try again in ${WINDOW_MINUTES} minutes.`);
+  const f = (await c.execute({ sql: "SELECT status, closed_at, closes_at FROM forms WHERE id = ?", args: [form] })).rows[0];
+  if (closedState(f).closed) return error(410, "This form has closed. Check with your supervisor.");
   const rows = (await c.execute({ sql: "SELECT id, name, code_hash FROM enumerators WHERE form_id = ? AND active = 1", args: [form] })).rows;
   for (const r of rows) {
     if (await checkCode(code, r.code_hash)) return json({ name: r.name, token: signToken({ kind: "enumerator", e: r.id, f: form }) });

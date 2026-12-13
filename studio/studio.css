@@ -206,6 +206,19 @@ body.sheet-open { overflow: hidden; }
 .act.danger { color: var(--burgundy); }
 .act.danger .ic { color: var(--burgundy); }
 .panel.enumerators { margin: 0; padding: 20px; border-top: 1px solid var(--line); }
+/* Publishing: whether and when the form is live, closing, deleting */
+.panel.publishing { display: grid; gap: 14px; margin: 0; padding: 20px; }
+.panel.publishing h2 { margin: 0; }
+.pubstate { margin: 0; color: var(--ink); }
+.closeat { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; align-items: end; }
+.closeat label { grid-column: 1 / -1; font-weight: 600; }
+.closeat input { min-height: 44px; padding: 8px 12px; border: 1px solid var(--ink); border-radius: var(--radius); background: var(--white); color: var(--ink); font: 16px var(--sans); }
+.closeat .button { min-height: 44px; }
+.panel.publishing > .link { justify-self: start; margin-top: -6px; }
+.panel.publishing .hint { margin: -6px 0 0; }
+.deletezone { border-top: 1px dashed var(--line); padding-top: 14px; }
+.deletezone .act { width: 100%; }
+.deletezone .hint { margin: 0; }
 .teamgrid { display: grid; gap: 20px; align-items: start; }
 
 /* floating tab bar */
