@@ -32,11 +32,17 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(fetch(e.request).catch(() => caches.match("/s")));
     return;
   }
-  // App files and fonts (all served from this site): saved copy first, then the network (and save it for next time).
+  // App code (app.js, app.css, the data library): the network first, so a phone with signal always runs the
+  // newest app with the newest forms; the saved copy when offline or after 3 seconds of a weak signal.
+  // Fonts and images rarely change: saved copy first.
   if (url.origin === location.origin && (SHELL.includes(url.pathname) || url.pathname.startsWith("/fonts/"))) {
-    e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request).then((res) => {
-      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
-      return res;
-    })));
+    const save = (res) => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); } return res; };
+    if (/\.(js|css)$/.test(url.pathname) && !url.pathname.startsWith("/fonts/")) {
+      const net = fetch(e.request).then(save);
+      const slow = new Promise((ok) => setTimeout(ok, 3000)).then(() => caches.match(e.request));
+      e.respondWith(Promise.race([net.catch(() => caches.match(e.request)), slow.then((hit) => hit || net)]).then((r) => r || net));
+      return;
+    }
+    e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request).then(save)));
   }
 });

@@ -187,6 +187,33 @@
 .relcard { background: var(--white); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: grid; gap: 6px; align-content: start; }
 .reltext { margin: 0; font-weight: 600; line-height: 1.4; }
 .relmeta { margin: 0; font-size: 13px; color: var(--muted); }
+.relbadges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 13px; color: var(--ink); }
+.reldir { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 6px; border-radius: 999px; background: var(--shade); font-weight: 600; }
+.reldir .i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.reldir.up { color: var(--viz-main, var(--forest)); }
+.reldir.down { color: var(--viz-sel, var(--burgundy)); }
+.relmeter { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.meter { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }
+.meter .seg { width: 5px; border-radius: 2px; background: var(--line); }
+.meter .seg:nth-child(1) { height: 6px; } .meter .seg:nth-child(2) { height: 10px; } .meter .seg:nth-child(3) { height: 14px; }
+.meter .seg.on { background: var(--viz-main, var(--forest)); }
+.relchart { margin: 2px 0 0; }
+.relchart figcaption { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.reltrend { display: block; width: 100%; height: auto; max-height: 96px; overflow: visible; }
+.reltrend .base { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.reltrend .line { fill: none; stroke: var(--viz-main, var(--forest)); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.reltrend .dot { fill: var(--viz-main, var(--forest)); stroke: var(--white); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.reltrend .lab { font: 11px var(--sans); fill: var(--muted); }
+.reltrend .lab.end, .reltrend .val.end { text-anchor: end; }
+.reltrend .val { font: 600 11px var(--sans); fill: var(--ink); }
+.relbars { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.relbar { display: grid; grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr) 2.8em; align-items: center; gap: 8px; font-size: 12px; }
+.relbar .rl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.relbar .rt { height: 10px; background: var(--shade); border-radius: 3px; overflow: hidden; }
+.relbar .rf { display: block; height: 100%; background: var(--viz-soft, #cfdfd2); border-radius: 3px; }
+.relbar.high .rf { background: var(--viz-main, var(--forest)); }
+.relbar.low .rf { background: color-mix(in srgb, var(--viz-main, var(--forest)) 45%, var(--white)); }
+.relbar .rv { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .relcard .link { justify-self: start; padding: 4px 0; }
 
 .saved { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }

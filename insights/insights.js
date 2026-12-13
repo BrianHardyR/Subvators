@@ -633,12 +633,20 @@
 
   function addScore(grid, q, tag) {
     // A rating runs from its own min to max (0 to 10 on older forms).
-    var lo = Number.isInteger(q.min) ? q.min : 0, hi = Number.isInteger(q.max) ? q.max : 10;
+    var qlo = Number.isInteger(q.min) ? q.min : 0, qhi = Number.isInteger(q.max) ? q.max : 10, lo = qlo, hi = qhi;
+    // With all versions together, an older version may have used another range: show every number answered.
+    D.responses.forEach(function (r) { var a = r.a[q.id]; if (typeof a === "number" && Number.isInteger(a)) { if (a < lo) lo = a; if (a > hi) hi = a; } });
     var keys = d3.range(lo, hi + 1);
     var dim = ndx.dimension(function (d) { var a = d.r.a[q.id]; return typeof a === "number" ? a : -1; });
     var base = dim.groupAll().reduceSum(function (d) { return typeof d.r.a[q.id] === "number" ? 1 : 0; });
     var mean = dim.groupAll().reduce(function (p, d) { var a = d.r.a[q.id]; if (typeof a === "number") { p.s += a; p.n++; } return p; }, function (p, d) { var a = d.r.a[q.id]; if (typeof a === "number") { p.s -= a; p.n--; } return p; }, function () { return { s: 0, n: 0 }; });
-    var entry = card(grid, tr(q.text), tag + " · rating from " + lo + " to " + hi + "; click a number to filter", { wide: true });
+    // The range changed between versions (all versions shown together): the numbers don't share a scale.
+    var mixed = D.allVersions && D.ratingRanges && D.ratingRanges[q.id];
+    var entry = card(grid, tr(q.text), tag + " · rating from " + qlo + " to " + qhi + "; click a number to filter", { wide: true });
+    if (mixed) {
+      var said = Object.keys(mixed).map(function (v) { return "version " + v + " " + mixed[v][0] + " to " + mixed[v][1]; }).join(", ");
+      entry.card.querySelector(".cardhead").append(el("p", { class: "note mixedscale", text: "This rating's range changed (" + said + "), so a number doesn't mean the same in every version and no average is shown. Pick one version above to compare like with like." }));
+    }
     entry.title = tr(q.text); entry.q = q; entry.card.dataset.q = q.id; entry.card.id = "q-" + q.id;
     var labels = {}; keys.forEach(function (k) { labels[k] = String(k); });
     var c = new dc.BarChart(entry.host).dimension(dim).group(fixedGroup(dim.group(), keys))
@@ -647,13 +655,13 @@
       .title(function (d) { return "Score " + d.key + ": " + d.value + " of " + base.value() + " (" + pct(d.value, base.value()) + ")"; });
     c.yAxis().ticks(4);
     c.ordering(function (d) { return d.key; });
-    entry.extra = function () { var m = mean.value(); return m.n ? "Average " + (m.s / m.n).toFixed(1) + " on " + lo + " to " + hi : ""; };
+    entry.extra = function () { var m = mean.value(); return m.n && !mixed ? "Average " + (m.s / m.n).toFixed(1) + " on " + qlo + " to " + qhi : ""; };
     entry.keysOf = function (d) { var a = d.r.a[q.id]; return typeof a === "number" ? a : -1; };
     entry.answeredRow = function (d) { return typeof d.r.a[q.id] === "number"; };
     entry.valueOf = function (d) { return d.r.a[q.id]; };
     entry.meanCheck = function () { return mean.value(); };
     // Groups (0-6 / 7-8 / 9-10 and the net score) are a 0-10 convention; other ranges get Summary instead.
-    registerTable(entry, c, labels, function () { return base.value(); }, { extra: lo === 0 && hi === 10 ? ["groups"] : ["summary"] });
+    registerTable(entry, c, labels, function () { return base.value(); }, { extra: mixed ? [] : lo === 0 && hi === 10 ? ["groups"] : ["summary"] });
   }
 
   function addNumber(grid, q, tag) {

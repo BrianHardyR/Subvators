@@ -331,6 +331,14 @@ server function.
     weak and have q < 0.05 are listed.
   - Each link is described in words ("33% of Female said Effective, against 22%
     overall"), with a button to open the breakdown.
+  - Each card also shows it visually: a direction badge (↗ rise together, ↘ one up
+    other down, or differs by group), 3-step meters for link strength and for evidence
+    (each with its words), and a small chart of the actual numbers - the average of one
+    question at each level of the other (trend line with its end values), group
+    averages (highest and lowest marked), or the group against everyone for one answer.
+  - A rating whose range changed between versions is left out of breakdowns, "What's
+    related" and models when all versions are shown together (its card says why; a saved
+    model using it explains instead of running); pick one version to analyse it.
 - **Models** tab:
   - Choose an outcome. For a choice question, tick which answers count as "yes" and get
     logistic regression with odds ratios. For a score or number, get linear regression.

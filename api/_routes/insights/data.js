@@ -4,6 +4,7 @@
 import { db } from "../../_lib/db.js";
 import { requireUser } from "../../_lib/auth.js";
 import { json, error } from "../../_lib/http.js";
+import { scoreMin, scoreMax } from "../../_lib/forms.js";
 
 export async function GET(request) {
   const c = await db();
@@ -47,7 +48,20 @@ export async function GET(request) {
     if (Number(t) === test && v === scope) { try { themes[key] = JSON.parse(r.result); } catch { /* skip a damaged row */ } }
   }
 
+  // With all versions together, a rating whose range changed between versions (say 1 to 5, then 0 to 10)
+  // can't be read as one scale: list each version's range so the dashboard can say so.
+  const ratingRanges = {};
+  if (all && versions.length > 1) {
+    const seen = {};
+    for (const v of (await c.execute({ sql: "SELECT version, definition FROM form_versions WHERE form_id = ? ORDER BY version", args: [formId] })).rows) {
+      let d; try { d = JSON.parse(v.definition); } catch { continue; }
+      for (const q of d.questions || []) if (q.type === "score") (seen[q.id] ||= {})[Number(v.version)] = [scoreMin(q), scoreMax(q)];
+    }
+    for (const [id, byV] of Object.entries(seen)) if (new Set(Object.values(byV).map(String)).size > 1) ratingRanges[id] = byV;
+  }
+
   return json({
+    ratingRanges,
     form: { id: form.id, title: form.title, mode: form.mode, status: form.status },
     definition: JSON.parse(defRow.definition),
     version, allVersions: all, versions, test: Boolean(test),
