@@ -85,7 +85,7 @@
       chi2 += (rows[i][j] - e) * (rows[i][j] - e) / e;
     }
     var df = (R - 1) * (C - 1);
-    return { test: "chi-square", stat: chi2, df: df, p: chi2Sf(chi2, df), n: n, effect: Math.sqrt(chi2 / (n * (Math.min(R, C) - 1))), effectName: "Cramér's V", lowExpected: small / (R * C) > 0.2 };
+    return { test: "chi-square", stat: chi2, df: df, p: chi2Sf(chi2, df), n: n, effect: Math.sqrt(chi2 / (n * (Math.min(R, C) - 1))), effectName: "Cramér's V", k: Math.min(R, C) - 1, lowExpected: small / (R * C) > 0.2 };
   }
 
   function ranks(v) {
@@ -261,5 +261,20 @@
     return { X: X, y: y, cols: cols, refs: refs, n: used.length, dropped: answers.length - used.length };
   }
 
-  root.SVStats = { chiSquare: chiSquare, spearman: spearman, kruskal: kruskal, bh: bh, logistic: logistic, ols: ols, design: design, chi2Sf: chi2Sf, tP: tP, normP: normP, ranks: ranks };
+  // Effect-size cut-offs (weak, moderate, strong) plus the end of the display scale, per test (Cohen).
+  // Cramér's V cut-offs shrink with the table's smaller side, k = smaller side − 1: 0.1, 0.3, 0.5 over √k.
+  function effectCuts(t) {
+    if (t.test === "chi-square") { var r = Math.sqrt(Math.max(1, t.k || 1)); return [0.1 / r, 0.3 / r, 0.5 / r, 0.5 / r * 5 / 3]; }
+    if (t.test === "Spearman") return [0.1, 0.3, 0.5, 0.8];
+    return [0.01, 0.06, 0.14, 0.3];
+  }
+  function effectLabel(t) {
+    var e = Math.abs(t.effect), c = effectCuts(t);
+    return e < c[0] ? "negligible" : e < c[1] ? "weak" : e < c[2] ? "moderate" : "strong";
+  }
+  function stars(p) { return p < 0.001 ? "***" : p < 0.01 ? "**" : p < 0.05 ? "*" : ""; }
+  // Plain reading of a p- or q-value, fixed per significance level.
+  function gloss(p) { return p < 0.001 ? "very unlikely to be chance" : p < 0.01 ? "unlikely to be chance" : p < 0.05 ? "probably not chance" : "could be chance"; }
+
+  root.SVStats = { effectCuts: effectCuts, effectLabel: effectLabel, stars: stars, gloss: gloss, chiSquare: chiSquare, spearman: spearman, kruskal: kruskal, bh: bh, logistic: logistic, ols: ols, design: design, chi2Sf: chi2Sf, tP: tP, normP: normP, ranks: ranks };
 })(typeof window !== "undefined" ? window : globalThis);

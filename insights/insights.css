@@ -185,11 +185,14 @@
 
 .related { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
 .relcard { background: var(--white); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: grid; gap: 6px; align-content: start; }
-.reltext { margin: 0; font-weight: 600; line-height: 1.4; }
-.relmeta { margin: 0; font-size: 13px; color: var(--muted); }
+.relhead { display: grid; gap: 4px; }
+.relfind { margin: 0; font-weight: 600; font-size: 18px; line-height: 1.4; text-wrap: pretty; }
+.relpair { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
+.relmeta { margin: 4px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.5; color: var(--muted); }
 .relgauge { display: grid; gap: 6px; }
 .ghead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; font-size: 14px; }
-.gev { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.gev { font-size: 14px; color: var(--muted); }
+.relgauge .ghead + .ghead { margin-top: 10px; }
 .meter { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
 .meter .seg { width: 4px; border-radius: 2px; background: var(--line); }
 .meter .seg:nth-child(1) { height: 5px; } .meter .seg:nth-child(2) { height: 8px; } .meter .seg:nth-child(3) { height: 12px; }
@@ -314,5 +317,5 @@
 .relkind { font-size: 13px; font-weight: 600; text-transform: none; margin-bottom: 2px; }
 .relkind::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
 .relkind.pos::before { background: var(--viz-main); } .relkind.neg::before { background: var(--viz-sel, var(--burgundy)); } .relkind.grp::before { background: var(--viz-grp); }
-.reldetail { display: block; font-size: 14px; color: var(--muted, #555); margin-top: 4px; }
-.gev .stars { font-weight: 700; margin-left: 6px; letter-spacing: 1px; }
+.relgauge .stars { font-weight: 700; margin-left: 6px; letter-spacing: 1px; }
+.verdict .vdetail { color: var(--muted); font-size: 14px; }

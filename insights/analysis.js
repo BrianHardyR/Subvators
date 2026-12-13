@@ -39,8 +39,7 @@
   function short(s, n) { s = String(s || ""); n = n || 60; return s.length > n ? s.slice(0, n - 1) + "…" : s; }
   function fmtP(p) { return p < 0.001 ? "p < 0.001" : "p = " + p.toFixed(3); }
   function evidence(p) { return p < 0.05 ? "significant" : "not significant"; }
-  // Conventional significance stars: * below 0.05, ** below 0.01, *** below 0.001.
-  function stars(p) { return p < 0.001 ? "***" : p < 0.01 ? "**" : p < 0.05 ? "*" : ""; }
+  var stars = S.stars;
 
   // ---------- standard terms, each with a short definition ----------
   var GLOSSARY = {
@@ -48,9 +47,9 @@
     "Negative correlation": "As one answer increases, the other tends to decrease.",
     "Association": "The answers to one question are distributed differently across the groups of the other. An association has no direction.",
     "Difference between groups": "A number or rating differs between the groups of a question (tested on ranks, not only the mean).",
-    "Effect size": "How large an association is, separate from how many people answered. Labelled weak, moderate or strong using common cut-offs for each measure.",
+    "Effect size": "How large an association is, separate from how many people answered. Labelled negligible, weak, moderate or strong using Cohen's cut-offs for each measure.",
     "Spearman's ρ": "Spearman's rank correlation (rho), from −1 to +1. 0 means no monotonic relationship. Around ±0.1 is weak, ±0.3 moderate, ±0.5 strong.",
-    "Cramér's V": "Strength of association between two categorical questions, from 0 (none) to 1 (complete). Here 0.1 is weak, 0.2 moderate, 0.3 strong.",
+    "Cramér's V": "Strength of association between two categorical questions, from 0 (none) to 1 (complete). Cut-offs follow the table's size (Cohen): 0.1, 0.3 and 0.5 when one question has two groups, lower for bigger tables.",
     "ε²": "Epsilon-squared: the share of variation in ranks explained by the groups, from 0 to 1. Around 0.01 is weak, 0.06 moderate, 0.14 strong.",
     "Spearman correlation": "A test of whether two ordered questions or numbers rise or fall together, using ranks.",
     "Chi-square test": "χ² test of independence: tests whether the answers to two categorical questions are unrelated.",
@@ -58,7 +57,7 @@
     "p": "p-value: the probability of a result at least this large if there were truly no association. Below 0.05 is conventionally called significant.",
     "q": "q-value: the p-value adjusted for testing many pairs at once (Benjamini–Hochberg false discovery rate). Below 0.05 is called significant.",
     "Benjamini–Hochberg correction": "Adjusts p-values when many tests are run, so that among results called significant only about 5% are expected to be false positives.",
-    "Significance": "* q < 0.05, ** q < 0.01, *** q < 0.001. More stars: less likely to be chance.",
+    "Significance": "*** q < 0.001, very unlikely to be chance. ** q < 0.01, unlikely to be chance. * q < 0.05, probably not chance. No stars: could be chance.",
     "n": "Number of respondents who answered both questions.",
     "Standardized residual": "The cell where the observed count is furthest above what independence would predict: the combination that stands out most.",
     "Association matrix": "Every pair of questions in a grid. Colour shows the kind of association and its depth the effect size; blank cells are not significant.",
@@ -100,12 +99,32 @@
     if (r.bottom < 0 || r.top > innerHeight) hideTip(); else showTip(tipFor);
   }, { passive: true });
   function frag(parts) { var f = document.createDocumentFragment(); parts.forEach(function (x) { f.append(typeof x === "string" ? document.createTextNode(x) : x); }); return f; }
-  function strength(t) {
-    var e = t.effect;
-    if (t.test === "chi-square") return e < 0.1 ? "very weak" : e < 0.2 ? "weak" : e < 0.3 ? "moderate" : "strong";
-    if (t.test === "Spearman") return e < 0.1 ? "very weak" : e < 0.3 ? "weak" : e < 0.5 ? "moderate" : "strong";
-    return e < 0.01 ? "very weak" : e < 0.06 ? "weak" : e < 0.14 ? "moderate" : "strong";
+  // Labels come from SVStats so every form, tab and table size uses the same rules.
+  var cutsFor = S.effectCuts, strength = S.effectLabel, gloss = S.gloss;
+  function times(r) {
+    var h = Math.round(r * 2) / 2;
+    return h === 1.5 ? "one and a half times" : h === 2 ? "twice" : (h % 1 ? h.toFixed(1) : String(h)) + " times";
   }
+  // The finding in one sentence, built only from the test's own numbers and the questions' labels.
+  // Every answer is named with its question so the sentence stands on its own.
+  function finding(t) {
+    var d = t.detail || {}, pc = function (x) { return Math.round(x * 100) + "%"; }, Q = function (v) { return "“" + short(v.label, 48) + "”"; };
+    if (t.test === "chi-square" && d.cell) {
+      var c = d.cell, ratio = c.overall > 0 ? c.inGroup / c.overall : 0;
+      var how = ratio >= 1.25 ? "about " + times(ratio) + " as likely as average" : "more likely than average";
+      return "Respondents who answered “" + short(c.group, 40) + "” to " + Q(t.a) + " were " + how + " to answer “" + short(c.answer, 40) + "” to " + Q(t.b) + " (" + pc(c.inGroup) + " vs " + pc(c.overall) + " overall).";
+    }
+    if (t.test === "Kruskal-Wallis" && d.high) {
+      var hi = "“" + short(labelOf(d.cat, d.high.k), 40) + "”", lo = "“" + short(labelOf(d.cat, d.low.k), 40) + "”";
+      return d.groups === 2
+        ? "Respondents who answered " + hi + " to " + Q(d.cat) + " had a higher mean for " + Q(d.num) + " than those who answered " + lo + ": " + d.high.m.toFixed(1) + " against " + d.low.m.toFixed(1) + "."
+        : "Respondents who answered " + hi + " to " + Q(d.cat) + " had the highest mean for " + Q(d.num) + " (" + d.high.m.toFixed(1) + "), and those who answered " + lo + " the lowest (" + d.low.m.toFixed(1) + ").";
+    }
+    if (t.test === "Spearman") return "Respondents who gave higher answers to " + Q(t.a) + " tended to give " + (t.rho > 0 ? "higher" : "lower") + " answers to " + Q(t.b) + ".";
+    return "The answers to " + Q(t.a) + " and " + Q(t.b) + " are associated.";
+  }
+
+
   function levelsIn(v, recs) {
     var seen = {};
     recs.forEach(function (r) { var k = v.get(r); if (k != null) seen[k] = (seen[k] || 0) + 1; });
@@ -141,7 +160,7 @@
         t = S.kruskal(keys.map(function (k) { return groups[k]; }));
         if (t) {
           var means = keys.map(function (k) { return { k: k, m: avg(groups[k]), n: groups[k].length }; }).sort(function (x, y) { return y.m - x.m; });
-          detail = { high: means[0], low: means[means.length - 1], cat: cat, num: num };
+          detail = { high: means[0], low: means[means.length - 1], groups: means.length, cat: cat, num: num };
         }
       }
     }
@@ -165,18 +184,15 @@
     });
     return best ? { cell: best } : {};
   }
-  // The pair, then the standard detail for its test.
+  // The finding as the title, then the question pair and, for chi-square, the cell it comes from.
   function describe(t) {
-    var A = short(t.a.label, 70), B = short(t.b.label, 70), p = X.el("p", { class: "reltext" });
-    p.append("“" + A + "” × “" + B + "”");
+    var wrap = X.el("div", { class: "relhead" }, [X.el("p", { class: "relfind", text: finding(t) }),
+      X.el("p", { class: "relpair", text: "“" + short(t.a.label, 70) + "” × “" + short(t.b.label, 70) + "”" })]);
     var d = t.detail || {};
-    if (t.test === "chi-square" && d.cell) {
-      p.append(X.el("span", { class: "reldetail" }, [frag(["Largest ", term("standardized residual", "Standardized residual"), ": " + d.cell.group + " × " + d.cell.answer + ", " + Math.round(d.cell.inGroup * 100) + "% against " + Math.round(d.cell.overall * 100) + "% overall."])]));
-    } else if (t.test === "Kruskal-Wallis" && d.high) {
-      p.append(X.el("span", { class: "reldetail", text: "Highest mean: " + labelOf(d.cat, d.high.k) + " (" + d.high.m.toFixed(1) + "). Lowest mean: " + labelOf(d.cat, d.low.k) + " (" + d.low.m.toFixed(1) + ")." }));
-    }
-    return p;
+    if (t.test === "chi-square" && d.cell) wrap.append(X.el("p", { class: "relpair" }, [frag(["Largest ", term("standardized residual", "Standardized residual"), ": " + d.cell.group + " × " + d.cell.answer + "."])]));
+    return wrap;
   }
+
 
 
   // ---------- tabs ----------
@@ -274,8 +290,10 @@
     if (multi) return X.el("p", { class: "verdict" , text: "Several answers were allowed, so no single test applies. Compare the percentages." });
     if (!t) return X.el("p", { class: "verdict", text: "Too few respondents in these groups to test the difference." });
     var p = X.el("p", { class: "verdict" + (t.p < 0.05 ? " sig" : "") });
-    p.append(X.el("strong", { text: t.p < 0.05 ? "Significant " + stars(t.p) + " " : "Not significant " }),
-      frag(["(", term(TEST_TERM[t.test] || t.test), ", ", term("p"), " " + fmtP(t.p).replace(/^p /, "") + "). ", term("Effect size"), ": " + strength(t) + " (", term(EFFECT_TERM[t.effectName] || t.effectName), " " + t.effect.toFixed(2) + ")."]));
+    var sig = t.p < 0.05;
+    p.append(X.el("strong", { text: (sig ? "Significant " + stars(t.p) + ", " : "Not significant, ") + gloss(t.p) + ". " }),
+      frag([(sig ? finding(t) + " " : ""), term("Effect size"), ": " + strength(t) + " (", term(EFFECT_TERM[t.effectName] || t.effectName), " " + (t.test === "Spearman" ? t.rho : t.effect).toFixed(2) + "). ",
+        X.el("span", { class: "vdetail" }, [frag([term(TEST_TERM[t.test] || t.test), ", ", term("p"), " " + fmtP(t.p).replace(/^p /, "") + "."])])]));
     if (t.lowExpected) p.append(document.createTextNode(" Some groups are small, so treat this with care."));
     return p;
   }
@@ -294,7 +312,7 @@
     }
     var qs = S.bh(tests.map(function (t) { return t.p; }));
     tests.forEach(function (t, k) { t.q = qs[k]; });
-    var found = tests.filter(function (t) { return t.q < 0.05 && strength(t) !== "very weak"; }).sort(function (a, b) { return a.q - b.q || b.effect - a.effect; });
+    var found = tests.filter(function (t) { return t.q < 0.05 && strength(t) !== "negligible"; }).sort(function (a, b) { return a.q - b.q || b.effect - a.effect; });
     box.append(
       X.el("h2", { text: "What's related" }),
       X.el("p", { class: "lead" }, [frag(["Every pair of questions was tested on the " + recs.length + " respondents matching your filters (" + tests.length + " tests). P-values are adjusted for multiple comparisons with the ", term("Benjamini–Hochberg correction"), " and shown as ", term("q"), "-values; only significant associations (q < 0.05) with at least a weak ", term("effect size", "Effect size"), " are listed. ", term("Correlation does not imply causation"), "."])])
@@ -306,7 +324,7 @@
       var li = X.el("li", { class: "relcard", id: "rel-" + t.a.id + "-" + t.b.id });
       var kind = t.test === "Spearman" ? (t.rho > 0 ? "Positive correlation" : "Negative correlation") : t.test === "chi-square" ? "Association" : "Difference between groups";
       li.append.apply(li, [X.el("div", { class: "relkind " + (t.test === "Spearman" ? (t.rho > 0 ? "pos" : "neg") : "grp") }, [term(kind)]), describe(t), relGauge(t),
-        X.el("p", { class: "relmeta" }, [frag([term(TEST_TERM[t.test] || t.test), " · ", term(EFFECT_TERM[t.effectName] || t.effectName), " = " + (t.test === "Spearman" ? t.rho : t.effect).toFixed(2) + " · ", term("q"), " " + fmtP(t.q).replace(/^p /, "") + " · ", term("n"), " = " + t.n])])]);
+        X.el("p", { class: "relmeta" }, [frag([term(TEST_TERM[t.test] || t.test), " · ", term(EFFECT_TERM[t.effectName] || t.effectName), " = " + (t.test === "Spearman" ? t.rho : t.effect).toFixed(2) + " · ", term("q"), " " + fmtP(t.q).replace(/^p /, "") + " · " + t.n + " respondents"])])]);
       var cat = [t.a, t.b].find(function (v) { return v.kind === "category" && (v.order || []).length <= 12; });
       var other = cat === t.a ? t.b : t.a;
       if (cat && other.q) {
@@ -324,9 +342,8 @@
   // ---------- visuals on each "What's related" card ----------
   // How strong a link is, on one scale for every test: each test's own weak / moderate / strong cut-offs
   // (see strength()) sit at the same places, so cards can be compared. 0 = no link, 1 = at or past "max".
-  var CUTS = { "chi-square": [0.1, 0.2, 0.3, 0.5], Spearman: [0.1, 0.3, 0.5, 0.8], "Kruskal-Wallis": [0.01, 0.06, 0.14, 0.3] };
   function position(t) {
-    var c = CUTS[t.test] || CUTS["Kruskal-Wallis"], e = Math.abs(t.test === "Spearman" ? t.rho : t.effect), stops = [0].concat(c);
+    var c = cutsFor(t), e = Math.abs(t.test === "Spearman" ? t.rho : t.effect), stops = [0].concat(c);
     for (var i = 1; i < stops.length; i++) if (e < stops[i]) return (i - 1 + (e - stops[i - 1]) / (stops[i] - stops[i - 1])) / 4;
     return 1;
   }
@@ -346,8 +363,9 @@
     var labels = X.el("div", { class: "glabels" }, signed
       ? [X.el("span", { text: "Strong negative" }), X.el("span", { text: "0" }), X.el("span", { text: "Strong positive" })]
       : [X.el("span", { text: "None" }), X.el("span", { text: "Weak" }), X.el("span", { text: "Moderate" }), X.el("span", { text: "Strong" })]);
-    var head = X.el("div", { class: "ghead" }, [X.el("strong", {}, [frag([term("Effect size"), ": " + st])]), X.el("span", { class: "gev" }, [term("Significance"), X.el("span", { class: "stars", "aria-label": "q " + fmtP(t.q).replace(/^p /, ""), text: stars(t.q) })])]);
-    return X.el("div", { class: "relgauge" }, [head, g, labels]);
+    var sig = X.el("div", { class: "ghead" }, [X.el("strong", {}, [term("Significance"), X.el("span", { class: "stars", "aria-label": "q " + fmtP(t.q).replace(/^p /, ""), text: stars(t.q) })]), X.el("span", { class: "gev", text: cap(gloss(t.q)) })]);
+    var head = X.el("div", { class: "ghead" }, [X.el("strong", {}, [frag([term("Effect size"), ": " + st])])]);
+    return X.el("div", { class: "relgauge" }, [sig, head, g, labels]);
   }
 
   function shortQ(v) { if (!v.q) return v.label; var i = X.D.definition.questions.indexOf(v.q); return "Q" + (i + 1); }
@@ -368,7 +386,7 @@
       qsv.slice(0, -1).forEach(function (col, j) {
         if (j >= i) { tr.append(X.el("td", { class: "off" })); return; }
         var t = find(row, col), td = X.el("td");
-        if (t && t.q < 0.05 && strength(t) !== "very weak") {
+        if (t && t.q < 0.05 && strength(t) !== "negligible") {
           var pos = position(t), kind = t.test === "Spearman" ? (t.rho > 0 ? "pos" : "neg") : "grp";
           var b = X.el("button", { type: "button", class: "cell " + kind, style: "--s:" + Math.max(0.18, pos).toFixed(2), title: shortQ(row) + " × " + shortQ(col) + ": " + (kind === "pos" ? "positive correlation" : kind === "neg" ? "negative correlation" : "association") + ", effect size " + strength(t) + ", q " + fmtP(t.q).replace(/^p /, "") });
           b.setAttribute("aria-label", b.title);

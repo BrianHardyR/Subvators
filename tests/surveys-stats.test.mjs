@@ -60,3 +60,26 @@ test("rows with missing answers are left out, and duplicate predictors are expla
   const X = [[1, 1, 1], [1, 0, 0], [1, 1, 1], [1, 0, 0]];
   assert.throws(() => S.ols(X.concat([[1, 1, 1]]), [1, 2, 3, 4, 5]), /same information/);
 });
+
+test("effect-size labels follow Cohen's cut-offs, with Cramér's V scaled to the table size", () => {
+  // Two groups (k = 1): 0.1 / 0.3 / 0.5
+  assert.equal(S.effectLabel({ test: "chi-square", effect: 0.40, k: 1 }), "moderate");
+  assert.equal(S.effectLabel({ test: "chi-square", effect: 0.50, k: 1 }), "strong");
+  assert.equal(S.effectLabel({ test: "chi-square", effect: 0.09, k: 1 }), "negligible");
+  // Smaller side of three (k = 2): 0.071 / 0.212 / 0.354
+  assert.equal(S.effectLabel({ test: "chi-square", effect: 0.36, k: 2 }), "strong");
+  assert.equal(S.effectLabel({ test: "chi-square", effect: 0.20, k: 2 }), "weak");
+  // Five or more (k = 4): 0.05 / 0.15 / 0.25
+  assert.equal(S.effectLabel({ test: "chi-square", effect: 0.26, k: 4 }), "strong");
+  // The test result carries k, so a real table gets the right cut-offs
+  assert.equal(S.chiSquare([[30, 10, 5], [10, 30, 5]]).k, 1);
+  assert.equal(S.chiSquare([[10, 5, 5], [5, 10, 5], [5, 5, 10]]).k, 2);
+  assert.equal(S.effectLabel({ test: "Spearman", effect: 0.37 }), "moderate");
+  assert.equal(S.effectLabel({ test: "Kruskal-Wallis", effect: 0.27 }), "strong");
+  assert.equal(S.effectLabel({ test: "Kruskal-Wallis", effect: 0.005 }), "negligible");
+});
+
+test("significance stars and plain readings are fixed per level", () => {
+  assert.deepEqual([0.0005, 0.005, 0.03, 0.2].map(S.stars), ["***", "**", "*", ""]);
+  assert.deepEqual([0.0005, 0.005, 0.03, 0.2].map(S.gloss), ["very unlikely to be chance", "unlikely to be chance", "probably not chance", "could be chance"]);
+});

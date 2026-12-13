@@ -321,15 +321,15 @@ server function.
 - **Break down by** (filter bar): every chart gets a crosstab by the chosen question,
   language or enumerator. For several-answer questions the cells are column
   percentages. For scores and numbers it shows averages and medians. Each crosstab ends
-  with a verdict line in standard terms (significant or not with stars, test, p, effect
-  size label and measure) and warns when
+  with a verdict line: significant or not with stars and a plain reading, the finding
+  sentence when significant, then effect size label and measure, test and p and warns when
   groups are small.
 - **What's related** tab:
   - Every pair of questions is tested. The test depends on the pair: chi-square for two
     unordered choices, Spearman for ordered answers and numbers, Kruskal–Wallis for a
     number against an unordered choice.
   - p-values are adjusted with the Benjamini–Hochberg correction and shown as q-values.
-    Only significant associations (q < 0.05) with at least a weak effect size are listed.
+    Only significant associations (q < 0.05) with an effect size of at least weak are listed.
   - Standard analysis terms are used throughout (positive / negative correlation,
     association, difference between groups, effect size, Spearman's ρ, Cramér's V, ε²,
     q, n, significance stars, standardized residual, association matrix). Each is a
@@ -338,9 +338,26 @@ server function.
     Charts-tab verdict lines and the Models table (coefficient or odds ratio with 95%
     confidence interval, p with stars).
   - Each card: its kind (positive correlation, negative correlation, association,
-    difference between groups), the pair "A × B", then the largest standardized residual
-    (chi-square) or highest and lowest mean (Kruskal–Wallis), and a "See the crosstab"
-    button.
+    difference between groups); a finding sentence as the title; the pair "A × B"; the
+    largest standardized residual (chi-square); significance stars with a plain reading;
+    effect size on its scale; then test · measure · q · respondents under a hairline; and
+    a "See the crosstab" button.
+  - Nothing is written per form. The finding sentence comes from fixed templates filled
+    with the test's own numbers and the questions' and answers' labels, each answer named
+    with its question: chi-square uses the cell with the largest standardized residual
+    ("Respondents who answered X to “A” were about twice as likely as average to answer Y
+    to “B” (29% vs 15% overall)"; the ratio is rounded to the nearest half, below 1.25 it
+    says "more likely than average"); Kruskal–Wallis names the highest and lowest group
+    means (two groups: "higher mean … than"); Spearman says higher answers to A go with
+    higher or lower answers to B.
+  - Plain readings are fixed per level: *** very unlikely to be chance, ** unlikely to be
+    chance, * probably not chance, none could be chance.
+  - Effect-size labels (negligible, weak, moderate, strong) use Cohen's cut-offs:
+    Spearman's ρ 0.1 / 0.3 / 0.5; ε² 0.01 / 0.06 / 0.14; Cramér's V 0.1 / 0.3 / 0.5 divided
+    by √k, where k is the table's smaller side minus one (two groups 0.1 / 0.3 / 0.5,
+    three 0.07 / 0.21 / 0.35, five or more 0.05 / 0.15 / 0.25). The rules live in
+    `SVStats.effectCuts`, `effectLabel`, `stars` and `gloss` (insights/stats.js, unit
+    tested); labels, gauges and matrix shading all read them.
   - The associations themselves are shown, not the answers again (those are on the
     Charts tab). Association matrix: one cell per pair of questions, darker for a larger
     effect size; one colour each for positive correlation, negative correlation and
