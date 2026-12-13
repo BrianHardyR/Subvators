@@ -84,6 +84,15 @@ textarea { resize: vertical; line-height: 1.4; }
 .grid2 { display: grid; gap: 0 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .options { display: grid; gap: 6px; margin-top: 12px; }
 .optrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.optacts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.optacts select { width: auto; max-width: 100%; padding: 8px 10px; font-size: 15px; }
+.rating { margin-top: 12px; }
+.qtools { flex-wrap: wrap; }
+.resume { display: grid; gap: 10px; }
+.resume h2 { margin: 0; }
+.resumerow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-top: 10px; border-top: 1px solid var(--shade); }
+.resumerow .hint { margin: 2px 0 0; }
+.resumerow .row { margin: 0; align-items: center; }
 .checksrow { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 10px; align-items: center; }
 .checksrow .label, .checksrow .hint { flex-basis: 100%; margin-bottom: 0; }
 .check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 400; font-size: 15px; margin: 0; }

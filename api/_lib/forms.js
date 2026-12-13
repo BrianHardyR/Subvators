@@ -7,6 +7,9 @@ const ID = /^[a-z][a-z0-9_]{0,39}$/;
 const FORM_ID = /^[a-z0-9][a-z0-9-]{2,63}$/;
 const LANG = /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/;
 const hasOptions = (q) => q.type === "one" || q.type === "many" || q.type === "scale";
+// A rating ("score") question runs from min to max; older forms have neither and mean 0 to 10.
+export const scoreMin = (q) => (Number.isInteger(q.min) ? q.min : 0);
+export const scoreMax = (q) => (Number.isInteger(q.max) ? q.max : 10);
 
 // Returns { errors: [...], warnings: [...] }. A form with errors cannot be saved; warnings block publishing.
 export function checkDefinition(def) {
@@ -50,6 +53,15 @@ export function checkDefinition(def) {
           text(o && o.label, `${where}, option ${j + 1}`);
         });
       }
+    }
+    if (q.type === "score") {
+      // A rating runs from min to max in whole steps (0 to 10 unless set), at most 21 buttons.
+      const lo = q.min ?? 0, hi = q.max ?? 10;
+      if (!Number.isInteger(lo) || !Number.isInteger(hi) || lo < 0 || hi > 100) err(`${where}: a rating's ends must be whole numbers from 0 to 100.`);
+      else if (hi <= lo) err(`${where}: a rating's highest number must be above its lowest.`);
+      else if (hi - lo > 20) err(`${where}: a rating can have at most 21 numbers to pick from.`);
+      if (q.lowLabel != null) text(q.lowLabel, `${where}, label for the lowest number`);
+      if (q.highLabel != null) text(q.highLabel, `${where}, label for the highest number`);
     }
     if (q.type === "number") {
       if (q.min != null && typeof q.min !== "number") err(`${where}: min must be a number.`);
@@ -109,8 +121,8 @@ export function cleanAnswers(def, answers) {
       if (a !== "yes" && a !== "no") return { error: `${q.id} must be yes or no.` };
       clean[q.id] = a;
     } else if (q.type === "score") {
-      const n = Number(a);
-      if (!Number.isInteger(n) || n < 0 || n > 10) return { error: `${q.id} must be a whole number from 0 to 10.` };
+      const n = Number(a), lo = scoreMin(q), hi = scoreMax(q);
+      if (!Number.isInteger(n) || n < lo || n > hi) return { error: `${q.id} must be a whole number from ${lo} to ${hi}.` };
       clean[q.id] = n;
     } else if (q.type === "number") {
       const n = Number(a);

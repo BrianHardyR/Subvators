@@ -1,6 +1,6 @@
 // Keeps the form app usable without signal by caching its files. Forms and unsent interviews are kept
 // by the app itself, in its TanStack Query cache saved on the phone (see app.js).
-const CACHE = "sv-forms-v8";
+const CACHE = "sv-forms-v9";
 // Forms saved by earlier versions of this helper. Never deleted: the app reads a form from here if the
 // phone has no other copy (see olderCopy in app.js).
 const FORMS = "sv-saved-forms";

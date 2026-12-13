@@ -33,7 +33,7 @@ p { margin: 0; }
 .choice[aria-checked=true] .mark { background: var(--forest); border-color: var(--forest); }
 .choice[aria-checked=true] .mark::after { content: ""; width: 10px; height: 10px; background: var(--white); border-radius: inherit; }
 .choice.multi[aria-checked=true] .mark::after { width: 6px; height: 11px; background: none; border: solid var(--white); border-width: 0 3px 3px 0; border-radius: 0; transform: rotate(45deg) translate(-1px, -1px); }
-.scores { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.scores { display: grid; grid-template-columns: repeat(var(--cs, 6), minmax(0, 1fr)); gap: 8px; }
 .scores .choice { justify-content: center; padding: 0; font-weight: 600; min-height: 52px; }
 .scores .choice .mark { display: none; }
 .scores .choice[aria-checked=true] { background: var(--forest); color: var(--white); }
@@ -53,7 +53,7 @@ textarea { min-height: 140px; resize: vertical; }
 .done-mark::after { content: ""; position: absolute; left: 20px; top: 12px; width: 13px; height: 24px; border: solid var(--white); border-width: 0 4px 4px 0; transform: rotate(45deg); }
 .langs { display: flex; flex-wrap: wrap; gap: 8px; }
 .langs .choice { width: auto; min-height: 44px; }
-@media (min-width: 420px) { .scores { grid-template-columns: repeat(11, minmax(0, 1fr)); } .scores .choice { min-height: 48px; font-size: 15px; } }
+@media (min-width: 420px) { .scores { grid-template-columns: repeat(var(--cl, 11), minmax(0, 1fr)); } .scores .choice { min-height: 48px; font-size: 15px; } }
 
 /* First-visit "how this works" card on the start screen */
 .howto { border: 1px solid var(--line); border-left: 4px solid var(--gold); border-radius: var(--radius); padding: 14px 16px 6px; background: var(--white); }

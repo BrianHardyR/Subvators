@@ -180,11 +180,11 @@
     try { await api("/api/auth/logout", {}); } catch (e) { /* signed out anyway */ }
     window.SVBusy.button(btn, false);
     $("temp-panel").hidden = true; $("code-panel").hidden = true; closeSearch(); if (window.SVGuide) window.SVGuide.stop();
-    window.SVEditor.reset(); editorHash = null; stopWatching(); window.SVData.clear(); members = []; forms = []; formsLoaded = homeLoaded = false; route(null);
+    window.SVEditor.forgetAll(); window.SVEditor.reset(); editorHash = null; stopWatching(); window.SVData.clear(); members = []; forms = []; formsLoaded = homeLoaded = false; route(null);
   });
 
   function leaveEditor() {
-    return window.SVDialog.confirm({ title: "Leave without saving?", body: "Your changes to this form haven't been saved. If you leave now, they're lost.", ok: "Leave without saving", cancel: "Keep editing", danger: true });
+    return window.SVEditor.leaveDialog();
   }
 
   // ---------- tabs ----------

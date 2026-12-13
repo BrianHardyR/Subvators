@@ -58,6 +58,21 @@ Vercel Blob is no longer needed.
 
 ## 4. Form creation (Studio)
 
+**Editing comforts.** Every change in the editor is copied to the device (after half a
+second, and at once when the tab is hidden), so a closed tab, a crash or a lost
+connection doesn't lose work. Saving to Studio removes the copy; so does signing out.
+Opening a form that has an unsaved copy asks to restore or discard it (and says if a
+newer version was saved meanwhile); unsaved new forms are listed on the New form screen
+to continue or discard. Leaving with unsaved changes asks first but no longer loses
+them. Also: Ctrl/Cmd+S saves; Enter in an answer moves to the next one (adding one at
+the end); pasting a list into an answer makes one answer per line (numbering and bullets
+removed), filling empty answers first; empty answer boxes are dropped on save when two
+or more answers remain; Duplicate copies a question below it. Ratings offer 0-10, 1-5,
+1-7, 1-10 or any other range, with optional words for each end; scales offer common
+answer sets (agreement, satisfaction, how often, quality, likelihood, importance,
+ease, listening frequency). Insights shows the rating's own range; Groups (0-6 / 7-8 /
+9-10) appear only for 0 to 10 ratings, Summary otherwise.
+
 **Studio's layout (design A, chosen December 2026).** Studio works like a phone app:
 - **Four tabs:** Home, Forms, Insights, and Team and settings. On phones they sit in a
   floating rounded bar at the bottom. From 900 px wide the bar becomes a floating rail
@@ -369,7 +384,9 @@ p-values are approximate.
 ```
 
 Question types: `one`, `many`, `text`, `number`, `scale` (labelled points),
-`score` (0 to 10), `consent`, `location`. A role (`gender`, `age`, `place`,
+`score` (a rating: whole numbers from `min` to `max`, 0 to 10 when unset; at most 21
+numbers, ends 0 to 100; optional translated `lowLabel`/`highLabel` for the two ends),
+`consent`, `location`. A role (`gender`, `age`, `place`,
 `status`) marks the questions that drive targets and breakdowns. A form can also make any
 other question a respondent detail of its own (its role is the question's short name);
 the editor's "Standard respondent detail" list is the four built-ins plus those.

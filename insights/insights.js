@@ -379,7 +379,7 @@
   // Each chart can be switched in place between the views that suit it:
   //   one-answer questions with 2-8 answers: Bars, Pie, Stacked, Table
   //   several-answer questions: Bars, Table (a pie or stack would add up to more than 100%)
-  //   0-10 scores: Bars, Groups (0-6, 7-8, 9-10), Table      numbers: Bars, Summary, Table
+  //   0-10 ratings: Bars, Groups (0-6, 7-8, 9-10), Table   other ratings and numbers: Bars, Summary, Table
   //   interviews per day: Bars, Running total, Table
   // opts: { pie: order, stack: { order, ordinal }, extra: [view ids], dim, group }
   function registerTable(entry, c, labels, baseFn, opts) {
@@ -632,11 +632,13 @@
   }
 
   function addScore(grid, q, tag) {
-    var keys = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    // A rating runs from its own min to max (0 to 10 on older forms).
+    var lo = Number.isInteger(q.min) ? q.min : 0, hi = Number.isInteger(q.max) ? q.max : 10;
+    var keys = d3.range(lo, hi + 1);
     var dim = ndx.dimension(function (d) { var a = d.r.a[q.id]; return typeof a === "number" ? a : -1; });
     var base = dim.groupAll().reduceSum(function (d) { return typeof d.r.a[q.id] === "number" ? 1 : 0; });
     var mean = dim.groupAll().reduce(function (p, d) { var a = d.r.a[q.id]; if (typeof a === "number") { p.s += a; p.n++; } return p; }, function (p, d) { var a = d.r.a[q.id]; if (typeof a === "number") { p.s -= a; p.n--; } return p; }, function () { return { s: 0, n: 0 }; });
-    var entry = card(grid, tr(q.text), tag + " · score from 0 to 10; click scores to filter", { wide: true });
+    var entry = card(grid, tr(q.text), tag + " · rating from " + lo + " to " + hi + "; click a number to filter", { wide: true });
     entry.title = tr(q.text); entry.q = q; entry.card.dataset.q = q.id; entry.card.id = "q-" + q.id;
     var labels = {}; keys.forEach(function (k) { labels[k] = String(k); });
     var c = new dc.BarChart(entry.host).dimension(dim).group(fixedGroup(dim.group(), keys))
@@ -645,12 +647,13 @@
       .title(function (d) { return "Score " + d.key + ": " + d.value + " of " + base.value() + " (" + pct(d.value, base.value()) + ")"; });
     c.yAxis().ticks(4);
     c.ordering(function (d) { return d.key; });
-    entry.extra = function () { var m = mean.value(); return m.n ? "Average " + (m.s / m.n).toFixed(1) + " out of 10" : ""; };
+    entry.extra = function () { var m = mean.value(); return m.n ? "Average " + (m.s / m.n).toFixed(1) + " on " + lo + " to " + hi : ""; };
     entry.keysOf = function (d) { var a = d.r.a[q.id]; return typeof a === "number" ? a : -1; };
     entry.answeredRow = function (d) { return typeof d.r.a[q.id] === "number"; };
     entry.valueOf = function (d) { return d.r.a[q.id]; };
     entry.meanCheck = function () { return mean.value(); };
-    registerTable(entry, c, labels, function () { return base.value(); }, { extra: ["groups"] });
+    // Groups (0-6 / 7-8 / 9-10 and the net score) are a 0-10 convention; other ranges get Summary instead.
+    registerTable(entry, c, labels, function () { return base.value(); }, { extra: lo === 0 && hi === 10 ? ["groups"] : ["summary"] });
   }
 
   function addNumber(grid, q, tag) {

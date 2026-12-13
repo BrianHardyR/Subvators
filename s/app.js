@@ -462,11 +462,15 @@
     if (q.type === "many") return choiceList(q, true, onChange);
     if (q.type === "consent") return choiceList({ id: q.id, options: [{ id: "yes", label: lang === "sw" ? "Ndiyo" : "Yes" }, { id: "no", label: lang === "sw" ? "Hapana" : "No" }] }, false, onChange);
     if (q.type === "score") {
-      var grid = el("div", { class: "scores", role: "radiogroup", "aria-labelledby": "qtext" });
-      for (var n = 0; n <= 10; n++) (function (v) {
-        grid.append(el("button", { type: "button", class: "choice", role: "radio", "aria-checked": String(state.answers[q.id] === v), "aria-label": String(v), on: { click: function () { state.answers[q.id] = v; Array.prototype.forEach.call(grid.children, function (b, i) { b.setAttribute("aria-checked", String(i === v)); }); onChange(); } } }, [el("span", { class: "mark" }), el("span", { text: String(v) })]));
+      // A rating from min to max (0 to 10 on older forms), with the form's own words for the two ends.
+      var lo = Number.isInteger(q.min) ? q.min : 0, hi = Number.isInteger(q.max) ? q.max : 10;
+      var grid = el("div", { class: "scores", role: "radiogroup", "aria-labelledby": "qtext", style: "--cs:" + (hi - lo + 1 <= 7 ? hi - lo + 1 : 6) + ";--cl:" + (hi - lo + 1 <= 11 ? hi - lo + 1 : Math.ceil((hi - lo + 1) / 2)) });
+      for (var n = lo; n <= hi; n++) (function (v) {
+        grid.append(el("button", { type: "button", class: "choice", role: "radio", "aria-checked": String(state.answers[q.id] === v), "aria-label": String(v), on: { click: function () { state.answers[q.id] = v; Array.prototype.forEach.call(grid.children, function (b, i) { b.setAttribute("aria-checked", String(i + lo === v)); }); onChange(); } } }, [el("span", { class: "mark" }), el("span", { text: String(v) })]));
       })(n);
-      return el("div", {}, [grid, el("div", { class: "ends" }, [el("span", { text: "0 Not at all" }), el("span", { text: "10 Extremely" })])]);
+      var low = tr(q.lowLabel), high = tr(q.highLabel);
+      if (!q.lowLabel && !q.highLabel && lo === 0 && hi === 10) { low = lang === "sw" ? "Hata kidogo" : "Not at all"; high = lang === "sw" ? "Sana kabisa" : "Extremely"; }
+      return el("div", {}, [grid, el("div", { class: "ends" }, [el("span", { text: lo + (low ? " " + low : "") }), el("span", { text: hi + (high ? " " + high : "") })])]);
     }
     if (q.type === "number") {
       var num = el("input", { type: "number", inputmode: "decimal", "aria-labelledby": "qtext", value: state.answers[q.id] != null ? state.answers[q.id] : "", min: q.min, max: q.max });

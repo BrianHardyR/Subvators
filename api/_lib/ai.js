@@ -67,7 +67,7 @@ const TRANSLATION_SCHEMA = {
 const FORMAT_GUIDE = `Subvators runs surveys with refugee and host communities (for example in Kakuma and Kalobeyei, Kenya, and Bidibidi, Uganda). Most interviews are read aloud by an enumerator from a phone; some forms are filled in by respondents on their own phones.
 
 The form format:
-- Question types: "one" (pick one), "many" (pick any number), "scale" (pick one from an ordered scale, options listed from lowest to highest), "score" (a 0 to 10 rating; no options), "number", "text" (free text), "consent" (yes or no; no options).
+- Question types: "one" (pick one), "many" (pick any number), "scale" (pick one from an ordered scale, options listed from lowest to highest), "score" (a rating on whole numbers, 0 to 10 unless "min" and "max" set other ends such as 1 to 5; no options), "number", "text" (free text), "consent" (yes or no; no options).
 - Ids: question and option ids start with a lowercase letter and use only lowercase letters, numbers and underscores, at most 40 characters. Make them short and meaningful (for example "listen_freq", "daily"). Question ids are unique; option ids are unique within their question.
 - "one", "many" and "scale" questions need at least two options. Other types have an empty options list.
 - "other": true adds "Other, please specify" (only for "one" and "many").
@@ -76,7 +76,7 @@ The form format:
 - "role" marks respondent details used to split results: "gender", "age", "place", "status" (refugee or host community). For another background detail worth splitting results by (for example education or household size), use the question's own id as its role. Use null otherwise.
 - "required": true unless the question is genuinely optional (open comments usually are).
 - "note": a short instruction for the enumerator (for example "Read the options aloud"), or null.
-- "min"/"max" only for "number" questions; otherwise null.
+- "min"/"max" for "number" questions (allowed range) and "score" questions (the rating's ends; null means 0 to 10); otherwise null.
 
 Good practice:
 - Plain, short, spoken language that an enumerator can read aloud and that translates well. One idea per question.
@@ -140,7 +140,7 @@ export function toQuestion(q, lang) {
   if (q.other && (q.type === "one" || q.type === "many")) out.other = true;
   if (q.showIf && q.showIf.question) out.showIf = { [slug(q.showIf.question, "")]: q.showIf.answers.map((a) => (a === "yes" || a === "no" ? a : slug(a, a))) };
   if (q.endIf && q.endIf.length) out.endIf = q.endIf.map((a) => (a === "yes" || a === "no" ? a : slug(a, a)));
-  if (q.type === "number") { if (q.min != null) out.min = q.min; if (q.max != null) out.max = q.max; }
+  if (q.type === "number" || q.type === "score") { if (q.min != null) out.min = q.min; if (q.max != null) out.max = q.max; }
   return out;
 }
 

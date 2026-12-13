@@ -2,10 +2,22 @@
 (function () {
   "use strict";
 
-  var TYPE_LABELS = { one: "One answer", many: "Several answers", scale: "Scale (ordered, lowest first)", score: "Score 0 to 10", number: "Number", text: "Written answer", consent: "Consent (yes or no)" };
+  var TYPE_LABELS = { one: "One answer", many: "Several answers", scale: "Scale (ordered, lowest first)", score: "Rating (pick a number)", number: "Number", text: "Written answer", consent: "Consent (yes or no)" };
   var ROLE_LABELS = { "": "None", gender: "Gender", age: "Age group", place: "Location", status: "Refugee or host status" };
   var LANGUAGES = [["sw", "Kiswahili"], ["ar", "Arabic"], ["pga", "Juba Arabic"], ["din", "Dinka"], ["nus", "Nuer"], ["bfa", "Bari"], ["keo", "Kakwa"], ["ach", "Acholi"], ["luo", "Dholuo"], ["tur", "Turkana"], ["so", "Somali"], ["am", "Amharic"], ["ti", "Tigrinya"], ["om", "Oromo"], ["rw", "Kinyarwanda"], ["rn", "Kirundi"], ["lg", "Luganda"], ["fr", "French"]];
   var hasOptions = function (q) { return q.type === "one" || q.type === "many" || q.type === "scale"; };
+  // Common rating ranges, and common ordered scales (answers listed lowest first).
+  var RANGES = [[0, 10], [1, 5], [1, 7], [1, 10]];
+  var SCALES = [
+    ["Agreement", ["Strongly disagree", "Disagree", "Neither agree nor disagree", "Agree", "Strongly agree"]],
+    ["Satisfaction", ["Very dissatisfied", "Dissatisfied", "Neither satisfied nor dissatisfied", "Satisfied", "Very satisfied"]],
+    ["How often", ["Never", "Rarely", "Sometimes", "Often", "Always"]],
+    ["Listening frequency", ["Never", "Less than once a week", "Once a week", "Several times a week", "Every day"]],
+    ["Quality", ["Very poor", "Poor", "Fair", "Good", "Very good"]],
+    ["Likelihood", ["Very unlikely", "Unlikely", "Not sure", "Likely", "Very likely"]],
+    ["Importance", ["Not at all important", "Slightly important", "Moderately important", "Very important", "Extremely important"]],
+    ["Ease", ["Very difficult", "Difficult", "Neither easy nor difficult", "Easy", "Very easy"]],
+  ];
 
   var root, onClose, onSaved;
   var st = null; // { def, version, status, notes, lang, dirty, problems }
@@ -49,7 +61,43 @@
     var hit = LANGUAGES.find(function (l) { return l[0] === code; });
     return hit ? hit[1] : code;
   }
-  function changed() { st.dirty = true; status(""); }
+  function changed() { st.dirty = true; status(""); keepSoon(); }
+
+  // ---------- kept on this device ----------
+  // Every change is copied to this device (after a short pause, and at once when the tab is hidden), so a
+  // closed tab, a crash or a dropped connection doesn't lose work. The copy is removed once the form is
+  // saved to Studio, when someone discards it, and at sign-out. Only the form itself is kept: no answers.
+  var KEEP = "sv-ed-", keepTimer = null;
+  function keepKey(id) { return KEEP + id; }
+  function keepNow() {
+    clearTimeout(keepTimer); keepTimer = null;
+    if (!st || !st.dirty || !st.def || !st.def.id) return;
+    try {
+      localStorage.setItem(keepKey(st.def.id), JSON.stringify({ def: st.def, notes: st.notes || [], lang: st.lang, base: st.version, status: st.status, savedAt: new Date().toISOString() }));
+      var s0 = root && root.querySelector("#ed-status");
+      if (s0 && !s0.textContent) status("Changes kept on this device until you save.", "muted");
+    } catch (e) { /* storage full or blocked: the leave warning still protects the work */ }
+  }
+  function keepSoon() { clearTimeout(keepTimer); keepTimer = setTimeout(keepNow, 500); }
+  function kept(id) { try { var v = JSON.parse(localStorage.getItem(keepKey(id)) || "null"); return v && v.def && v.def.id === id ? v : null; } catch (e) { return null; } }
+  function forget(id) { clearTimeout(keepTimer); keepTimer = null; try { localStorage.removeItem(keepKey(id)); } catch (e) {} }
+  function keptList() {
+    var out = [];
+    try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(KEEP) === 0) { var v = kept(k.slice(KEEP.length)); if (v) out.push(v); } } } catch (e) {}
+    return out.sort(function (a, b) { return String(b.savedAt).localeCompare(String(a.savedAt)); });
+  }
+  function when(iso) { var d = new Date(iso); return isNaN(d) ? "earlier" : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }); }
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") keepNow(); });
+  window.addEventListener("pagehide", keepNow);
+  // Ctrl+S / Cmd+S saves the draft while the editor is open.
+  document.addEventListener("keydown", function (e) {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === "s" && st && root && root.isConnected && !root.closest("[hidden]")) {
+      var b = root.querySelector(".bar .button"); if (!b) return;
+      e.preventDefault();
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); // run any rename-on-blur first
+      if (!b.disabled) b.click();
+    }
+  });
   function status(text, kind) {
     var s = root.querySelector("#ed-status");
     if (s) { s.textContent = text; s.className = "ed-status" + (kind ? " " + kind : ""); }
@@ -103,7 +151,7 @@
         var data = file ? await readBase64(file) : null;
         var r = await api("/api/ai/draft", { id: v, mode: mode.value, brief: brief.value, pdf: data });
         st = { def: r.definition, version: null, status: "new", notes: normNotes(r.notes), lang: r.definition.languages[0], dirty: true, problems: { errors: r.errors, warnings: r.warnings } };
-        render();
+        render(); keepNow();
         status("Draft ready. Read the AI comments beside the questions, edit anything, then save.", "ok");
       } catch (e) { err.textContent = e.message; err.hidden = false; }
       busy(draft, false);
@@ -114,11 +162,30 @@
       var def = { id: v, mode: mode.value, languages: ["en"], title: { en: "" }, questions: [] };
       if (mode.value === "interviewer") def.questions.push({ id: "consent", type: "consent", text: { en: "Do you agree to take part in this interview?" }, required: true, endIf: ["no"] });
       st = { def: def, version: null, status: "new", notes: [], lang: "en", dirty: true, problems: null };
-      render();
+      render(); keepNow();
     });
     root.textContent = "";
+    root.append(el("h1", { text: "New form" }));
+    // New forms that were started on this device but never saved to Studio.
+    var unsaved = keptList().filter(function (k) { return !k.base; });
+    if (unsaved.length) {
+      var list = el("div", { class: "panel resume" }, [el("h2", { text: unsaved.length === 1 ? "Unsaved form on this device" : "Unsaved forms on this device" })]);
+      unsaved.forEach(function (k) {
+        var name = (k.def.title && k.def.title[k.def.languages[0]]) || k.def.id;
+        var row = el("div", { class: "resumerow" }, [
+          el("div", {}, [el("strong", { text: name }), el("p", { class: "hint", text: "/s/" + k.def.id + " · " + (k.def.questions || []).length + " questions · last changed " + when(k.savedAt) })]),
+          el("div", { class: "row" }, [
+            el("button", { type: "button", class: "button", text: "Continue", on: { click: function () { st = { def: k.def, version: null, status: "new", notes: k.notes || [], lang: k.lang || k.def.languages[0], dirty: true, problems: null }; render(); status("Picked up where you left off. Save to keep it in Studio.", "ok"); } } }),
+            el("button", { type: "button", class: "link danger", text: "Discard", on: { click: function () {
+              window.SVDialog.confirm({ title: "Discard “" + name + "”?", body: "This form was never saved to Studio, so this removes the only copy.", ok: "Discard form", danger: true }).then(function (yes) { if (yes) { forget(k.def.id); startScreen(); } });
+            } } }),
+          ]),
+        ]);
+        list.append(row);
+      });
+      root.append(list);
+    }
     root.append(
-      el("h1", { text: "New form" }),
       el("section", { class: "panel" }, [
         field("Link name", id, "Short and can't be changed later. It becomes the end of the form's web address."),
         field("Who fills it in", mode),
@@ -356,6 +423,7 @@
       var tools = el("div", { class: "qtools" }, [
         el("button", { type: "button", class: "link", text: "Up", "aria-label": "Move question " + (i + 1) + " up", disabled: i === 0, on: { click: function () { move(i, -1); } } }),
         el("button", { type: "button", class: "link", text: "Down", "aria-label": "Move question " + (i + 1) + " down", disabled: i === def.questions.length - 1, on: { click: function () { move(i, 1); } } }),
+        el("button", { type: "button", class: "link", text: "Duplicate", "aria-label": "Duplicate question " + (i + 1), on: { click: function () { duplicate(i); } } }),
         el("button", { type: "button", class: "link danger", text: "Delete", "aria-label": "Delete question " + (i + 1), on: { click: function () {
           var users = def.questions.filter(function (x) { return x.showIf && Object.keys(x.showIf)[0] === q.id; });
           window.SVDialog.confirm({ title: "Delete question " + (i + 1) + "?", body: ((q.text || {})[main()] ? "“" + q.text[main()] + "”\n\n" : "") + (users.length ? users.length + (users.length === 1 ? " later question is" : " later questions are") + " only shown based on this one; that condition will be removed." : "You can't undo this, other than by not saving."), ok: "Delete question", danger: true }).then(function (yes) {
@@ -373,6 +441,8 @@
     if (editingOther) {
       if (q.note) card.append(field("Note for the enumerator", textInput(q, "note", { optional: true })));
       (q.options || []).forEach(function (o, j) { card.append(field("Answer " + (j + 1), textInput(o, "label", { create: true }))); });
+      if (q.lowLabel) card.append(field("Words for the lowest number", textInput(q, "lowLabel", { optional: true })));
+      if (q.highLabel) card.append(field("Words for the highest number", textInput(q, "highLabel", { optional: true })));
       return card;
     }
 
@@ -383,7 +453,9 @@
       if (hasOptions(q)) { if (!q.options || q.options.length < 2) q.options = (q.options || []).concat([{ id: "o1", label: {} }, { id: "o2", label: {} }]).slice(0, Math.max(2, (q.options || []).length)); }
       else delete q.options;
       if (q.type !== "one" && q.type !== "many") delete q.other;
-      if (q.type !== "number") { delete q.min; delete q.max; }
+      if (q.type !== "number" && q.type !== "score") { delete q.min; delete q.max; }
+      if (q.type === "score" && (!Number.isInteger(q.min) || !Number.isInteger(q.max) || q.max - q.min > 20 || q.min < 0 || q.max > 100 || q.max <= q.min)) { delete q.min; delete q.max; }
+      if (q.type !== "score") { delete q.lowLabel; delete q.highLabel; }
       if (!hasOptions(q) && q.type !== "consent") delete q.endIf;
       if (q.type === "consent") q.endIf = ["no"];
       changed(); render();
@@ -411,17 +483,57 @@
           }
         } });
         input.setAttribute("aria-label", "Answer " + (j + 1));
+        // Enter goes to the next answer (adding one at the end); pasting several lines makes one answer per line.
+        input.addEventListener("keydown", function (e) {
+          if (e.key !== "Enter" || e.isComposing) return;
+          e.preventDefault();
+          input.blur();
+          if (j === q.options.length - 1) { if (!input.value.trim()) return; addAnswer(q, i, j + 1); }
+          else focusAnswer(i, j + 1);
+        });
+        input.addEventListener("paste", function (e) {
+          var text = (e.clipboardData || window.clipboardData).getData("text") || "";
+          var lines = text.split(/\r?\n/).map(function (l) { return l.replace(/^\s*(?:[-*•]|\d+[.)]|[a-z][.)])\s+/i, "").trim(); }).filter(Boolean);
+          if (lines.length < 2) return;
+          e.preventDefault();
+          // Fill this answer and any empty ones right after it, then add the rest.
+          var empty = function (x) { return !x.label || !Object.keys(x.label).some(function (l) { return String(x.label[l]).trim(); }); };
+          var at = j, rest = lines.slice();
+          while (rest.length && at < q.options.length && (at === j || empty(q.options[at]))) {
+            var opt = q.options[at]; opt.label = opt.label || {}; opt.label[main()] = rest.shift();
+            if (/^o\d+$/.test(opt.id)) { var old = opt.id; opt.id = unique(slug(opt.label[main()], old), q.options.filter(function (x) { return x !== opt; }).map(function (x) { return x.id; })); renameAnswer(q, old, opt.id); }
+            at++;
+          }
+          var taken = q.options.map(function (x) { return x.id; });
+          var extra = rest.map(function (l) { var id = unique(slug(l, "o" + (taken.length + 1)), taken); taken.push(id); var lab = {}; lab[main()] = l; return { id: id, label: lab }; });
+          q.options.splice.apply(q.options, [at, 0].concat(extra));
+          changed(); render(); focusAnswer(i, j + lines.length - 1);
+          status("Added " + (lines.length - 1) + " more answers from the pasted list.", "ok");
+        });
         opts.append(el("div", { class: "optrow" }, [input, el("button", { type: "button", class: "link danger", text: "Remove", "aria-label": "Remove answer " + (j + 1), disabled: q.options.length <= 2, on: { click: function () { q.options.splice(j, 1); renameAnswer(q, o.id, null); changed(); render(); } } })]));
       });
-      opts.append(el("button", { type: "button", class: "link", text: "Add an answer", on: { click: function () {
-        var taken = q.options.map(function (x) { return x.id; }), n = q.options.length + 1;
-        while (taken.indexOf("o" + n) >= 0) n++;
-        q.options.push({ id: "o" + n, label: {} }); changed(); render();
-        var inputs = root.querySelectorAll(".qcard")[i].querySelectorAll(".optrow input"); inputs[inputs.length - 1].focus();
-      } } }));
+      var optActs = el("div", { class: "optacts" }, [el("button", { type: "button", class: "link", text: "Add an answer", on: { click: function () { addAnswer(q, i, q.options.length); } } })]);
+      if (q.type === "scale") {
+        var preset = el("select", { "aria-label": "Fill with a common scale" }, [el("option", { value: "", text: "Use a common scale…" })].concat(SCALES.map(function (sc, k) { return el("option", { value: String(k), text: sc[0] + ": " + sc[1][0] + " … " + sc[1][sc[1].length - 1] }); })));
+        preset.addEventListener("change", function () {
+          var sc = SCALES[Number(preset.value)]; if (!sc) return;
+          var hasText = q.options.some(function (o) { return o.label && Object.keys(o.label).some(function (l) { return String(o.label[l]).trim(); }); });
+          (hasText ? window.SVDialog.confirm({ title: "Replace the answers?", body: "The " + q.options.length + " answers to this question are replaced with the " + sc[0].toLowerCase() + " scale.", list: sc[1], ok: "Replace answers" }) : Promise.resolve(true)).then(function (yes) {
+            if (!yes) { preset.value = ""; return; }
+            q.options.forEach(function (o) { renameAnswer(q, o.id, null); });
+            var taken = [];
+            q.options = sc[1].map(function (l, k) { var id = unique(slug(l, "o" + (k + 1)), taken); taken.push(id); var lab = {}; lab[main()] = l; return { id: id, label: lab }; });
+            changed(); render();
+            status("Answers set to the " + sc[0].toLowerCase() + " scale" + (st.def.languages.length > 1 ? ". Add the translations for the other languages." : ". Edit any of them."), "ok");
+          });
+        });
+        optActs.append(preset);
+      }
+      opts.append(optActs);
       card.append(opts);
     }
 
+    if (q.type === "score") card.append(ratingFields(q));
     var checks = el("div", { class: "checksrow" });
     checks.append(checkbox("Required", Boolean(q.required), function (on) { if (on) q.required = true; else delete q.required; }));
     if (q.type === "one" || q.type === "many") checks.append(checkbox("Add “Other, please specify”", Boolean(q.other), function (on) { if (on) q.other = true; else delete q.other; }));
@@ -458,6 +570,66 @@
     if (q.showIf || q.note || q.endIf) more.open = q.type !== "consent";
     card.append(more);
     return card;
+  }
+
+  // A rating's range: common ones in a menu, or any whole numbers (at most 21 buttons on the phone).
+  function ratingFields(q) {
+    var lo = Number.isInteger(q.min) ? q.min : 0, hi = Number.isInteger(q.max) ? q.max : 10;
+    var isPreset = RANGES.some(function (r) { return r[0] === lo && r[1] === hi; });
+    var range = el("select", {}, RANGES.map(function (r) { return el("option", { value: r[0] + "-" + r[1], text: r[0] + " to " + r[1] }); }).concat([el("option", { value: "custom", text: "Other range…" })]));
+    range.value = isPreset ? lo + "-" + hi : "custom";
+    var from = el("input", { type: "number", inputmode: "numeric", min: "0", max: "99", step: "1", value: lo });
+    var to = el("input", { type: "number", inputmode: "numeric", min: "1", max: "100", step: "1", value: hi });
+    var err = el("p", { class: "error", role: "alert", hidden: "" });
+    var custom = el("div", { class: "grid2", hidden: isPreset ? "" : null }, [field("From", from), field("To", to)]);
+    function set(a, b) {
+      if (a === 0 && b === 10) { delete q.min; delete q.max; } else { q.min = a; q.max = b; }
+      changed();
+    }
+    function check() {
+      var a = Number(from.value), b = Number(to.value), m = "";
+      if (from.value === "" || to.value === "" || !Number.isInteger(a) || !Number.isInteger(b)) m = "Use whole numbers.";
+      else if (a < 0 || b > 100) m = "Use numbers from 0 to 100.";
+      else if (b <= a) m = "“To” must be above “From”.";
+      else if (b - a > 20) m = "At most 21 numbers fit on a phone screen.";
+      err.textContent = m; err.hidden = !m;
+      if (!m) set(a, b);
+    }
+    from.addEventListener("input", check); to.addEventListener("input", check);
+    range.addEventListener("change", function () {
+      if (range.value === "custom") { custom.hidden = false; from.focus(); return; }
+      var r = range.value.split("-").map(Number); from.value = r[0]; to.value = r[1]; custom.hidden = true; err.hidden = true; set(r[0], r[1]);
+    });
+    var low = textInput(q, "lowLabel", { optional: true, create: true }), high = textInput(q, "highLabel", { optional: true, create: true });
+    low.setAttribute("placeholder", "e.g. Very poor"); high.setAttribute("placeholder", "e.g. Excellent");
+    return el("div", { class: "rating" }, [
+      field("Numbers to pick from", range), custom, err,
+      el("div", { class: "grid2" }, [field("Words for the lowest (optional)", low), field("Words for the highest (optional)", high)]),
+    ]);
+  }
+
+  function addAnswer(q, i, at) {
+    var taken = q.options.map(function (x) { return x.id; }), n = q.options.length + 1;
+    while (taken.indexOf("o" + n) >= 0) n++;
+    q.options.splice(at, 0, { id: "o" + n, label: {} }); changed(); render();
+    focusAnswer(i, at);
+  }
+  function focusAnswer(i, j) {
+    var c = root.querySelectorAll(".qcard")[i]; if (!c) return;
+    var inputs = c.querySelectorAll(".optrow input"); if (inputs[j]) inputs[j].focus();
+  }
+
+  // A copy goes right below, with a new short name; "only show if" is kept, end-the-form is not.
+  function duplicate(i) {
+    var qs = st.def.questions, q = qs[i];
+    var copy = JSON.parse(JSON.stringify(q));
+    copy.id = unique((q.id + "_copy").slice(0, 34), qs.map(function (x) { return x.id; }));
+    delete copy.role; // two questions can't both be the same respondent detail
+    delete copy.endIf;
+    qs.splice(i + 1, 0, copy); changed(); render();
+    var c = root.querySelectorAll(".qcard")[i + 1];
+    if (c) { c.scrollIntoView({ block: "center", behavior: "smooth" }); var t = c.querySelector("textarea"); if (t) t.focus({ preventScroll: true }); }
+    status("Copied as Q" + (i + 2) + ". Change what's different.", "ok");
   }
 
   function checkbox(label, on, set) {
@@ -540,12 +712,28 @@
   }
 
   // ---------- saving and publishing ----------
+  // Answer boxes left empty (an extra "Add an answer", or Enter on the last one) are dropped on save,
+  // as long as at least two answers remain, rather than blocking the save.
+  function dropEmptyAnswers() {
+    var dropped = 0;
+    st.def.questions.forEach(function (q) {
+      if (!hasOptions(q)) return;
+      var filled = q.options.filter(function (o) { return o.label && Object.keys(o.label).some(function (l) { return String(o.label[l]).trim(); }); });
+      if (filled.length >= 2 && filled.length < q.options.length) {
+        q.options.forEach(function (o) { if (filled.indexOf(o) < 0) renameAnswer(q, o.id, null); });
+        dropped += q.options.length - filled.length; q.options = filled;
+      }
+    });
+    return dropped;
+  }
   async function saveDraft(button) {
+    if (dropEmptyAnswers()) render(), button = root.querySelector(".bar .button");
     busy(button, true, "Saving…");
     try {
       var r = await api("/api/forms", { definition: st.def });
       var first = !st.version;
       st.version = r.version; st.status = "draft"; st.dirty = false;
+      forget(st.def.id);
       if (onSaved) onSaved(st.def.id, first);
       st.problems = { errors: [], warnings: r.warnings || [] };
       render();
@@ -575,12 +763,16 @@
 
   function close() {
     if (st && st.dirty) {
-      window.SVDialog.confirm({ title: "Leave without saving?", body: "Your changes to this form haven't been saved. If you leave now, they're lost.", ok: "Leave without saving", cancel: "Keep editing", danger: true }).then(function (yes) { if (yes) { st.dirty = false; close(); } });
+      leaveDialog().then(function (yes) { if (yes) { keepNow(); st.dirty = false; close(); } });
       return;
     }
     var id = st && st.version ? st.def.id : null;
     st = null;
     onClose(id);
+  }
+  // Leaving doesn't lose the work any more (it's kept on this device), but it isn't in Studio yet.
+  function leaveDialog() {
+    return window.SVDialog.confirm({ title: "Leave this form?", body: "Your changes aren't saved to Studio yet, so nobody else can see or use them. They're kept on this device: open this form again to pick up where you left off.", ok: "Leave", cancel: "Keep editing" });
   }
   window.addEventListener("beforeunload", function (e) { if (st && st.dirty) { e.preventDefault(); e.returnValue = ""; } });
 
@@ -598,7 +790,10 @@
     init: function (el_, hooks) { root = el_; onClose = hooks.close; onSaved = hooks.saved; },
     dirty: function () { return Boolean(st && st.dirty); },
     back: function () { close(); },
-    reset: function () { st = null; if (root) root.textContent = ""; },
+    reset: function () { keepNow(); st = null; if (root) root.textContent = ""; },
+    leaveDialog: function () { return leaveDialog(); },
+    // At sign-out: forms kept on this device go too, so the next person on a shared phone doesn't see them.
+    forgetAll: function () { st = null; keptList().forEach(function (k) { forget(k.def.id); }); },
     create: function () { st = null; startScreen(); },
     open: async function (id) {
       window.SVBusy.skeleton(root, "editor", 1, "Opening the form…");
@@ -606,6 +801,19 @@
         var r = await api("/api/forms/get?id=" + encodeURIComponent(id));
         st = { def: r.definition, version: r.version, status: r.status, notes: [], lang: r.definition.languages[0], dirty: false, problems: { errors: r.errors || [], warnings: r.warnings || [] } };
         render();
+        var k = kept(id);
+        if (k) {
+          var newer = k.base !== r.version;
+          var yes = await window.SVDialog.confirm({
+            title: "Pick up your unsaved changes?",
+            body: "You changed this form on this device on " + when(k.savedAt) + " but didn't save it to Studio.",
+            note: newer ? (k.base ? "Version " + r.version + " has been saved since you started (you were editing version " + k.base + "). Your copy replaces it when you save, so check nothing new is lost." : "The form has been saved in Studio since. Your copy replaces it when you save, so check nothing new is lost.") : "",
+            ok: "Restore my changes", cancel: "Discard them",
+          });
+          if (!st || st.def.id !== id) return; // moved on meanwhile
+          if (yes) { st.def = k.def; st.notes = k.notes || []; st.lang = k.def.languages.indexOf(k.lang) >= 0 ? k.lang : k.def.languages[0]; st.dirty = true; render(); status("Your unsaved changes are back. Save to keep them in Studio.", "ok"); }
+          else forget(id);
+        }
       } catch (e) { root.textContent = e.message; }
     },
   };

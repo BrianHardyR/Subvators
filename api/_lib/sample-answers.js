@@ -1,5 +1,5 @@
 // Made-up answers for trying the Insights dashboard before fieldwork. Always stored as test answers.
-import { isShown } from "./forms.js";
+import { isShown, scoreMin, scoreMax } from "./forms.js";
 
 function rng(seed) { let s = seed % 2147483647 || 1; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 
@@ -28,7 +28,7 @@ export function makeAnswers(def, n, { seed = Date.now(), center = [3.745, 34.855
         if (q.role && !nudged && ids.length > 1) { z = Math.min(0.999, z * 0.6 + (ids.indexOf(a) / (ids.length - 1)) * 0.4); nudged = true; }
       }
       else if (q.type === "many") { a = ids.filter(() => r() < 0.4); if (!a.length) a = [weighted(ids)]; }
-      else if (q.type === "score") a = Math.max(0, Math.min(10, Math.round(0.5 * (10 - r() * r() * 9) + 0.5 * (10 - z * 9))));
+      else if (q.type === "score") { const lo = scoreMin(q), hi = scoreMax(q), t = Math.max(0, Math.min(1, 0.5 * (1 - r() * r() * 0.9) + 0.5 * (1 - z * 0.9))); a = lo + Math.round(t * (hi - lo)); }
       else if (q.type === "number") a = Math.round((q.min ?? 0) + r() * ((q.max ?? 50) - (q.min ?? 0)));
       else if (q.type === "text") a = pick(["Made-up answer: the news in our language", "Made-up answer: health talks", "Made-up answer: music and greetings", "Made-up answer: programmes for youth", "Made-up answer: announcements reach everyone"]);
       if (q.other && a === "other") answers[q.id + "_other"] = pick(["Made-up other A", "Made-up other B"]);

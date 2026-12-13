@@ -76,6 +76,28 @@ test("answers are cleaned against the form", () => {
   assert.equal(clean.q6b, undefined, "answers to questions that were not shown are dropped");
 });
 
+test("ratings can use their own range, and answers must fall inside it", () => {
+  const form = (q) => ({ id: "rating-test", mode: "self", languages: ["en", "sw"], title: { en: "R", sw: "R" }, questions: [{ id: "r", type: "score", text: { en: "Rate it", sw: "Kadiria" }, ...q }] });
+  // Older forms with no range mean 0 to 10.
+  assert.deepEqual(checkDefinition(form({})).errors, []);
+  assert.equal(cleanAnswers(form({}), { r: 10 }).clean.r, 10);
+  assert.ok(cleanAnswers(form({}), { r: 11 }).error);
+  // 1 to 5 with words at the ends (missing translation is a warning, not an error).
+  const five = form({ min: 1, max: 5, lowLabel: { en: "Very poor" }, highLabel: { en: "Excellent", sw: "Bora" } });
+  const c = checkDefinition(five);
+  assert.deepEqual(c.errors, []);
+  assert.ok(c.warnings.some((w) => /lowest number has no sw/.test(w)));
+  assert.equal(cleanAnswers(five, { r: 5 }).clean.r, 5);
+  assert.ok(cleanAnswers(five, { r: 0 }).error, "0 is below a 1 to 5 rating");
+  assert.ok(cleanAnswers(five, { r: 6 }).error);
+  assert.ok(cleanAnswers(five, { r: 2.5 }).error);
+  // Ranges that can't work are refused.
+  for (const bad of [{ min: 5, max: 5 }, { min: 6, max: 2 }, { min: 0, max: 30 }, { min: 1.5, max: 5 }, { min: -1, max: 5 }, { min: 90, max: 120 }]) {
+    assert.ok(checkDefinition(form(bad)).errors.length, JSON.stringify(bad));
+  }
+  assert.ok(checkDefinition(form({ min: 1, max: 5, lowLabel: { sw: "Mbaya" } })).errors.some((e) => /lowest number needs en text/.test(e)));
+});
+
 test("forms need a team sign-in", async () => {
   assert.equal((await forms.GET(req("/api/forms"))).status, 401);
   assert.equal((await forms.POST(req("/api/forms", { definition: sample }))).status, 401);
