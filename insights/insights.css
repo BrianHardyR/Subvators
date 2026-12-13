@@ -3,8 +3,8 @@
 .ins h1 { margin-bottom: 0; overflow-wrap: anywhere; }
 .ins .lead { margin: 0; }
 .controls { display: flex; gap: 8px; align-items: center; max-width: 640px; }
-.controls select { flex: 1 1 0; min-width: 0; width: auto; height: 44px; padding: 0 26px 0 10px; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
-@media (max-width: 360px) { .dataseg button { padding: 0 8px; } .controls select { padding: 0 20px 0 8px; font-size: 14px; } }
+.controls select { flex: 1 1 0; min-width: 0; width: auto; height: 44px; padding: 0 26px 0 10px; font-size: 16px; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
+@media (max-width: 360px) { .dataseg button { padding: 0 8px; } .controls select { padding: 0 20px 0 8px; } }
 .dataseg { flex: 0 0 auto; display: inline-flex; gap: 2px; padding: 3px; background: var(--shade); border-radius: 12px; }
 .dataseg button { min-height: 38px; padding: 0 11px; border: 0; border-radius: 9px; background: transparent; color: var(--ink); font: 600 14px var(--sans); cursor: pointer; }
 .dataseg button[aria-pressed=true] { background: var(--forest); color: var(--paper); }
@@ -183,7 +183,7 @@
 .verdict.sig { color: var(--ink); }
 .verdict.sig strong { color: var(--burgundy); }
 
-.related { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+.related { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
 .relcard { background: var(--white); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: grid; gap: 6px; align-content: start; }
 .reltext { margin: 0; font-weight: 600; line-height: 1.4; }
 .relmeta { margin: 0; font-size: 13px; color: var(--muted); }
@@ -227,7 +227,7 @@
 .relnames ol { margin: 4px 0 0; padding-left: 28px; font-size: 13px; color: var(--ink); display: grid; gap: 2px; }
 .relcard .link { justify-self: start; padding: 4px 0; }
 
-.saved { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.saved { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
 .savedmodel { background: var(--white); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 4px; }
 .savedmodel .row { gap: 0 14px; margin-top: 6px; }
 .builder { display: grid; gap: 6px; max-width: 760px; }
