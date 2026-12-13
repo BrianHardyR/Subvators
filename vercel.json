@@ -185,6 +185,10 @@
       "destination": "/api/router?__path=:path*"
     },
     {
+      "source": "/studio/:path*",
+      "destination": "/studio"
+    },
+    {
       "source": "/s/:id",
       "destination": "/s"
     },

@@ -7,10 +7,11 @@ import { appRoot, pages } from "./app/pages.js";
 export default defineConfig({
   root: appRoot,
   publicDir: false,
-  plugins: [vue()],
+  // Absolute addresses like /images/logo.PNG are the site's own files, served as they are.
+  plugins: [vue({ template: { transformAssetUrls: { includeAbsolute: false } } })],
   resolve: { alias: { "@": appRoot, "@shared": resolve(appRoot, "..", "shared") } },
   build: {
-    outDir: resolve(appRoot, "..", "dist"),
+    outDir: resolve(appRoot, "..", process.env.SV_OUT || "dist"),
     emptyOutDir: false, // app/build.ts puts the rest of the site there first
     assetsDir: "assets",
     target: "es2020",

@@ -18,7 +18,7 @@
         "db:migrate": "tsx scripts/db-migrate.ts",
         "dev": "tsx scripts/dev-server.ts",
         "build": "tsx app/build.ts",
-        "typecheck": "tsc -p tsconfig.json"
+        "typecheck": "tsc -p tsconfig.json && vue-tsc -p app/tsconfig.json"
     },
     "keywords": [],
     "author": "",
@@ -29,10 +29,12 @@
         "@tanstack/vue-query": "5.108.4",
         "@types/node": "24.19.4",
         "@vitejs/plugin-vue": "6.0.11",
+        "qrcode-generator": "1.4.4",
         "tsx": "4.23.15",
         "typescript": "6.0.3",
         "vite": "8.4.0",
         "vue": "3.5.46",
+        "vue-router": "4.6.5",
         "vue-tsc": "3.3.14"
     },
     "type": "module",

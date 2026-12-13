@@ -7,7 +7,6 @@
     "lib": ["es2023", "dom", "dom.iterable"],
     "types": ["vite/client"],
     "jsx": "preserve",
-    "baseUrl": ".",
     "paths": { "@/*": ["./*"], "@shared/*": ["../shared/*"] }
   },
   "include": ["**/*.ts", "**/*.vue", "../shared/**/*.ts"],

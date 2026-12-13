@@ -73,4 +73,4 @@ export async function signInAdmin(breakglass: string): Promise<string> {
 
 /** The REF-FMKK sample form Studio offers, as a starting point for test forms. */
 export const sampleForm = (): FormDefinition =>
-  JSON.parse(readFileSync(new URL("../studio/samples/ref-fmkk-sample.json", import.meta.url), "utf8")) as FormDefinition;
+  JSON.parse(readFileSync(new URL("../shared/samples/ref-fmkk-sample.json", import.meta.url), "utf8")) as FormDefinition;

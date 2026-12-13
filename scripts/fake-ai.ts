@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { setFetchForTests, type AiDraft, type AiQuestion } from "../api/_lib/ai.js";
 import type { FormDefinition, Text } from "../shared/form.js";
 
-const sample = JSON.parse(readFileSync(new URL("../studio/samples/ref-fmkk-sample.json", import.meta.url), "utf8")) as FormDefinition;
+const sample = JSON.parse(readFileSync(new URL("../shared/samples/ref-fmkk-sample.json", import.meta.url), "utf8")) as FormDefinition;
 const flat = (t: Text | null | undefined): string | null => t?.en ?? null;
 function firstShowIf(showIf: Record<string, string | string[]> | undefined): AiQuestion["showIf"] {
   const [first] = Object.entries(showIf ?? {});

@@ -1,0 +1,57 @@
+<script setup lang="ts">
+// Team: you, the people you work with, and how Studio is set up. Each section opens its own page.
+import { computed } from "vue";
+import ListRow from "@/studio/components/ListRow.vue";
+import PageIntro from "@/studio/components/PageIntro.vue";
+import SectionList from "@/studio/components/SectionList.vue";
+import { usePage } from "@/studio/page.js";
+import { useMe } from "@/studio/session.js";
+import { keys, useApi } from "@/lib/query.js";
+import { plural } from "@/lib/format.js";
+import { retentionWords } from "@shared/privacy-notice.js";
+import type { MembersReply } from "@shared/api/team-members.js";
+import type { FieldTeam, PrivacyReply } from "@shared/api/team.js";
+
+usePage({ title: "Team" });
+const me = useMe();
+const admin = computed(() => me.data.value?.role === "admin");
+const members = useApi<MembersReply>(keys.team, "/api/team", { enabled: admin });
+const roster = useApi<FieldTeam>(keys.roster, "/api/enumerators");
+const privacy = useApi<PrivacyReply>(keys.privacy, "/api/team/privacy");
+
+const memberLine = computed(() => {
+  const list = members.data.value?.members.filter((m) => !m.breakglass && !m.disabled);
+  return list ? `${plural(list.length, "person signs", "people sign")} in to Studio` : "People who sign in to Studio";
+});
+const rosterLine = computed(() => {
+  const d = roster.data.value;
+  if (!d) return "Your field team";
+  const active = d.people.filter((p) => p.active).length;
+  return `${plural(active, "person", "people")} in the field team`;
+});
+const privacyLine = computed(() => {
+  const p = privacy.data.value?.privacy;
+  if (!p) return "Shown at the start of every form";
+  if (!p.controller) return "Not set up yet: forms show no notice";
+  return `Set up · answers kept ${p.retentionMonths ? retentionWords(p.retentionMonths, "en") : "until deleted"}`;
+});
+</script>
+
+<template>
+  <PageIntro title="Team" lead="You, the people you work with, and how Studio is set up." />
+  <SectionList>
+    <ListRow title="You" :sub="me.data.value ? `${me.data.value.name} · ${me.data.value.role}` : ''" :to="{ name: 'you' }" />
+  </SectionList>
+  <SectionList heading="People">
+    <ListRow v-if="admin" title="Members" :sub="memberLine" :to="{ name: 'members' }" />
+    <ListRow title="Enumerators" :sub="rosterLine" :to="{ name: 'enumerators' }" />
+  </SectionList>
+  <SectionList heading="Setup">
+    <ListRow v-if="admin" title="Privacy notice" :sub="privacyLine" :to="{ name: 'privacy' }" />
+    <ListRow title="Connections" sub="Database, AI help and search" :to="{ name: 'connections' }" />
+    <ListRow v-if="admin" title="Your data" sub="What is stored, and a backup to download" :to="{ name: 'data' }" />
+  </SectionList>
+  <SectionList heading="Help">
+    <ListRow title="How-to guides" sub="Every guide in one place, and the tours to replay" :to="{ name: 'help' }" />
+  </SectionList>
+</template>
