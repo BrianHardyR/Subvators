@@ -1,33 +1,42 @@
 // Local stand-in for the Anthropic API, for trying Studio's AI buttons without an API key or spend.
-// Used only by scripts/dev-server.mjs when FAKE_AI=1. Never deployed (scripts/ is in .vercelignore).
+// Used only by scripts/dev-server.ts when FAKE_AI=1. Never deployed (scripts/ is in .vercelignore).
 import { readFileSync } from "node:fs";
-import { setFetchForTests } from "../api/_lib/ai.js";
+import { setFetchForTests, type AiDraft, type AiQuestion } from "../api/_lib/ai.js";
+import type { FormDefinition, Text } from "../shared/form.js";
 
-const sample = JSON.parse(readFileSync(new URL("../studio/samples/ref-fmkk-sample.json", import.meta.url)));
-const flat = (t) => (t ? t.en : null);
-const draft = {
-  title: sample.title.en,
+const sample = JSON.parse(readFileSync(new URL("../studio/samples/ref-fmkk-sample.json", import.meta.url), "utf8")) as FormDefinition;
+const flat = (t: Text | null | undefined): string | null => t?.en ?? null;
+function firstShowIf(showIf: Record<string, string | string[]> | undefined): AiQuestion["showIf"] {
+  const [first] = Object.entries(showIf ?? {});
+  return first ? { question: first[0], answers: ([] as string[]).concat(first[1]) } : null;
+}
+const draft: AiDraft = {
+  title: sample.title.en ?? "",
   intro: flat(sample.intro),
   notes: [
-    { question: sample.questions[5].id, text: "The original has no answer scale; I used a 0 to 10 score. Confirm with the team." },
-    { question: sample.questions[6].id, text: "Asks two things at once (heard and understood). Consider splitting it." },
-    { question: sample.questions[6].id, text: "\u201cImpacted\u201d may be hard to translate; \u201cchanged\u201d is plainer." },
+    { question: sample.questions[5]?.id ?? null, text: "The original has no answer scale; I used a 0 to 10 score. Confirm with the team." },
+    { question: sample.questions[6]?.id ?? null, text: "Asks two things at once (heard and understood). Consider splitting it." },
+    { question: sample.questions[6]?.id ?? null, text: "\u201cImpacted\u201d may be hard to translate; \u201cchanged\u201d is plainer." },
     { question: null, text: "About 12 minutes per interview at this length." },
   ],
-  questions: sample.questions.slice(0, 8).map((q) => ({
-    id: q.id, type: q.type, text: q.text.en, note: flat(q.note), required: Boolean(q.required), role: q.role || null,
-    options: (q.options || []).map((o) => ({ id: o.id, label: o.label.en })), other: Boolean(q.other),
-    showIf: q.showIf ? { question: Object.keys(q.showIf)[0], answers: [].concat(Object.values(q.showIf)[0]) } : null,
+  questions: sample.questions.slice(0, 8).map((q): AiQuestion => ({
+    id: q.id, type: q.type, text: q.text.en ?? "", note: flat(q.note), required: Boolean(q.required), role: q.role || null,
+    options: (q.options || []).map((o) => ({ id: o.id, label: o.label.en ?? "" })), other: Boolean(q.other),
+    showIf: firstShowIf(q.showIf),
     endIf: q.endIf || [], min: null, max: null,
   })),
 };
 
-function replyFor(body) {
+// The parts of an Anthropic request this stand-in reads.
+type FakeRequest = { model: string; output_config: { format: { schema: { properties: Record<string, unknown> } } }; messages: { content: unknown }[] };
+
+function replyFor(body: FakeRequest): unknown {
   const props = body.output_config.format.schema.properties;
-  const text = JSON.stringify(body.messages[0].content);
+  const content = body.messages[0]?.content;
+  const text = JSON.stringify(content);
   if (props.items) {
-    const raw = typeof body.messages[0].content === "string" ? body.messages[0].content : "";
-    const items = JSON.parse(raw.slice(raw.lastIndexOf("\n[")));
+    const raw = typeof content === "string" ? content : "";
+    const items = JSON.parse(raw.slice(raw.lastIndexOf("\n["))) as { key: string; text: string }[];
     return { items: items.map((i) => ({ key: i.key, text: "[sw] " + i.text })) };
   }
   if (props.themes) {
@@ -45,7 +54,7 @@ function replyFor(body) {
 }
 
 setFetchForTests(async (url, init) => {
-  const body = JSON.parse(init.body);
+  const body = JSON.parse(String(init?.body ?? "{}")) as FakeRequest;
   await new Promise((r) => setTimeout(r, 400));
   const out = JSON.stringify(replyFor(body));
   const events = [

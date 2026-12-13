@@ -25,6 +25,15 @@ function targetTotal(targets: string | null): number | null {
   } catch { return null; }
 }
 
+// Read loosely: an older or damaged definition must not stop Home from loading.
+type LooseDefinition = { languageNames?: Record<string, string>; needsCheck?: unknown };
+function looseDefinition(text: string | undefined): LooseDefinition | null {
+  try {
+    const def: unknown = JSON.parse(text || "null");
+    return def && typeof def === "object" ? (def as LooseDefinition) : null;
+  } catch { return null; }
+}
+
 export async function GET(request: Request): Promise<Response> {
   const c = await db();
   const user = await requireUser(request, c);
@@ -80,11 +89,11 @@ export async function GET(request: Request): Promise<Response> {
     WHERE v.version = (SELECT MAX(version) FROM form_versions x WHERE x.form_id = v.form_id)`);
   const defOf = new Map(latestDefs.map((r) => [r.form_id, r.definition]));
   for (const f of forms) {
-    // Read loosely: an older or damaged definition must not stop Home from loading.
-    let def: { languageNames?: Record<string, string>; needsCheck?: unknown } | null = null;
-    try { def = JSON.parse(defOf.get(f.id) || "null") as typeof def; } catch { /* skip */ }
+    const def = looseDefinition(defOf.get(f.id));
     const names = def?.languageNames || {};
-    for (const l of (Array.isArray(def?.needsCheck) ? def.needsCheck as string[] : [])) {
+    const unchecked: unknown[] = Array.isArray(def?.needsCheck) ? def.needsCheck : [];
+    for (const raw of unchecked) {
+      const l = String(raw);
       attention.push({ kind: "translation", form: f.id, title: `Check the ${names[l] || l} translation`, sub: `Drafted by AI · ${f.title}` });
     }
     if (f.published == null) attention.push({ kind: "publish", form: f.id, title: `Publish “${f.title}”`, sub: "Draft, not live yet" });
