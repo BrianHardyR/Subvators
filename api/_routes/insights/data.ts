@@ -7,7 +7,8 @@ import { requireUser } from "../../_lib/auth.js";
 import { json, error } from "../../_lib/http.js";
 import { scoreMin, scoreMax, modeSql } from "../../_lib/forms.js";
 import type { FormDefinition, Mode } from "../../../shared/form.js";
-import type { AnalysisValues, FilledBy, GeoSource, InsightsData, SampleTargets, SavedModel, SavedThemes } from "../../../shared/api/insights.js";
+import type { AiThemesReply } from "../../../shared/api/ai.js";
+import type { AnalysisValues, FilledBy, GeoSource, InsightsData, SampleTargets, SavedModel } from "../../../shared/api/insights.js";
 
 type ResponseDbRow = {
   uid: string; version: number; lang: string; enumerator_id: string | null; started_at: string | null; finished_at: string | null;
@@ -53,10 +54,10 @@ export async function GET(request: Request): Promise<Response> {
   const settings = await one<{ targets: string | null; models: string | null; analysis: string | null }>(c, "SELECT targets, models, analysis FROM form_settings WHERE form_id = ?", [formId]);
   // AI theme groupings saved for these answers (this version or "all", test or real), by question.
   const scope = allVersions ? "all" : String(version);
-  const themes: Record<string, SavedThemes> = {};
+  const themes: Record<string, AiThemesReply> = {};
   for (const r of await all<{ key: string; result: string }>(c, "SELECT key, result FROM ai_cache WHERE kind = 'themes-saved' AND form_id = ?", [formId])) {
     const [, , key, t, v] = String(r.key).split("|");
-    if (key && Number(t) === test && v === scope) { try { themes[key] = JSON.parse(r.result) as SavedThemes; } catch { /* skip a damaged row */ } }
+    if (key && Number(t) === test && v === scope) { try { themes[key] = JSON.parse(r.result) as AiThemesReply; } catch { /* skip a damaged row */ } }
   }
 
   // With all versions together, a rating whose range changed between versions (say 1 to 5, then 0 to 10)

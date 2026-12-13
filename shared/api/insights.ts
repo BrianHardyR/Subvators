@@ -1,5 +1,6 @@
 // What the Insights routes send back, shared by the API and the dashboard.
 import type { Answers, FormDefinition, Mode } from "../form.js";
+import type { AiThemesReply } from "./ai.js";
 
 /** Sample targets: a total, optionally split by the answers to one question. */
 export type SampleTargets = {
@@ -54,19 +55,6 @@ export type ResponseRow = {
 
 export type VersionSummary = { version: number; status: string; responses: number };
 
-/** AI theme groupings saved for one question's written answers (see POST /api/ai/themes). */
-export type SavedThemes = {
-  question: string;
-  /** Grouped the "Other" texts rather than the answers. */
-  other: boolean;
-  total: number;
-  grouped: number;
-  cached: boolean;
-  note: string | null;
-  savedAt: string;
-  themes: { name: string; description: string; uids: string[]; examples: string[] }[];
-};
-
 /** GET /api/insights/data */
 export type InsightsData = {
   /** With all versions together: ratings whose range changed, as { questionId: { version: [min, max] } }. */
@@ -85,7 +73,8 @@ export type InsightsData = {
   targets: SampleTargets | null;
   models: SavedModel[];
   analysis: AnalysisValues | null;
-  themes: Record<string, SavedThemes>;
+  /** AI theme groupings saved per question (the reply of POST /api/ai/themes). */
+  themes: Record<string, AiThemesReply>;
 };
 
 /** POST /api/insights/targets */
