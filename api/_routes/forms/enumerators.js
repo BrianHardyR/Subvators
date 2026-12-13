@@ -3,7 +3,7 @@
 // POST /api/forms/enumerators {form, id, active}  - withdraw or restore a code (team)
 import { randomUUID } from "node:crypto";
 import { db } from "../../_lib/db.js";
-import { enumeratorCode, hashPassword, requireUser } from "../../_lib/auth.js";
+import { enumeratorCode, hashCode, requireUser } from "../../_lib/auth.js";
 import { json, error, readJson, logEvent } from "../../_lib/http.js";
 
 export async function GET(request) {
@@ -37,7 +37,7 @@ export async function POST(request) {
   if (!name) return error(400, "Enter the enumerator's name.");
   const code = enumeratorCode();
   const id = randomUUID();
-  await c.execute({ sql: "INSERT INTO enumerators (id, form_id, name, code_hash) VALUES (?, ?, ?, ?)", args: [id, form, name, await hashPassword(code)] });
+  await c.execute({ sql: "INSERT INTO enumerators (id, form_id, name, code_hash) VALUES (?, ?, ?, ?)", args: [id, form, name, await hashCode(code)] });
   await logEvent(c, "info", "enumerator code issued", { form, name, by: user.email });
   return json({ id, name, code }, 201);
 }

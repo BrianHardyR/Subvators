@@ -339,18 +339,34 @@ SQLite host.
 ## 9. Logins and keys
 
 - **Team:** team members are stored in the database with scrypt password
-  hashes. Sessions are signed cookies (`SESSION_SECRET`) and are re-checked on
-  every request, so a disabled person or a changed password ends them at once.
+  hashes (N=2^17, r=8, p=1; older hashes are upgraded at the next sign-in).
+  Passwords need 12 to 256 characters and can't be the most common ones.
+  Sessions are signed cookies (`SESSION_SECRET`), last 14 days and are
+  re-checked on every request, so a disabled person, a changed password or
+  signing out ends them at once on every device.
+- **Sign-in limits:** failed attempts in 15 minutes are limited per address and
+  account (8), per account from anywhere (20) and per address (40). Wrong guesses
+  of the current password when changing it are limited too (8).
 - **Break-glass admin:** no terminal is needed to set up access. Set
   `BREAKGLASS_PASSWORD` (16 or more characters) in Vercel, then sign in at
   `/studio` with the name `breakglass`. A new password is forced at once and
   only its hash is stored; the Vercel value then stops working. Changing the
   Vercel value later recovers access the same way.
 - **Adding people:** admins add team members in `/studio`. Each gets a
-  temporary password, shown once, that must be changed at first sign-in.
+  temporary password, shown once, that must be changed at first sign-in and
+  stops working after 7 days.
   Admins can reset passwords, disable people and change roles; the last
   active admin cannot be removed.
 - **Enumerators:** a code per person per form, issued and withdrawn in Studio.
+  Wrong codes are limited per address (10 in 15 minutes) and per form (60).
+  Phones get a signed token; tokens and session cookies are signed for
+  different purposes, so one can't stand in for the other.
+- **Browser protections:** Studio, Insights and the phone form send a strict
+  Content-Security-Policy (scripts, styles and fonts only from this site; map
+  tiles from OpenStreetMap), refuse to be framed, and limit device features
+  (location only for the phone form). Changes (POST requests) sent from another
+  site's page are refused. Libraries and fonts are served from this site, so
+  no outside service sees respondents or the team.
 - **Anthropic API key:** created by Subvators in the Claude Console and stored
   only as the Vercel environment variable `ANTHROPIC_API_KEY`. Used only by
   server functions. Set a monthly spend limit in the Console.
@@ -364,7 +380,7 @@ SQLite host.
 | --- | --- | --- |
 | dc.js 4.2.7 | Apache-2.0 | Linked dashboard charts |
 | crossfilter2 1.5.4 | Apache-2.0 | Filtering engine |
-| D3 7 | ISC | Chart drawing |
+| D3 7.9.2 | ISC | Chart drawing |
 | Leaflet 1.9.4 | BSD-2-Clause | Map |
 | dc.leaflet 0.5.6 | Apache-2.0 | Map linked to filters (if compatible) |
 | jStat 1.9.6 | MIT | Test statistics in the browser |
@@ -376,8 +392,9 @@ SQLite host.
 | bge-reranker-base (Xenova 8-bit build) | MIT | Search reranking |
 | Besley, Figtree | SIL Open Font License | Brand fonts, served from the site so forms work offline |
 
-Libraries are copied into the repository at pinned versions, so the site never
-depends on another site at run time. dc.js is looking for new maintainers; it
+Libraries are copied into the repository at pinned versions (`insights/vendor/`,
+checked against cdnjs's published SHA-512 hashes; fonts in `fonts/`), so the
+site never depends on another site at run time. dc.js is looking for new maintainers; it
 is stable, and the pinned copy can be maintained here if needed.
 
 ## 11. Build order

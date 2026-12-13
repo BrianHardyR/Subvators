@@ -9,6 +9,10 @@ import { GET as searchGet } from "../api/search.js";
 if (process.env.FAKE_AI === "1") { process.env.ANTHROPIC_API_KEY ||= "fake"; await import("./fake-ai.mjs"); }
 
 const root = process.cwd();
+// The same response headers as vercel.json (security policy included), so local runs show what Vercel does.
+const vercel = JSON.parse(await readFile(join(root, "vercel.json"), "utf8"));
+const headerRules = (vercel.headers || []).map((h) => ({ re: new RegExp("^" + h.source.replace(/\(\.\*\)/g, ".*") + "$"), headers: h.headers }));
+const headersFor = (path) => Object.fromEntries(headerRules.filter((r) => r.re.test(path)).flatMap((r) => r.headers.map((h) => [h.key.toLowerCase(), h.value])));
 const port = Number(process.env.PORT || 3000);
 if (!process.env.TURSO_DATABASE_URL) mkdirSync(".data", { recursive: true });
 const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".png": "image/png", ".PNG": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".ico": "image/x-icon", ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json" };
@@ -25,7 +29,7 @@ createServer(async (req, res) => {
       const chunks = []; for await (const c of req) chunks.push(c);
       const request = new Request(url, { method: req.method, headers: req.headers, body: ["GET", "HEAD"].includes(req.method) ? undefined : Buffer.concat(chunks) });
       const response = await handler(request);
-      res.writeHead(response.status, Object.fromEntries(response.headers));
+      res.writeHead(response.status, { ...headersFor(url.pathname), ...Object.fromEntries(response.headers) });
       return res.end(Buffer.from(await response.arrayBuffer()));
     }
     let file = normalize(join(root, decodeURIComponent(url.pathname)));
@@ -36,7 +40,7 @@ createServer(async (req, res) => {
     if (!existsSync(file) && /^\/s\/[^/]+$/.test(url.pathname)) file = join(root, "s", "index.html");
     if (!existsSync(file) && /^\/insights\/[^/]+$/.test(url.pathname)) file = join(root, "insights", "index.html");
     if (!existsSync(file)) { res.writeHead(404); return res.end("Not found"); }
-    res.writeHead(200, { "content-type": types[extname(file)] || "application/octet-stream" });
+    res.writeHead(200, { ...headersFor(url.pathname), "content-type": types[extname(file)] || "application/octet-stream" });
     res.end(await readFile(file));
   } catch (err) {
     console.error(err);

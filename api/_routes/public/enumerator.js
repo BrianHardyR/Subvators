@@ -1,10 +1,12 @@
 // POST /api/public/enumerator {form, code} - an enumerator signs a phone in for one form; returns a token for sending.
 import { db } from "../../_lib/db.js";
-import { checkPassword, signToken } from "../../_lib/auth.js";
+import { checkCode, signToken } from "../../_lib/auth.js";
 import { json, error, readJson, clientKey } from "../../_lib/http.js";
 
+// Wrong codes in 15 minutes: per address, and per form from anywhere (which also caps the work done).
 const WINDOW_MINUTES = 15;
 const MAX_FAILURES = 10;
+const MAX_FORM_FAILURES = 60;
 
 export async function POST(request) {
   let body;
@@ -12,15 +14,17 @@ export async function POST(request) {
   const form = String(body.form || "");
   const code = String(body.code || "").trim().toLowerCase().replace(/\s+/g, "");
   if (!code) return error(400, "Enter your enumerator code.");
+  if (code.length > 20) return error(401, "That code isn't valid for this form. Check it with your supervisor.");
   const c = await db();
   const key = "enum|" + clientKey(request);
   const since = new Date(Date.now() - WINDOW_MINUTES * 60e3).toISOString();
-  const recent = Number((await c.execute({ sql: "SELECT COUNT(*) AS n FROM login_attempts WHERE key = ? AND at > ?", args: [key, since] })).rows[0].n);
-  if (recent >= MAX_FAILURES) return error(429, `Too many attempts. Try again in ${WINDOW_MINUTES} minutes.`);
+  const formKey = "enumform|" + form;
+  const count = async (k) => Number((await c.execute({ sql: "SELECT COUNT(*) AS n FROM login_attempts WHERE key = ? AND at > ?", args: [k, since] })).rows[0].n);
+  if ((await count(key)) >= MAX_FAILURES || (await count(formKey)) >= MAX_FORM_FAILURES) return error(429, `Too many attempts. Try again in ${WINDOW_MINUTES} minutes.`);
   const rows = (await c.execute({ sql: "SELECT id, name, code_hash FROM enumerators WHERE form_id = ? AND active = 1", args: [form] })).rows;
   for (const r of rows) {
-    if (await checkPassword(code, r.code_hash)) return json({ name: r.name, token: signToken({ kind: "enumerator", e: r.id, f: form }) });
+    if (await checkCode(code, r.code_hash)) return json({ name: r.name, token: signToken({ kind: "enumerator", e: r.id, f: form }) });
   }
-  await c.execute({ sql: "INSERT INTO login_attempts (key) VALUES (?)", args: [key] });
+  await c.batch([key, formKey].map((k) => ({ sql: "INSERT INTO login_attempts (key) VALUES (?)", args: [k] })), "write");
   return error(401, "That code isn't valid for this form. Check it with your supervisor.");
 }

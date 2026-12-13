@@ -1,6 +1,6 @@
 // Keeps the form usable without signal: the app files are cached, and so is each form once opened.
-const CACHE = "sv-forms-v2";
-const SHELL = ["/s", "/s/app.css", "/s/app.js", "/s/manifest.webmanifest", "/images/logo.PNG", "/favicon.ico"];
+const CACHE = "sv-forms-v3";
+const SHELL = ["/s", "/s/app.css", "/s/app.js", "/s/manifest.webmanifest", "/fonts/fonts.css", "/images/logo.PNG", "/favicon.ico"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -26,10 +26,10 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(fetch(e.request).catch(() => caches.match("/s")));
     return;
   }
-  // App files and fonts: saved copy first, then the network (and save it for next time).
-  if ((url.origin === location.origin && SHELL.includes(url.pathname)) || url.hostname.endsWith("gstatic.com") || url.hostname === "fonts.googleapis.com") {
+  // App files and fonts (all served from this site): saved copy first, then the network (and save it for next time).
+  if (url.origin === location.origin && (SHELL.includes(url.pathname) || url.pathname.startsWith("/fonts/"))) {
     e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request).then((res) => {
-      if (res.ok || res.type === "opaque") { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
+      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
       return res;
     })));
   }

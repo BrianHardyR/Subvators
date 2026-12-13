@@ -1,12 +1,17 @@
 // POST /api/auth/login {email, password} - team sign-in, including the break-glass admin.
 import { db } from "../../_lib/db.js";
-import { BREAKGLASS, checkPassword, fingerprint, hashPassword, makeSessionCookie, sameText } from "../../_lib/auth.js";
+import { randomBytes } from "node:crypto";
+import { BREAKGLASS, TEMP_DAYS, checkPassword, fingerprint, hashPassword, makeSessionCookie, needsRehash, sameText } from "../../_lib/auth.js";
 import { json, error, readJson, isSecure, clientKey, logEvent } from "../../_lib/http.js";
 import { explainCrash } from "../../_lib/setup.js";
 
+// Failed sign-ins in the last 15 minutes are limited three ways: per address and account together,
+// per account from anywhere (slow guessing from many addresses), and per address across accounts.
 const WINDOW_MINUTES = 15;
-const MAX_FAILURES = 8;
-const DUMMY = "scrypt$cGFkZGluZ3BhZGRpbmc$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+const LIMITS = { pair: 8, account: 20, address: 40 };
+// Unknown accounts still run a full-cost check, so timing doesn't reveal who has an account.
+let dummy = null;
+const dummyHash = () => (dummy ||= hashPassword(randomBytes(18).toString("base64url")));
 
 export async function POST(request) {
   try { return await signIn(request); } catch (err) {
@@ -22,14 +27,20 @@ async function signIn(request) {
   const password = String(body.password || "");
   if (!email || !password) return error(400, "Enter your email and password.");
 
+  if (password.length > 1024) return error(400, "That email and password don't match.");
+
   const c = await db();
-  const key = clientKey(request) + "|" + email;
+  const ip = clientKey(request);
+  const key = ip + "|" + email;
+  const keys = { pair: key, account: "acct|" + email, address: "addr|" + ip };
   const since = new Date(Date.now() - WINDOW_MINUTES * 60e3).toISOString();
-  const recent = Number((await c.execute({ sql: "SELECT COUNT(*) AS n FROM login_attempts WHERE key = ? AND at > ?", args: [key, since] })).rows[0].n);
-  if (recent >= MAX_FAILURES) return error(429, `Too many attempts. Try again in ${WINDOW_MINUTES} minutes.`);
+  for (const [kind, k] of Object.entries(keys)) {
+    const recent = Number((await c.execute({ sql: "SELECT COUNT(*) AS n FROM login_attempts WHERE key = ? AND at > ?", args: [k, since] })).rows[0].n);
+    if (recent >= LIMITS[kind]) return error(429, `Too many attempts. Try again in ${WINDOW_MINUTES} minutes.`);
+  }
 
   let row = (await c.execute({ sql: "SELECT * FROM team_users WHERE email = ?", args: [email] })).rows[0];
-  let ok = false;
+  let ok = false, fromVercel = false;
 
   if (email === BREAKGLASS) {
     const envPassword = process.env.BREAKGLASS_PASSWORD || "";
@@ -47,15 +58,24 @@ async function signIn(request) {
       });
       row = (await c.execute({ sql: "SELECT * FROM team_users WHERE email = ?", args: [email] })).rows[0];
       await logEvent(c, "warn", "break-glass password from Vercel used", {});
-      ok = true;
+      ok = true; fromVercel = true;
     }
   }
-  if (!ok) ok = row && !Number(row.disabled) ? await checkPassword(password, row.hash) : await checkPassword(password, DUMMY).then(() => false);
+  if (!ok) ok = row && !Number(row.disabled) ? await checkPassword(password, row.hash) : await checkPassword(password, await dummyHash()).then(() => false);
 
   if (!ok) {
-    await c.execute({ sql: "INSERT INTO login_attempts (key) VALUES (?)", args: [key] });
+    await c.batch(Object.values(keys).map((k) => ({ sql: "INSERT INTO login_attempts (key) VALUES (?)", args: [k] })), "write");
     await logEvent(c, "warn", "failed sign-in", { email });
     return error(401, "That email and password don't match.");
+  }
+  // A temporary password from an admin works for TEMP_DAYS only (the break-glass value is renewed in Vercel).
+  const tempAge = Date.now() - Date.parse(row.updated_at);
+  if (!fromVercel && email !== BREAKGLASS && Number(row.must_reset) && tempAge > TEMP_DAYS * 864e5) {
+    return error(401, `This temporary password has expired (they last ${TEMP_DAYS} days). Ask an admin to reset it.`);
+  }
+  // Hashes made with the older, lighter setting are upgraded now that we have the password.
+  if (!fromVercel && needsRehash(row.hash)) {
+    await c.execute({ sql: "UPDATE team_users SET hash = ? WHERE email = ?", args: [await hashPassword(password), email] });
   }
   await c.execute({ sql: "DELETE FROM login_attempts WHERE key = ? OR at < ?", args: [key, since] });
   return json(

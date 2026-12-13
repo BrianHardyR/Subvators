@@ -91,7 +91,7 @@ export function cleanAnswers(def, answers) {
   const clean = {};
   for (const q of def.questions) {
     if (!isShown(q, clean)) continue;
-    const a = answers[q.id];
+    const a = Object.hasOwn(answers, q.id) ? answers[q.id] : undefined;
     if (a === undefined || a === null || a === "") continue;
     const optionIds = (q.options || []).map((o) => o.id);
     if (q.type === "one" || q.type === "scale") {
@@ -117,7 +117,7 @@ export function cleanAnswers(def, answers) {
     } else if (q.type === "text") {
       clean[q.id] = String(a).slice(0, 4000);
     }
-    const other = answers[q.id + "_other"];
+    const other = Object.hasOwn(answers, q.id + "_other") ? answers[q.id + "_other"] : undefined;
     if (q.other && other && (clean[q.id] === "other" || (Array.isArray(clean[q.id]) && clean[q.id].includes("other")))) clean[q.id + "_other"] = String(other).slice(0, 1000);
   }
   return { clean };

@@ -63,7 +63,18 @@ export function routeFor(request) {
   return ROUTES[path] || null;
 }
 
+// Changes may only come from our own pages: a POST sent by another site's page is refused, on top of
+// the SameSite cookie. Requests without these headers (phones' background sync, tests) are allowed.
+export function crossSite(request) {
+  if (request.method !== "POST") return false;
+  if (request.headers.get("sec-fetch-site") === "cross-site") return true;
+  const origin = request.headers.get("origin");
+  if (!origin || origin === "null") return origin === "null";
+  try { return new URL(origin).host !== new URL(request.url).host; } catch { return true; }
+}
+
 async function handle(request) {
+  if (crossSite(request)) return Response.json({ error: "Requests from other sites aren't accepted." }, { status: 403 });
   const mod = routeFor(request);
   if (!mod) return Response.json({ error: "Not found." }, { status: 404 });
   const handler = mod[request.method];
