@@ -411,7 +411,7 @@
     entry.table = entry.boxes.table;
     var seg = el("div", { class: "viewseg", role: "group", "aria-label": "Show as" });
     entry.views.forEach(function (v) {
-      var b = el("button", { type: "button", "aria-pressed": String(v === "bars"), title: VIEWS[v].name, "data-view": v, on: { click: function () { setView(entry, v, true); } } });
+      var b = el("button", { type: "button", "aria-pressed": String(v === "bars"), title: VIEWS[v].name, "aria-label": VIEWS[v].name, "data-view": v, on: { click: function () { setView(entry, v, true); } } });
       b.innerHTML = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + VIEWS[v].icon + "</svg>";
       b.append(el("span", { text: VIEWS[v].name }));
       seg.append(b);

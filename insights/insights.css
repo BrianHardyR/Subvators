@@ -67,34 +67,35 @@
 .bento > .t-map { grid-column: span 4; grid-row: span 2; }
 .card { background: var(--white); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px 14px; min-width: 0; }
 /* Card layers, always in this order: header (information), tools (controls), body (data), side (more data). */
-.card { display: flex; flex-direction: column; gap: 12px; }
+.card { display: flex; flex-direction: column; gap: 12px; container-type: inline-size; }
 .cardhead { display: grid; gap: 2px; }
 .card h3 { font: 600 16px/1.3 var(--sans); margin: 0; }
 .card .sub, .card .base { font-size: 13px; color: var(--muted); margin: 0; }
 .card .base { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 .checkfail { margin: 6px 0 0; padding: 8px 10px; border-radius: 10px; background: #f8e7e7; color: var(--burgundy); font-size: 13px; font-weight: 600; }
-.cardtools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--shade); border-bottom: 1px solid var(--shade); }
+.cardtools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .cardtools:not(:has(> :not([hidden]))) { display: none; }
 .cardtools .reset { margin: 0 0 0 auto; min-height: 36px; padding: 6px 12px; font-size: 13px; color: var(--burgundy); border-color: var(--burgundy); }
 .cardtools .button.small { margin: 0; min-height: 36px; padding: 6px 12px; font-size: 13px; }
 .cardbody { min-width: 0; }
-.cardside { display: grid; gap: 14px; align-content: start; min-width: 0; }
+/* Extras (breakdown, "Other" answers, AI themes) always sit below the figure, side by side when
+   there is room, so the chart's width never changes when one appears. */
+.cardside { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 20px 40px; align-items: start; min-width: 0; margin-top: 8px; }
 .cardside:empty { display: none; }
+.cardside > * { margin-top: 0; margin-bottom: 0; }
 .qlist { display: grid; gap: 24px; }
-.qsec { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr); gap: 12px 40px; align-items: start; padding: 24px 28px 20px; scroll-margin-top: 140px; }
-.qsec > .cardhead, .qsec > .cardtools { grid-column: 1 / -1; }
+.qsec { padding: 24px 28px 20px; scroll-margin-top: 140px; }
 .qsec > .cardhead { max-width: 80ch; }
 .qsec > .cardhead h3 { font: 500 1.3rem/1.35 var(--serif); }
-.qsec > .cardbody { grid-column: 1; }
-.qsec > .cardside { grid-column: 2; }
+.qsec > .cardbody { max-width: 860px; }
 .qsec .others { margin-top: 0; }
-/* Nothing to put beside the chart (no breakdown, no "Other" answers): one column, chart at a readable width. */
-.qsec:has(> .cardside:empty) { grid-template-columns: minmax(0, 860px); }
 
 /* Bars / Pie / Table: one control per chart, switching the view in place */
 .viewseg { display: inline-flex; gap: 2px; padding: 3px; margin: 0; max-width: 100%; overflow-x: auto; background: var(--shade); border-radius: 12px; }
 .viewseg button { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 12px; border: 0; border-radius: 9px; background: transparent; color: var(--ink); font: 600 13px var(--sans); cursor: pointer; }
 .viewseg button .i { width: 18px; height: 18px; }
+/* Narrow cards: the views not in use show only their icon (named by aria-label and tooltip), so the switch fits. */
+@container (max-width: 315px) { .viewseg button:not([aria-pressed=true]) span { display: none; } .viewseg button { padding: 6px 10px; } }
 .viewseg button[aria-pressed=true] { background: var(--white); color: var(--forest); box-shadow: 0 1px 3px rgba(17, 22, 17, .15); }
 .viewseg button:not([aria-pressed=true]):hover { background: rgba(255, 255, 255, .6); }
 .viewtable { font-size: 14px; }
@@ -142,8 +143,6 @@
   .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .bento > .card { grid-column: span 1; }
   .bento > .t-day, .bento > .t-map { grid-column: 1 / -1; grid-row: auto; }
-  .qsec, .qsec:has(> .cardside:empty) { grid-template-columns: minmax(0, 1fr); }
-  .qsec > .cardbody, .qsec > .cardside { grid-column: 1; }
 }
 @media (max-width: 640px) {
   .dash { gap: 40px; }
@@ -171,9 +170,10 @@
 .analysis h2 { margin: 0; }
 .analysis .lead { max-width: 75ch; }
 
-.cross { margin-top: 12px; border-top: 1px dashed var(--line); padding-top: 10px; }
-.cross h3 { margin: 0 0 6px; font-size: 14px; }
-.crosstab { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; width: 100%; }
+.cross { margin: 0; min-width: 0; overflow-x: auto; }
+.cross h3 { margin: 0 0 6px; min-height: 36px; display: flex; align-items: center; font-size: 14px; }
+.crosstab { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; width: auto; min-width: min(100%, 380px); }
+.crosstab td, .crosstab thead th { min-width: 4.5em; }
 .crosstab th, .crosstab td { padding: 5px 6px; border-bottom: 1px solid var(--shade); text-align: right; vertical-align: bottom; }
 .crosstab thead th { color: var(--muted); font-weight: 600; }
 .crosstab thead th small { display: block; font-weight: 400; }

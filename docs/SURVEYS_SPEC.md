@@ -265,15 +265,16 @@ check:** after every filter change each chart's base, counts and averages are
 recomputed straight from the answers (without crossfilter) and compared; a mismatch
 shows a warning on that card. Cards keep the same layers - heading and base, then a
 controls row (view switch, clear this filter), then the figure, then extras (codes,
-"Other" answers, AI themes) - beside the figure on wide screens and below it on
-phones. **AI themes** are saved once generated (per form, question, version and
+"Other" answers, AI themes) - always below the figure, side by side when there is
+room, so a chart never changes width when a breakdown appears. No divider lines
+between layers; spacing separates them. **AI themes** are saved once generated (per form, question, version and
 test/real) and come back on reload until someone chooses Regenerate; each theme can
 filter the whole page, and opening its examples survives filtering (no rebuild). The table's answers are buttons, so filtering
 also works from the keyboard. The page has two sections: "The
 collection" (counts, targets, interviews per day, map, enumerators, finished or
 stopped early, language) in a mixed-size grid, then "Questions", one
-full-width section per question in the order asked, with the exact numbers
-beside the chart on wide screens and a jump menu. The map redraws with the
+full-width section per question in the order asked, with breakdowns and extras
+below the chart and a jump menu. The map redraws with the
 filters; dragging across it draws a box that filters to that area ("Move map"
 switches the drag back to panning). Sample targets are
 stored per form (`form_settings`) and use the formula above. "Download shown
