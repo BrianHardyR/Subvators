@@ -1,6 +1,7 @@
 // The form format: validation of form definitions and of incoming answers.
 // See docs/SURVEYS_SPEC.md section 8.
 
+import type { PublicForm } from "../../shared/api/public.js";
 import { MODES, QUESTION_TYPES, type Answers, type AnswerValue, type FormDefinition, type Mode, type Question } from "../../shared/form.js";
 
 export { MODES };
@@ -163,7 +164,7 @@ export function cleanAnswers(def: FormDefinition, input: unknown): { clean: Answ
 }
 
 // Strips nothing secret today, but keeps the public shape explicit for the phone form.
-export type PublicForm = Pick<FormDefinition, "id" | "mode" | "languages" | "title" | "questions"> & { version: number; languageNames: Record<string, string>; intro: FormDefinition["intro"] };
+export type { PublicForm };
 export function publicDefinition(def: FormDefinition, version: number): PublicForm {
   return { id: def.id, version, mode: def.mode, languages: def.languages, languageNames: def.languageNames || {}, title: def.title, intro: def.intro || null, questions: def.questions };
 }

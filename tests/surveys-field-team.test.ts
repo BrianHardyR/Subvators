@@ -1,36 +1,42 @@
 // Enumerators as people: one code for every form they're assigned to; older form-only codes keep working
 // until moved onto the team list. Personal share links for team members and enumerators.
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { useTestDatabase, post as rawPost, get as rawGet, reply, signInAdmin, sampleForm } from "./helpers.js";
+import { db } from "../api/_lib/db.js";
+import { hashCode } from "../api/_lib/auth.js";
+import type { Mode } from "../shared/form.js";
+import type { EnumeratorSignedIn, EnumeratorLink } from "../shared/api/public.js";
+import type { FieldTeam, PersonAdded, CodeReplaced } from "../shared/api/team.js";
+import type { EnumeratorIssued, FormEnumerators, FormLinks, MyLink } from "../shared/api/forms.js";
+import type { InsightsData } from "../shared/api/insights.js";
+import type { Backup } from "../shared/api/team-members.js";
 
-const dir = mkdtempSync(join(tmpdir(), "sv-field-"));
-process.env.DATABASE_FILE = join(dir, "test.db");
-process.env.SESSION_SECRET = "test-secret-that-is-long-enough-1234567890";
-process.env.BREAKGLASS_PASSWORD = "vercel-breakglass-value-0014";
-delete process.env.TURSO_DATABASE_URL;
+const BREAKGLASS = "vercel-breakglass-value-0014";
+useTestDatabase("field", { BREAKGLASS_PASSWORD: BREAKGLASS });
 
-const { db, resetForTests } = await import("../api/_lib/db.js");
-const { POST, GET } = await import("../api/router.js");
-const { hashCode } = await import("../api/_lib/auth.js");
-after(() => { resetForTests(); rmSync(dir, { recursive: true, force: true }); });
-
-const sample = JSON.parse(readFileSync(new URL("../studio/samples/ref-fmkk-sample.json", import.meta.url)));
-const base = "https://subvators.test";
-let admin = "", ip = 1;
-const post = (path, body, cookie = admin, headers = {}) => POST(new Request(`${base}/api/${path}`, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json", "x-forwarded-for": `192.0.2.${ip++}`, cookie, ...headers } }));
-const get = (path, cookie = admin) => GET(new Request(`${base}/api/${path}`, { headers: { cookie } }));
-const cookieOf = (res) => (res.headers.get("set-cookie") || "").split(";")[0];
-const signIn = async (form, code) => post("public/enumerator", { form, code }, "");
-const send = (form, uid, token, extra = {}) => post("public/submit", { form, responses: [{ uid, version: 1, lang: "en", started: new Date().toISOString(), answers: { consent: "yes" }, ...extra }] }, "", token ? { authorization: "Bearer " + token } : {});
+const sample = sampleForm();
+let admin = "";
+const post = (path: string, body: unknown, cookie = admin, headers: Record<string, string> = {}): Promise<Response> => rawPost(path, body, cookie, headers);
+const get = (path: string, cookie = admin): Promise<Response> => rawGet(path, cookie);
+const bearer = (token: string): Record<string, string> => ({ authorization: "Bearer " + token });
+const signIn = (form: string, code: string): Promise<Response> => post("public/enumerator", { form, code }, "");
+const tokenFor = async (form: string, code: string): Promise<string> => (await reply<EnumeratorSignedIn>(await signIn(form, code))).token;
+const send = (form: string, uid: string, token: string | null, extra: Record<string, unknown> = {}): Promise<Response> =>
+  post("public/submit", { form, responses: [{ uid, version: 1, lang: "en", started: new Date().toISOString(), answers: { consent: "yes" }, ...extra }] }, "", token ? bearer(token) : {});
+const insights = async (form: string): Promise<InsightsData> => reply<InsightsData>(await get("insights/data?form=" + form));
+/** The value, failing the test when it's missing. */
+function found<T>(value: T | null | undefined, what: string): T {
+  assert.ok(value != null, what + " is missing");
+  return value;
+}
 const FORMS = { a: "field-a", b: "field-b", c: "field-c", self: "field-self" };
 
 test("setup: three enumerator forms and a self-completed one", async () => {
-  admin = cookieOf(await post("auth/login", { email: "breakglass", password: process.env.BREAKGLASS_PASSWORD }, ""));
-  admin = cookieOf(await post("auth/password", { current: process.env.BREAKGLASS_PASSWORD, next: "a long new admin passphrase" }));
-  for (const [id, mode] of [[FORMS.a, "interviewer"], [FORMS.b, "both"], [FORMS.c, "interviewer"], [FORMS.self, "self"]]) {
+  admin = await signInAdmin(BREAKGLASS);
+  const forms: [string, Mode][] = [[FORMS.a, "interviewer"], [FORMS.b, "both"], [FORMS.c, "interviewer"], [FORMS.self, "self"]];
+  for (const [id, mode] of forms) {
     assert.ok((await post("forms", { definition: { ...sample, id, mode } })).ok);
     assert.equal((await post("forms/publish", { id, version: 1 })).status, 200);
   }
@@ -40,11 +46,11 @@ let amina = "", code = "";
 test("one person, one code, on every form they're assigned to", async () => {
   assert.equal((await post("enumerators", { name: "Amina" }, "")).status, 401);
   assert.equal((await post("enumerators", { name: "  " })).status, 400);
-  const r = await (await post("enumerators", { name: "Amina  Achieng", forms: [FORMS.a, FORMS.b, FORMS.self, "nope"] })).json();
+  const r = await reply<PersonAdded>(await post("enumerators", { name: "Amina  Achieng", forms: [FORMS.a, FORMS.b, FORMS.self, "nope"] }));
   amina = r.person.id; code = r.code;
   assert.match(code, /^[a-z2-9]{3}-[a-z2-9]{3}$/);
-  const list = await (await get("enumerators")).json();
-  const p = list.people.find((x) => x.id === amina);
+  const list = await reply<FieldTeam>(await get("enumerators"));
+  const p = found(list.people.find((x) => x.id === amina), "Amina");
   assert.equal(p.name, "Amina Achieng");
   assert.deepEqual(p.forms.map((f) => f.id).sort(), [FORMS.a, FORMS.b], "self-completed forms can't be assigned");
   assert.deepEqual(list.forms.map((f) => f.id).sort(), [FORMS.a, FORMS.b, FORMS.c]);
@@ -52,18 +58,18 @@ test("one person, one code, on every form they're assigned to", async () => {
   assert.equal((await signIn(FORMS.b, code)).status, 200);
   assert.equal((await signIn(FORMS.c, code)).status, 401, "not assigned to form c");
   assert.equal((await post("enumerators", { id: amina, assign: FORMS.c })).status, 200);
-  const t = (await (await signIn(FORMS.c, code)).json()).token;
+  const t = await tokenFor(FORMS.c, code);
   assert.equal((await send(FORMS.c, "field-c-answer-1", t)).status, 200);
-  assert.equal((await (await get("insights/data?form=" + FORMS.c)).json()).responses[0].e, "Amina Achieng");
+  assert.equal((await insights(FORMS.c)).responses[0]?.e, "Amina Achieng");
 });
 
 test("the form page assigns people from the list, or adds someone new to it", async () => {
-  const before = await (await get("forms/enumerators?form=" + FORMS.c)).json();
+  const before = await reply<FormEnumerators>(await get("forms/enumerators?form=" + FORMS.c));
   assert.deepEqual(before.enumerators.map((e) => e.name), ["Amina Achieng"]);
-  const added = await (await post("forms/enumerators", { form: FORMS.c, name: "Brian" })).json();
+  const added = await reply<EnumeratorIssued>(await post("forms/enumerators", { form: FORMS.c, name: "Brian" }));
   assert.ok(added.code && added.person);
   assert.equal((await signIn(FORMS.c, added.code)).status, 200);
-  const onA = await (await get("forms/enumerators?form=" + FORMS.a)).json();
+  const onA = await reply<FormEnumerators>(await get("forms/enumerators?form=" + FORMS.a));
   assert.deepEqual(onA.others.map((p) => p.name), ["Brian"], "people not yet on this form can be assigned");
   assert.equal((await post("forms/enumerators", { form: FORMS.a, person: added.person })).status, 200);
   assert.equal((await signIn(FORMS.a, added.code)).status, 200, "Brian's one code now works on form a too");
@@ -71,7 +77,7 @@ test("the form page assigns people from the list, or adds someone new to it", as
 });
 
 test("removing from one form, withdrawing everywhere, and a new code", async () => {
-  const t = (await (await signIn(FORMS.a, code)).json()).token;
+  const t = await tokenFor(FORMS.a, code);
   assert.equal((await post("enumerators", { id: amina, unassign: FORMS.a })).status, 200);
   assert.equal((await signIn(FORMS.a, code)).status, 401);
   assert.equal((await send(FORMS.a, "field-a-after-unassign", t)).status, 403, "a phone already signed in stops sending too");
@@ -83,69 +89,71 @@ test("removing from one form, withdrawing everywhere, and a new code", async () 
   assert.equal((await send(FORMS.a, "field-a-withdrawn", t)).status, 403);
   await post("enumerators", { id: amina, active: true });
 
-  const fresh = await (await post("enumerators", { id: amina, newCode: true })).json();
+  const fresh = await reply<CodeReplaced>(await post("enumerators", { id: amina, newCode: true }));
   assert.notEqual(fresh.code, code);
   assert.equal((await signIn(FORMS.b, code)).status, 401, "the old code stops working");
   assert.equal((await signIn(FORMS.b, fresh.code)).status, 200);
   code = fresh.code;
 
   assert.equal((await post("enumerators", { id: amina, name: "Amina A." })).status, 200);
-  assert.equal((await (await get("insights/data?form=" + FORMS.c)).json()).responses[0].e, "Amina A.", "renaming follows into results");
+  assert.equal((await insights(FORMS.c)).responses[0]?.e, "Amina A.", "renaming follows into results");
 });
 
 test("older form-only codes keep working, and move onto the list with one new code", async () => {
   const c = await db();
-  for (const [id, form] of [["old-row-a", FORMS.a], ["old-row-c", FORMS.c]]) {
+  const older: [string, string][] = [["old-row-a", FORMS.a], ["old-row-c", FORMS.c]];
+  for (const [id, form] of older) {
     await c.execute({ sql: "INSERT INTO enumerators (id, form_id, name, code_hash) VALUES (?, ?, 'Grace', ?)", args: [id, form, await hashCode("gr4-ce" + form.slice(-1))] });
   }
   assert.equal((await signIn(FORMS.a, "gr4-cea")).status, 200);
-  const list = await (await get("enumerators")).json();
+  const list = await reply<FieldTeam>(await get("enumerators"));
   assert.deepEqual(list.older.map((o) => o.form).sort(), [FORMS.a, FORMS.c]);
-  const r = await (await post("enumerators", { adopt: "old-row-a" })).json();
+  const r = await reply<PersonAdded>(await post("enumerators", { adopt: "old-row-a" }));
   assert.equal(r.forms, 2);
   assert.equal((await signIn(FORMS.a, "gr4-cea")).status, 401, "older codes stop working once moved");
   assert.equal((await signIn(FORMS.a, r.code)).status, 200);
   assert.equal((await signIn(FORMS.c, r.code)).status, 200);
-  assert.equal((await (await get("enumerators")).json()).older.length, 0);
+  assert.equal((await reply<FieldTeam>(await get("enumerators"))).older.length, 0);
   assert.equal((await post("enumerators", { adopt: "old-row-a" })).status, 404);
 });
 
 test("team members get their own link per form, made once and named after them", async () => {
-  const r1 = await (await post("forms/links", { form: FORMS.b, mine: true })).json();
-  const r2 = await (await post("forms/links", { form: FORMS.b, mine: true })).json();
+  const r1 = await reply<MyLink>(await post("forms/links", { form: FORMS.b, mine: true }));
+  const r2 = await reply<MyLink>(await post("forms/links", { form: FORMS.b, mine: true }));
   assert.equal(r1.link.id, r2.link.id);
   assert.match(r1.link.name, /^Shared by /);
   assert.equal((await post("forms/links", { form: FORMS.a, mine: true })).status, 400, "enumerator-only forms have no respondent link");
   await post("forms/links", { form: FORMS.b, id: r1.link.id, active: false });
-  assert.equal((await (await post("forms/links", { form: FORMS.b, mine: true })).json()).link.id, r1.link.id);
-  const d = await (await get("forms/links?form=" + FORMS.b)).json();
+  assert.equal((await reply<MyLink>(await post("forms/links", { form: FORMS.b, mine: true }))).link.id, r1.link.id);
+  const d = await reply<FormLinks>(await get("forms/links?form=" + FORMS.b));
   assert.deepEqual(d.links.map((l) => [l.personal, l.active]), [["member", true]], "asking again restarts your stopped link");
 });
 
 test("enumerators get their own link on forms for both; respondents' answers through it count as theirs", async () => {
-  const t = (await (await signIn(FORMS.b, code)).json()).token;
+  const t = await tokenFor(FORMS.b, code);
   assert.equal((await post("public/share-link", { form: FORMS.b }, "")).status, 401);
-  const s1 = await (await post("public/share-link", { form: FORMS.b }, "", { authorization: "Bearer " + t })).json();
-  const s2 = await (await post("public/share-link", { form: FORMS.b }, "", { authorization: "Bearer " + t })).json();
+  const s1 = await reply<EnumeratorLink>(await post("public/share-link", { form: FORMS.b }, "", bearer(t)));
+  const s2 = await reply<EnumeratorLink>(await post("public/share-link", { form: FORMS.b }, "", bearer(t)));
   assert.equal(s1.code, s2.code);
   assert.equal(s1.name, "Shared by Amina A.");
-  const ta = (await (await signIn(FORMS.a, code)).json()).token;
-  assert.equal((await post("public/share-link", { form: FORMS.a }, "", { authorization: "Bearer " + ta })).status, 400);
+  const ta = await tokenFor(FORMS.a, code);
+  assert.equal((await post("public/share-link", { form: FORMS.a }, "", bearer(ta))).status, 400);
 
   assert.equal((await send(FORMS.b, "field-b-respondent-1", null, { link: s1.code })).status, 200);
-  const d = await (await get("insights/data?form=" + FORMS.b)).json();
-  const r = d.responses.find((x) => x.uid === "field-b-respondent-1");
+  const d = await insights(FORMS.b);
+  const r = found(d.responses.find((x) => x.uid === "field-b-respondent-1"), "the answer");
   assert.deepEqual([r.l, r.by, r.e], ["Shared by Amina A.", "respondent", null]);
 
   await post("enumerators", { id: amina, name: "Amina Achieng" });
-  const links = await (await get("forms/links?form=" + FORMS.b)).json();
+  const links = await reply<FormLinks>(await get("forms/links?form=" + FORMS.b));
   assert.ok(links.links.some((l) => l.name === "Shared by Amina Achieng" && l.personal === "enumerator" && l.answers === 1), "renaming renames their link");
 });
 
 test("the backup lists the team without codes", async () => {
-  const b = await (await get("team/backup?download=1")).json();
-  assert.ok(b.tables.enumerator_people.length >= 3);
-  assert.ok(!("code_hash" in b.tables.enumerator_people[0]));
+  const b = await reply<Backup>(await get("team/backup?download=1"));
+  const people = found(b.tables.enumerator_people, "the team table");
+  assert.ok(people.length >= 3);
+  assert.ok(!("code_hash" in found(people[0], "a person")));
 });
 
 test("the QR library is vendored with its licence and loaded where links are shared", () => {

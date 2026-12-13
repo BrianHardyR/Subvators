@@ -49,8 +49,8 @@ Studio and Insights need a team login. Forms are reached by link.
 | `scripts/` | Local development only: the dev server, the fake AI, database migration. Never deployed. |
 | `tests/` | `node --test` suites, run through tsx. |
 
-`npm run typecheck` checks the server (`tsconfig.json`) and the pages (`app/tsconfig.json`);
-Vercel runs it on every deployment, so code that doesn't type-check never goes live. Relative
+`npm run typecheck` checks the server (`tsconfig.json`), and the pages (`app/tsconfig.json`, with
+vue-tsc) once the first one has moved to Vue; Vercel runs it on every deployment, so code that doesn't type-check never goes live. Relative
 imports end in `.js` and resolve to the `.ts` files beside them.
 
 ## 3. Hosting and database limits
