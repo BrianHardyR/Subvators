@@ -355,3 +355,4 @@ body.in-app .filterbar { top: 60px; }
 .techdetail summary { cursor: pointer; }
 .techdetail p { margin: 6px 0 0; overflow-wrap: anywhere; }
 .guidebtn { margin-top: 4px; }
+.dlbtn { margin-top: 14px; }

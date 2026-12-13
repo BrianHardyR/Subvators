@@ -349,6 +349,15 @@ SQLite host.
 - the team can delete any answer, and a whole form's data
 - exports are CSV, generated on request, never public
 
+- **Updates never remove data.** Forms and answers live in the Turso database, not in the
+  deployment, so a new deployment starts with the same data. Migrations only add tables
+  and columns (a test refuses any that drop or delete). `/api/health` shows a short
+  fingerprint of the database address (`databaseId`) and the date it was first set up
+  (`since`), so two deployments can be compared. Admins see the counts of forms and
+  answers on the Team tab ("Your data") and can download a full backup as JSON
+  (`/api/team/backup?download=1`; no password or code hashes). On phones, saved forms
+  sit in their own cache that app updates never delete.
+
 ## 9. Logins and keys
 
 - **Team:** team members are stored in the database with scrypt password

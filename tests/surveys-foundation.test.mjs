@@ -21,6 +21,7 @@ const logout = await import("../api/_routes/auth/logout.js");
 const password = await import("../api/_routes/auth/password.js");
 const team = await import("../api/_routes/team/index.js");
 const update = await import("../api/_routes/team/update.js");
+const backup = await import("../api/_routes/team/backup.js");
 
 after(() => { resetForTests(); rmSync(dir, { recursive: true, force: true }); });
 
@@ -37,7 +38,11 @@ const signIn = (email, pw) => login.POST(req("/api/auth/login", { email, passwor
 test("health check applies every migration", async () => {
   const res = await health.GET(req("/api/health"));
   assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { ok: true, database: "reachable", schema: MIGRATIONS.length, expected: MIGRATIONS.length, problems: [] });
+  const h = await res.json();
+  assert.match(h.databaseId, /^[0-9a-f]{8}$/);
+  assert.match(h.since, /^\d{4}-\d\d-\d\dT/);
+  delete h.databaseId; delete h.since;
+  assert.deepEqual(h, { ok: true, database: "reachable", schema: MIGRATIONS.length, expected: MIGRATIONS.length, problems: [] });
   const c = await db();
   const tables = (await c.execute("SELECT name FROM sqlite_master WHERE type = 'table'")).rows.map((r) => r.name);
   for (const t of ["forms", "form_versions", "enumerators", "responses", "team_users", "login_attempts", "app_log"]) assert.ok(tables.includes(t), t);
@@ -187,4 +192,23 @@ test("a missing or short Vercel setting is named in plain words instead of a bar
     assert.match(body.problems.join(" "), /SESSION_SECRET is 9 characters; it needs at least 32/);
     assert.ok(!JSON.stringify(body).includes("too-short"), "values are never shown");
   } finally { process.env.SESSION_SECRET = saved; }
+});
+
+test("updates never remove data: migrations only add, and admins can see and download what is stored", async () => {
+  for (const m of MIGRATIONS) for (const sql of m.sql) {
+    const text = typeof sql === "string" ? sql : sql.sql;
+    assert.doesNotMatch(text, /\b(DROP\s+TABLE|DELETE\s+FROM|DROP\s+COLUMN|TRUNCATE)\b/i, `migration ${m.id} must not remove data`);
+  }
+  assert.equal((await backup.GET(req("/api/team/backup"))).status, 401);
+  const res = await backup.GET(req("/api/team/backup", undefined, adminCookie));
+  assert.equal(res.status, 200);
+  const d = await res.json();
+  for (const k of ["forms", "answers", "testAnswers", "since"]) assert.ok(k in d, k);
+  const dl = await backup.GET(req("/api/team/backup?download=1", undefined, adminCookie));
+  assert.match(dl.headers.get("content-disposition"), /attachment; filename="subvators-backup-/);
+  const file = await dl.json();
+  assert.equal(file.kind, "subvators-backup");
+  assert.ok(Array.isArray(file.tables.responses) && Array.isArray(file.tables.forms));
+  const text = JSON.stringify(file);
+  assert.ok(!/scrypt/.test(text) && !text.includes("code_hash"), "no password or code hashes in a backup");
 });

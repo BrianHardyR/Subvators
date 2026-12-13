@@ -148,6 +148,19 @@
               <li><span>AI help (drafting, translation, summaries)</span><strong id="check-ai">Checking…</strong></li>
             </ul>
           </section>
+          <section class="panel" id="data-panel" hidden>
+            <h2>Your data</h2>
+            <p class="hint">Forms and answers are kept in the database, not in the website, so updating the website never removes them.</p>
+            <ul class="checks">
+              <li><span>Forms</span><strong id="data-forms">…</strong></li>
+              <li><span>Real answers</span><strong id="data-answers">…</strong></li>
+              <li><span>Test answers</span><strong id="data-test">…</strong></li>
+              <li><span>Latest answer received</span><strong id="data-last">…</strong></li>
+              <li><span>Kept since</span><strong id="data-since">…</strong></li>
+            </ul>
+            <a class="button outline small dlbtn" id="data-download" href="/api/team/backup?download=1" download>Download a full backup</a>
+            <p class="hint">A copy of every form and answer in one file (no passwords). Keep it somewhere private: it holds people's answers.</p>
+          </section>
           </div>
         </section>
 

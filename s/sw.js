@@ -1,5 +1,8 @@
 // Keeps the form usable without signal: the app files are cached, and so is each form once opened.
-const CACHE = "sv-forms-v4";
+const CACHE = "sv-forms-v5";
+// Saved forms live in their own cache, which updates never delete: a phone that has opened a form
+// can keep using it offline after the website is updated. Only the app files are replaced.
+const FORMS = "sv-saved-forms";
 const SHELL = ["/s", "/s/app.css", "/s/app.js", "/s/manifest.webmanifest", "/fonts/fonts.css", "/images/logo.PNG", "/favicon.ico"];
 
 self.addEventListener("install", (e) => {
@@ -7,7 +10,17 @@ self.addEventListener("install", (e) => {
 });
 
 self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(async (keys) => {
+    const saved = await caches.open(FORMS);
+    for (const k of keys.filter((k) => k !== CACHE && k !== FORMS)) {
+      // Copy forms saved by an older version before its cache goes.
+      const old = await caches.open(k);
+      for (const req of await old.keys()) {
+        if (new URL(req.url).pathname === "/api/public/form" && !(await saved.match(req))) await saved.put(req, await old.match(req));
+      }
+      await caches.delete(k);
+    }
+  }).then(() => self.clients.claim()));
 });
 
 self.addEventListener("fetch", (e) => {
@@ -16,7 +29,7 @@ self.addEventListener("fetch", (e) => {
   // Form definitions: try the network for the newest version, fall back to the saved copy.
   if (url.pathname === "/api/public/form") {
     e.respondWith(fetch(e.request).then((res) => {
-      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
+      if (res.ok) { const copy = res.clone(); caches.open(FORMS).then((c) => c.put(e.request, copy)); }
       return res;
     }).catch(() => caches.match(e.request).then((hit) => hit || new Response(JSON.stringify({ error: "offline" }), { status: 503, headers: { "content-type": "application/json" } }))));
     return;

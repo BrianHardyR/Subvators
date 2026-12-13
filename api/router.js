@@ -27,6 +27,7 @@ import * as insightsTargets from "./_routes/insights/targets.js";
 import * as insightsModels from "./_routes/insights/models.js";
 import * as team from "./_routes/team/index.js";
 import * as teamUpdate from "./_routes/team/update.js";
+import * as teamBackup from "./_routes/team/backup.js";
 
 const ROUTES = {
   "health": health,
@@ -55,6 +56,7 @@ const ROUTES = {
   "insights/models": insightsModels,
   "team": team,
   "team/update": teamUpdate,
+  "team/backup": teamBackup,
 };
 
 export function routeFor(request) {

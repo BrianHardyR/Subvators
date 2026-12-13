@@ -90,7 +90,8 @@
     $("you").textContent = user.name + (user.email === "breakglass" ? " · setup account" : " · " + user.email) + (user.role === "admin" ? " · admin" : "");
     show("view-home");
     $("team-panel").hidden = user.role !== "admin";
-    if (user.role === "admin") loadTeam();
+    if (user.role === "admin") { loadTeam(); loadData(); }
+    $("data-panel").hidden = user.role !== "admin";
     checkConnections();
     refresh().then(homeGuide);
     openTab(location.hash);
@@ -483,6 +484,19 @@
     var n = $(id); n.textContent = text; n.className = ok ? "ok" : "bad";
     var li = n.parentNode, old = li.querySelector("details"); if (old) old.remove();
     if (detail) li.append(el("details", { class: "techdetail" }, [el("summary", null, "Details for the website manager"), el("p", null, detail)]));
+  }
+
+  // What is stored, so an admin can see at a glance that nothing went missing after an update.
+  async function loadData() {
+    try {
+      var d = await api("/api/team/backup");
+      var day = function (iso) { return iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "None yet"; };
+      $("data-forms").textContent = String(d.forms);
+      $("data-answers").textContent = String(d.answers);
+      $("data-test").textContent = String(d.testAnswers);
+      $("data-last").textContent = d.lastAnswer ? day(d.lastAnswer) : "None yet";
+      $("data-since").textContent = day(d.since);
+    } catch (e) { $("data-forms").textContent = "Couldn't load"; }
   }
 
   async function checkConnections() {
