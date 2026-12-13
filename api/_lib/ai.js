@@ -202,3 +202,67 @@ ${JSON.stringify(items)}`;
   const { data, usage } = await askJson({ system: "You are a careful survey translator.", content, schema: TRANSLATION_SCHEMA, effort: "medium" });
   return { def: applyTranslation(def, lang, data.items), usage, missing: items.filter((i) => !data.items.some((d) => d.key === i.key && d.text.trim())).length };
 }
+
+// ---------- analysis helpers ----------
+export const THEMES_SCHEMA = {
+  type: "object",
+  properties: {
+    themes: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          name: { type: "string" },
+          description: { type: "string" },
+          items: { type: "array", items: { type: "integer" } },
+        },
+        required: ["name", "description", "items"],
+        additionalProperties: false,
+      },
+    },
+    note: { anyOf: [{ type: "string" }, { type: "null" }] },
+  },
+  required: ["themes", "note"],
+  additionalProperties: false,
+};
+
+// Group written answers into themes. Answers are numbered; Claude returns the numbers in each theme.
+export async function groupThemes({ question, texts, otherOf }) {
+  const numbered = texts.map((t, i) => `${i}: ${t.replace(/\s+/g, " ").slice(0, 300)}`).join("\n");
+  const content = `These are ${otherOf ? `"Other, please specify" answers to the survey question "${question}" (people who chose none of: ${otherOf})` : `written answers to the survey question "${question}"`}, from refugee and host communities in East Africa. Some may be in Kiswahili, Arabic or other languages.
+
+Group them into between 3 and 10 themes that a programme team could act on. Give each theme a short plain-English name (a few words) and a one-sentence description. List the numbers of the answers that belong to it; an answer may belong to one theme only, and answers that fit no theme can be left out. If some answers are really one of the existing choices${otherOf ? "" : " or off-topic"}, say so in "note"; otherwise note is null.
+
+Answers:
+${numbered}`;
+  const { data, usage } = await askJson({ system: "You are a careful qualitative researcher. You never invent answers.", content, schema: THEMES_SCHEMA, effort: "medium" });
+  const seen = new Set();
+  const themes = data.themes.map((t) => ({
+    name: String(t.name).slice(0, 80),
+    description: String(t.description).slice(0, 300),
+    items: t.items.filter((i) => Number.isInteger(i) && i >= 0 && i < texts.length && !seen.has(i) && seen.add(i)),
+  })).filter((t) => t.items.length);
+  return { themes, note: data.note, usage };
+}
+
+export const EXPLAIN_SCHEMA = {
+  type: "object",
+  properties: {
+    summary: { type: "string" },
+    points: { type: "array", items: { type: "string" } },
+    cautions: { type: "array", items: { type: "string" } },
+  },
+  required: ["summary", "points", "cautions"],
+  additionalProperties: false,
+};
+
+// Explain a fitted model's results in plain language. Only the results table is sent, never answers.
+export async function explainModel({ model }) {
+  const content = `Explain these survey model results to a programme team with no statistics training, in plain English.
+Write a two or three sentence summary, then up to 6 short points (one per finding that matters, strongest first), then cautions.
+Rules: say "linked with" or "more likely", never "causes". Mention when evidence is weak (p above 0.05) instead of reporting it as a finding. Mention the reference group when describing a category. Use the question wording, not variable codes. If there are warnings or few respondents, put them in cautions. Don't invent numbers that aren't in the table.
+
+${JSON.stringify(model)}`;
+  const { data, usage } = await askJson({ system: "You explain statistics clearly and honestly.", content, schema: EXPLAIN_SCHEMA, effort: "medium" });
+  return { explanation: data, usage };
+}

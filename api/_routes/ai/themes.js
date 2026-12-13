@@ -1,0 +1,50 @@
+// POST /api/ai/themes {form, question, version, test, other} - Claude groups written answers into themes.
+// The server reads the answers itself (consented answers only). other=true groups a choice question's
+// "Other, please specify" answers. Replies are cached, so asking again for the same answers is instant.
+import { createHash } from "node:crypto";
+import { aiRoute } from "../../_lib/ai-route.js";
+import { groupThemes } from "../../_lib/ai.js";
+import { json, error } from "../../_lib/http.js";
+
+const MAX_TEXTS = 400;
+
+export async function POST(request) {
+  return aiRoute(request, 10_000, async (body, { c, log }) => {
+    const form = String(body.form || ""), qid = String(body.question || "");
+    const test = body.test ? 1 : 0;
+    const all = body.version === "all";
+    const version = Number(body.version);
+    const where = all ? "form_id = ? AND is_test = ?" : "form_id = ? AND is_test = ? AND version = ?";
+    const args = all ? [form, test] : [form, test, version];
+    const defRow = (await c.execute(all
+      ? { sql: "SELECT definition FROM form_versions WHERE form_id = ? ORDER BY version DESC LIMIT 1", args: [form] }
+      : { sql: "SELECT definition FROM form_versions WHERE form_id = ? AND version = ?", args: [form, version] })).rows[0];
+    if (!defRow) return error(404, "No form with that id.");
+    const def = JSON.parse(defRow.definition), main = def.languages[0];
+    const q = def.questions.find((x) => x.id === qid);
+    if (!q) return error(400, "That question isn't in this form.");
+    const other = Boolean(body.other);
+    if (other ? !q.other : q.type !== "text") return error(400, other ? "That question has no “Other” answer." : "Only written-answer questions can be grouped.");
+    const key = other ? qid + "_other" : qid;
+    const rows = (await c.execute({ sql: `SELECT uid, json_extract(answers, '$.' || ?) AS t FROM responses WHERE ${where} AND consent = 1 ORDER BY received_at`, args: [key, ...args] })).rows
+      .map((r) => ({ uid: r.uid, t: String(r.t ?? "").trim() })).filter((r) => r.t);
+    if (rows.length < 5) return error(400, "There need to be at least 5 written answers to group.");
+    const used = rows.slice(-MAX_TEXTS);
+    const otherOf = other ? (q.options || []).map((o) => (o.label && o.label[main]) || o.id).join("; ") : null;
+    const question = (q.text && q.text[main]) || qid;
+    const cacheKey = createHash("sha256").update(JSON.stringify(["themes", question, otherOf, used.map((r) => r.t)])).digest("hex");
+    const cached = (await c.execute({ sql: "SELECT result FROM ai_cache WHERE key = ?", args: [cacheKey] })).rows[0];
+    let result;
+    if (cached) result = JSON.parse(cached.result);
+    else {
+      const { themes, note, usage } = await groupThemes({ question, texts: used.map((r) => r.t), otherOf });
+      result = { themes, note };
+      await c.execute({ sql: "INSERT OR REPLACE INTO ai_cache (key, kind, result) VALUES (?, 'themes', ?)", args: [cacheKey, JSON.stringify(result)] });
+      await log("AI grouped answers into themes", usage, { form, question: qid, answers: used.length });
+    }
+    return json({
+      question: qid, other, total: rows.length, grouped: used.length, cached: Boolean(cached), note: result.note,
+      themes: result.themes.map((t) => ({ name: t.name, description: t.description, uids: t.items.map((i) => used[i].uid), examples: t.items.slice(0, 3).map((i) => used[i].t) })),
+    });
+  });
+}

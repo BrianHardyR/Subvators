@@ -155,8 +155,8 @@ body.sheet-open { overflow: hidden; }
 .spark { margin-left: auto; display: flex; align-items: flex-end; gap: 4px; height: 40px; width: 96px; }
 .spark span { flex: 1; background: #4d6b55; border-radius: 3px 3px 1px 1px; }
 .spark span.today { background: var(--gold); }
-.meter { height: 10px; border-radius: 5px; background: #1b4e21; overflow: hidden; }
-.meter span { display: block; height: 100%; background: var(--gold); border-radius: 5px; }
+.pcard .meter { height: 10px; border-radius: 5px; background: #1b4e21; overflow: hidden; margin: 0; }
+.pcard .meter span { display: block; height: 100%; background: var(--gold); border-radius: 5px; }
 .pmeta { margin: -4px 0 0; font-size: 13px; color: #d9e3dc; }
 .pacts { display: flex; gap: 8px; flex-wrap: wrap; }
 .pacts .button { flex: 1 1 140px; margin: 0; }

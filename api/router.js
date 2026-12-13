@@ -7,6 +7,8 @@ import * as aiStatus from "./_routes/ai/status.js";
 import * as aiDraft from "./_routes/ai/draft.js";
 import * as aiQuestion from "./_routes/ai/question.js";
 import * as aiTranslate from "./_routes/ai/translate.js";
+import * as aiThemes from "./_routes/ai/themes.js";
+import * as aiExplain from "./_routes/ai/explain.js";
 import * as login from "./_routes/auth/login.js";
 import * as logout from "./_routes/auth/logout.js";
 import * as me from "./_routes/auth/me.js";
@@ -22,6 +24,7 @@ import * as publicEnumerator from "./_routes/public/enumerator.js";
 import * as publicSubmit from "./_routes/public/submit.js";
 import * as insightsData from "./_routes/insights/data.js";
 import * as insightsTargets from "./_routes/insights/targets.js";
+import * as insightsModels from "./_routes/insights/models.js";
 import * as team from "./_routes/team/index.js";
 import * as teamUpdate from "./_routes/team/update.js";
 
@@ -32,6 +35,8 @@ const ROUTES = {
   "ai/draft": aiDraft,
   "ai/question": aiQuestion,
   "ai/translate": aiTranslate,
+  "ai/themes": aiThemes,
+  "ai/explain": aiExplain,
   "auth/login": login,
   "auth/logout": logout,
   "auth/me": me,
@@ -47,6 +52,7 @@ const ROUTES = {
   "public/submit": publicSubmit,
   "insights/data": insightsData,
   "insights/targets": insightsTargets,
+  "insights/models": insightsModels,
   "team": team,
   "team/update": teamUpdate,
 };

@@ -45,7 +45,7 @@ Vercel Hobby, checked against Vercel's documentation in December 2026:
 | Function length | 5 minutes per call | AI drafting streams its reply |
 | Scheduled jobs | Once a day at most | Nightly tidy-up only |
 | Logs | 1 hour | The app records its own errors in the database |
-| Functions per deployment | 12 | One function (`api/router.js`) serves every `/api/*` address; handlers live in `api/_routes/`. The Python models function will be the second. A test fails if this passes 12. |
+| Functions per deployment | 12 | One function (`api/router.js`) serves every `/api/*` address; handlers live in `api/_routes/`. A test fails if this passes 12. |
 
 Turso free plan (third-party figures; confirm in the Turso dashboard): several
 gigabytes of storage, about 500 million row reads and 10 million row writes a
@@ -177,37 +177,61 @@ breakdown toggle move to step 5 with the crosstabs.
 
 ## 7. Analysis and models
 
-**In the browser, instant, respecting the filters**
-- Crosstab of any two questions, with chi-square test and Cramér's V.
-- Spearman correlation between ordered answers (frequency, scales, 0 to 10).
-- Correlation grid of key questions, adjusted for multiple tests
-  (Benjamini–Hochberg), with the adjustment stated.
-- Warnings when groups are too small for a test to be trusted.
-- Probability maths from jStat (MIT, per its repository).
+**How it is built (step 5).** Everything runs in the browser on the answers Insights has
+already loaded, so it is instant and follows the dashboard's filters. There is no extra
+server function.
+- **Statistics library:** `insights/stats.js` holds the statistics:
+  - chi-square with Cramér's V
+  - Spearman's rho
+  - Kruskal–Wallis with epsilon-squared
+  - Benjamini–Hochberg
+  - logistic regression (fitted by iteratively reweighted least squares)
+  - linear regression
 
-**Models, on a Vercel Python function, run on request**
-- statsmodels, SciPy, pandas and NumPy (all BSD). Measured at 262 MB
-  installed, within Vercel's 500 MB limit for Python functions. After an idle
-  spell the first run waits about 3 seconds while the libraries load. A model on
-  920 respondents then fits in about 0.02 seconds.
-- The team picks an outcome and factors from menus. The model follows the
-  outcome's question type:
+  Its results are checked against scipy 1.18 and statsmodels 0.15 in
+  `tests/surveys-stats.test.mjs`, using reference numbers from those libraries kept in
+  `tests/fixtures/stats-reference.json`. It replaces the planned Python function: there
+  is no cold start, it doesn't count towards the function limit, and the numbers match.
+- **Break down by** (filter bar): every chart gets a crosstab by the chosen question,
+  language or enumerator. For several-answer questions the cells are column
+  percentages. For scores and numbers it shows averages and medians. Each crosstab ends
+  with a plain verdict line (evidence, strength, test, p and effect size) and warns when
+  groups are small.
+- **What's related** tab:
+  - Every pair of questions is tested. The test depends on the pair: chi-square for two
+    unordered choices, Spearman for ordered answers and numbers, Kruskal–Wallis for a
+    number against an unordered choice.
+  - Benjamini–Hochberg corrects for running many tests. Only links that are at least
+    weak and have q < 0.05 are listed.
+  - Each link is described in words ("33% of Female said Effective, against 22%
+    overall"), with a button to open the breakdown.
+- **Models** tab:
+  - Choose an outcome. For a choice question, tick which answers count as "yes" and get
+    logistic regression with odds ratios. For a score or number, get linear regression.
+  - Choose the questions to look at together. Categories use the most common answer as
+    the reference group.
+  - Warnings: fewer than 10 outcomes per predictor, answers given by fewer than 10
+    people, near-perfect prediction (separation), and duplicate predictors.
+  - Models are saved per form (`form_settings.models`, `POST /api/insights/models`).
+  - "Explain in plain words" sends only the results table to Claude (`POST /api/ai/explain`).
+- **AI themes** (`POST /api/ai/themes`):
+  - Written answers and "Other, please specify" answers can be grouped into themes. The
+    server reads the latest 400 itself.
+  - Claude returns the answer numbers in each theme, and these are mapped back to
+    interviews, so theme counts follow the filters.
+  - Replies are cached in `ai_cache`, so asking again costs nothing.
+- **Made-up test answers** carry a hidden trait, so the analysis tabs have patterns to
+  find before fieldwork.
 
-| Outcome type | Model | Result |
-| --- | --- | --- |
-| Yes or no | Logistic regression | Odds ratios with 95% confidence intervals |
-| Ordered scale | Ordinal logistic regression | Odds ratios for a higher answer |
-| 0 to 10 score | Linear regression | Difference in points per factor |
-| One answer of a several-answers question | Logistic regression per answer | One row per answer |
+**Planned but not built yet**
+- Ordinal logistic regression for ordered scales. For now, choose which answers count
+  as "yes".
+- Outcomes taken from one answer of a several-answers question.
+- Weighting to known population shares (for example Bidibidi's gender split of 34%
+  women against 39% interviewed).
 
-- Each result shows how many respondents it used, how many were dropped for
-  missing answers, and warnings for too few cases or overlapping factors.
-- Optional weighting to known population shares (for example Bidibidi's gender
-  split of 34% women against 39% interviewed).
-- Results are worded "associated with", never "caused by". Every result notes
-  that the sample was quota-based, so p-values are approximate.
-- Optional: Claude drafts a plain-English paragraph from a model's results
-  table. Only the table is sent, never individual answers.
+Results are worded "linked with", never "caused by". The sample is quota-based, so
+p-values are approximate.
 
 ## 8. Data
 
@@ -305,7 +329,7 @@ SQLite host.
 | Leaflet 1.9.4 | BSD-2-Clause | Map |
 | dc.leaflet 0.5.6 | Apache-2.0 | Map linked to filters (if compatible) |
 | jStat 1.9.6 | MIT | Test statistics in the browser |
-| statsmodels, SciPy, pandas, NumPy | BSD | Models |
+| scipy, statsmodels (development only) | BSD | Reference numbers that `insights/stats.js` is tested against |
 | @libsql/client 0.18 | MIT | Database client |
 | @anthropic-ai/sdk 1.20 | Apache-2.0 | AI drafting |
 | Besley, Figtree | SIL Open Font License | Brand fonts, served from the site so forms work offline |
@@ -322,8 +346,8 @@ is stable, and the pinned copy can be maintained here if needed.
 3. **Studio:** create, edit, AI drafting and translation, testing, publishing,
    enumerator codes, sample targets.
 4. **Insights:** live progress, click-to-filter dashboard, map, exports.
-5. **Analysis:** crosstabs and correlations in the browser; models on the
-   Python function; optional AI explanations.
+5. **Analysis (done):** breakdowns, "What's related", models (logistic and
+   linear) and AI themes and explanations, all in the browser except the AI calls.
 6. **Pilot:** rebuild the REF-FMKK questionnaire and test it on real phones
    without signal, before any fieldwork.
 

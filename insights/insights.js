@@ -73,13 +73,14 @@
     version.addEventListener("change", function () { setParam("version", version.value); });
     var test = el("label", { class: "check" }, [el("input", { type: "checkbox", checked: D.test, on: { change: function (e) { setParam("test", e.target.checked ? "1" : null); } } }), el("span", { text: "Show test answers instead" })]);
 
-    app.append(
+    app.append.apply(app, [
       el("h1", { text: tr(def.title) }),
       el("p", { class: "lead", text: (D.form.mode === "interviewer" ? "Interviewer-led" : "Self-completed") + " · /s/" + D.form.id + (D.form.status === "published" ? "" : " · not published yet") }),
       el("div", { class: "controls" }, [version, test]),
       D.test ? el("p", { class: "note", text: "Showing test answers from team members trying the form. They are never mixed with real results." }) : null,
       D.allVersions ? el("p", { class: "note", text: "Answers from all versions are shown together, matched by question id, using version " + D.version + "'s wording. If a question's wording or answers changed between versions, look at versions separately." }) : null
-    );
+
+    ].filter(Boolean));
     app.append(progressPanel());
 
     if (!D.responses.length) {
@@ -221,6 +222,7 @@
     ]);
     var grid = el("section", { class: "cards", id: "cards" });
     app.append(bar, grid);
+    window.SVAnalysis.init({ D: D, ndx: ndx, el: el, tr: tr, api: api, answerLabels: answerLabels, answerOrder: answerOrder, bar: bar, grid: grid, charts: charts });
 
     // Fieldwork charts
     if (new Set(rows.map(function (x) { return x.day; })).size > 1) addDayChart(grid);
@@ -307,7 +309,7 @@
     var baseFn = multi ? function () { return baseG.value().n; } : function () { return baseG.value(); };
     var sub = tag + " · " + (multi ? "several answers allowed; percentages can add up to more than 100%" : q.type === "scale" ? "scale" : q.type === "consent" ? "yes or no" : "one answer");
     var entry = card(grid, tr(q.text), sub, { wide: order.length > 7 });
-    entry.title = tr(q.text); entry.q = q;
+    entry.title = tr(q.text); entry.q = q; entry.card.dataset.q = q.id;
     rowChart(entry, dim, fixedGroup(dim.group(), order), labels, baseFn, keepsOrder(q) ? order : null);
     if (q.other) addOtherList(entry, q);
   }
@@ -318,6 +320,7 @@
     box.append(list);
     entry.card.append(box);
     entry.others = { q: q, list: list, summary: box.querySelector("summary") };
+    box.append(window.SVAnalysis.attachThemes(entry, q, true));
   }
 
   function addScore(grid, q, tag) {
@@ -326,7 +329,7 @@
     var base = dim.groupAll().reduceSum(function (d) { return typeof d.r.a[q.id] === "number" ? 1 : 0; });
     var mean = dim.groupAll().reduce(function (p, d) { var a = d.r.a[q.id]; if (typeof a === "number") { p.s += a; p.n++; } return p; }, function (p, d) { var a = d.r.a[q.id]; if (typeof a === "number") { p.s -= a; p.n--; } return p; }, function () { return { s: 0, n: 0 }; });
     var entry = card(grid, tr(q.text), tag + " · score from 0 to 10; click scores to filter", { wide: true });
-    entry.title = tr(q.text); entry.q = q;
+    entry.title = tr(q.text); entry.q = q; entry.card.dataset.q = q.id;
     var labels = {}; keys.forEach(function (k) { labels[k] = String(k); });
     var c = new dc.BarChart(entry.host).dimension(dim).group(fixedGroup(dim.group(), keys))
       .x(d3.scaleBand()).xUnits(dc.units.ordinal).brushOn(false).elasticY(true).barPadding(0.18).outerPadding(0.05)
@@ -341,7 +344,7 @@
   function addNumber(grid, q, tag) {
     var vals = D.responses.map(function (r) { return r.a[q.id]; }).filter(function (v) { return typeof v === "number"; });
     var entry = card(grid, tr(q.text), tag + " · number");
-    entry.title = tr(q.text); entry.q = q;
+    entry.title = tr(q.text); entry.q = q; entry.card.dataset.q = q.id;
     if (!vals.length) { entry.base.textContent = "No answers yet."; return; }
     var bins = d3.bin().thresholds(Math.min(10, new Set(vals).size))(vals);
     var keys = bins.map(function (b) { return b.x0; });
@@ -424,6 +427,7 @@
     var more = el("button", { type: "button", class: "link", text: "Show more" });
     entry.host.append(list, more);
     entry.quotes = { q: q, list: list, more: more, shown: 8 };
+    entry.card.append(window.SVAnalysis.attachThemes(entry, q, false));
     more.addEventListener("click", function () { entry.quotes.shown += 12; drawQuotes(entry); });
     charts.push({ kind: "quotes", entry: entry });
   }
@@ -464,6 +468,7 @@
       if (entry.others) drawOthers(entry);
     });
     document.getElementById("clear").disabled = !any;
+    window.SVAnalysis.update();
   }
   function short(s) { s = String(s || ""); return s.length > 32 ? s.slice(0, 30) + "…" : s; }
   function chip(text, onRemove) { return el("button", { type: "button", class: "fchip", "aria-label": "Remove filter " + text, on: { click: onRemove } }, [el("span", { text: text }), el("span", { "aria-hidden": "true", text: " ✕" })]); }

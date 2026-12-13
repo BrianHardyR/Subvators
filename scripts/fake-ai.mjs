@@ -25,6 +25,16 @@ function replyFor(body) {
     const items = JSON.parse(raw.slice(raw.lastIndexOf("\n[")));
     return { items: items.map((i) => ({ key: i.key, text: "[sw] " + i.text })) };
   }
+  if (props.themes) {
+    const n = (text.match(/\\n\d+: /g) || []).length;
+    const idx = [...Array(n).keys()];
+    return { themes: [
+      { name: "Water and sanitation", description: "Answers about water points, distance and latrines.", items: idx.filter((i) => i % 3 === 0) },
+      { name: "Health services", description: "Clinics, medicine and the cost of care.", items: idx.filter((i) => i % 3 === 1) },
+      { name: "Radio programmes", description: "Requests for specific shows or times.", items: idx.filter((i) => i % 3 === 2) },
+    ], note: null };
+  }
+  if (props.summary) return { summary: "Made-up explanation for local testing: the strongest link is with the first predictor.", points: ["Point one from the fake AI.", "Point two from the fake AI."], cautions: ["This is canned text, not a real explanation."] };
   if (props.question) return { question: { id: "call_in", type: "score", text: "How would you rate the call-in shows?", note: null, required: true, role: null, options: [], other: false, showIf: null, endIf: [], min: null, max: null }, note: text.includes("call") ? null : "Check the wording." };
   return draft;
 }

@@ -12,15 +12,23 @@ export function makeAnswers(def, n, { seed = Date.now(), center = [3.745, 34.855
   for (let i = 0; i < n; i++) {
     const answers = {};
     let complete = true;
+    // A hidden trait per made-up respondent (think "how engaged they are"). It nudges their answers,
+    // and the first background question (role) nudges it, so the analysis tabs have patterns to find.
+    let z = r(), nudged = false;
+    const byTrait = (ids) => ids[Math.min(ids.length - 1, Math.floor(z * Math.min(ids.length, 5)))];
     for (const q of def.questions) {
       if (!isShown(q, answers)) continue;
       if (!q.required && r() < 0.25) continue;
       const ids = (q.options || []).map((o) => o.id);
       let a;
       if (q.type === "consent") a = r() < 0.95 ? "yes" : "no";
-      else if (q.type === "one" || q.type === "scale") a = q.endIf && q.endIf.length && r() < 0.93 ? weighted(ids.filter((x) => !q.endIf.includes(x))) || weighted(ids) : weighted(ids);
+      else if (q.type === "one" || q.type === "scale") {
+        const allowed = q.endIf && q.endIf.length && r() < 0.93 ? ids.filter((x) => !q.endIf.includes(x)) : ids;
+        a = !q.role && allowed.length && r() < 0.45 ? byTrait(allowed) : weighted(allowed.length ? allowed : ids);
+        if (q.role && !nudged && ids.length > 1) { z = Math.min(0.999, z * 0.6 + (ids.indexOf(a) / (ids.length - 1)) * 0.4); nudged = true; }
+      }
       else if (q.type === "many") { a = ids.filter(() => r() < 0.4); if (!a.length) a = [weighted(ids)]; }
-      else if (q.type === "score") a = Math.max(0, Math.min(10, Math.round(10 - r() * r() * 9)));
+      else if (q.type === "score") a = Math.max(0, Math.min(10, Math.round(0.5 * (10 - r() * r() * 9) + 0.5 * (10 - z * 9))));
       else if (q.type === "number") a = Math.round((q.min ?? 0) + r() * ((q.max ?? 50) - (q.min ?? 0)));
       else if (q.type === "text") a = pick(["Made-up answer: the news in our language", "Made-up answer: health talks", "Made-up answer: music and greetings", "Made-up answer: programmes for youth", "Made-up answer: announcements reach everyone"]);
       if (q.other && a === "other") answers[q.id + "_other"] = pick(["Made-up other A", "Made-up other B"]);

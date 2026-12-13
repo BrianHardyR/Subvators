@@ -102,6 +102,19 @@ export const MIGRATIONS = [
       )`,
     ],
   },
+  {
+    id: 5,
+    name: "saved models per form, and a cache of AI analysis replies",
+    sql: [
+      `ALTER TABLE form_settings ADD COLUMN models TEXT CHECK (models IS NULL OR json_valid(models))`,
+      `CREATE TABLE ai_cache (
+        key TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        result TEXT NOT NULL CHECK (json_valid(result)),
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      )`,
+    ],
+  },
 ];
 
 export async function migrate(client) {

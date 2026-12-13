@@ -16,7 +16,7 @@ export async function POST(request) {
   if (!(await c.execute({ sql: "SELECT 1 FROM forms WHERE id = ?", args: [form] })).rows.length) return error(404, "No form with that id.");
   const t = body.targets;
   if (t === null) {
-    await c.execute({ sql: "DELETE FROM form_settings WHERE form_id = ?", args: [form] });
+    await c.execute({ sql: "UPDATE form_settings SET targets = NULL, updated_by = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE form_id = ?", args: [user.email, form] });
     return json({ ok: true, targets: null });
   }
   if (!t || !whole(t.total) || t.total < 1) return error(400, "Enter the total number of interviews you are aiming for.");
