@@ -7,7 +7,7 @@
   var LANGUAGES = [["sw", "Kiswahili"], ["ar", "Arabic"], ["pga", "Juba Arabic"], ["din", "Dinka"], ["nus", "Nuer"], ["bfa", "Bari"], ["keo", "Kakwa"], ["ach", "Acholi"], ["luo", "Dholuo"], ["tur", "Turkana"], ["so", "Somali"], ["am", "Amharic"], ["ti", "Tigrinya"], ["om", "Oromo"], ["rw", "Kinyarwanda"], ["rn", "Kirundi"], ["lg", "Luganda"], ["fr", "French"]];
   var hasOptions = function (q) { return q.type === "one" || q.type === "many" || q.type === "scale"; };
 
-  var root, onClose;
+  var root, onClose, onSaved;
   var st = null; // { def, version, status, notes, lang, dirty, problems }
 
   // ---------- helpers ----------
@@ -56,9 +56,10 @@
     var s = root.querySelector("#ed-status");
     if (s) { s.textContent = text; s.className = "ed-status" + (kind ? " " + kind : ""); }
   }
+  var busyKids = new WeakMap(); // a button's own content while it shows "Saving…" etc.
   function busy(button, on, label) {
-    if (on) { button.dataset.label = button.textContent; button.textContent = label; button.disabled = true; }
-    else { button.textContent = button.dataset.label || button.textContent; button.disabled = false; }
+    if (on) { busyKids.set(button, Array.from(button.childNodes)); button.textContent = label; button.disabled = true; }
+    else { if (busyKids.has(button)) button.replaceChildren.apply(button, busyKids.get(button)); button.disabled = false; }
   }
 
   // A text input bound to one language of a translated text ({en: "...", sw: "..."}).
@@ -123,7 +124,6 @@
     });
     root.textContent = "";
     root.append(
-      el("button", { type: "button", class: "link back", text: "← Back to Studio", on: { click: close } }),
       el("h1", { text: "New form" }),
       el("section", { class: "panel" }, [
         field("Form id", id, "Short and permanent; it becomes the form's link."),
@@ -153,7 +153,6 @@
 
     // Header and status
     root.append(
-      el("button", { type: "button", class: "link back", text: "← Back to Studio", on: { click: close } }),
       el("h1", { text: (def.title && def.title[main()]) || def.id }),
       el("p", { class: "lead", text: "/s/" + def.id + (st.version ? " · version " + st.version + (st.status === "published" ? " (live; saving makes a new draft version)" : " (draft)") : " · not saved yet") })
     );
@@ -194,8 +193,9 @@
     var save = el("button", { type: "button", class: "button", text: "Save draft", on: { click: function () { saveDraft(save); } } });
     var bar = el("div", { class: "bar" }, [save]);
     if (st.version && !st.dirty) {
-      bar.append(el("a", { class: "button outline", href: "/s/" + encodeURIComponent(def.id) + "?preview=" + st.version, target: "_blank", rel: "noopener", text: "Test on this phone" }));
-      if (st.status !== "published") bar.append(el("button", { type: "button", class: "button outline", text: "Publish version " + st.version, on: { click: function (e) { publish(e.target, false); } } }));
+      // On narrow phones the bar shows the short labels ("Test", "Publish v2") so it stays one line.
+      bar.append(el("a", { class: "button outline", href: "/s/" + encodeURIComponent(def.id) + "?preview=" + st.version, target: "_blank", rel: "noopener", "aria-label": "Test on this phone" }, [el("span", {}, [document.createTextNode("Test"), el("span", { class: "long", text: " on this phone" })])]));
+      if (st.status !== "published") bar.append(el("button", { type: "button", class: "button outline", "aria-label": "Publish version " + st.version, on: { click: function (e) { publish(e.currentTarget, false); } } }, [el("span", {}, [document.createTextNode("Publish "), el("span", { class: "long", text: "version " }), el("span", { class: "short", text: "v" }), document.createTextNode(String(st.version))])]));
     }
     bar.append(el("p", { id: "ed-status", class: "ed-status", role: "status" }));
     root.append(bar);
@@ -518,7 +518,9 @@
     busy(button, true, "Saving…");
     try {
       var r = await api("/api/forms", { definition: st.def });
+      var first = !st.version;
       st.version = r.version; st.status = "draft"; st.dirty = false;
+      if (onSaved) onSaved(st.def.id, first);
       st.problems = { errors: [], warnings: r.warnings || [] };
       render();
       status("Saved as version " + r.version + ". Test it on a phone before publishing.", "ok");
@@ -546,14 +548,17 @@
 
   function close() {
     if (st && st.dirty && !window.confirm("Leave without saving your changes?")) return;
+    var id = st && st.version ? st.def.id : null;
     st = null;
-    onClose();
+    onClose(id);
   }
-
   window.addEventListener("beforeunload", function (e) { if (st && st.dirty) { e.preventDefault(); e.returnValue = ""; } });
 
   window.SVEditor = {
-    init: function (el_, closeFn) { root = el_; onClose = closeFn; },
+    init: function (el_, hooks) { root = el_; onClose = hooks.close; onSaved = hooks.saved; },
+    dirty: function () { return Boolean(st && st.dirty); },
+    back: function () { close(); },
+    reset: function () { st = null; if (root) root.textContent = ""; },
     create: function () { st = null; startScreen(); },
     open: async function (id) {
       root.textContent = "Loading…";

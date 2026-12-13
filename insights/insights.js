@@ -47,6 +47,14 @@
   // Ordered answers (scales, age groups, frequencies) keep their order; others sort by count.
   function keepsOrder(q) { return q.type === "scale" || q.type === "consent" || q.role === "age" || q.role === "place" || (q.options || []).length <= 4; }
 
+  // A thin line under the app bar once the page has scrolled.
+  window.addEventListener("scroll", function () { document.body.classList.toggle("scrolled", window.scrollY > 4); }, { passive: true });
+  // Initials in the app header, as in Studio.
+  api("/api/auth/me").then(function (u) {
+    var a = document.getElementById("avatar");
+    if (a && u && u.name) a.textContent = u.name.split(/\s+/).map(function (w) { return w[0] || ""; }).join("").slice(0, 2).toUpperCase();
+  }).catch(function () {});
+
   // ---------- load ----------
   function load() {
     var qs = "?form=" + encodeURIComponent(formId) + (params.get("version") ? "&version=" + encodeURIComponent(params.get("version")) : "") + (params.get("test") === "1" ? "&test=1" : "");

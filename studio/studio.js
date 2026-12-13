@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
-  var views = ["view-login", "view-reset", "view-home", "view-editor"];
+  var views = ["view-login", "view-reset", "view-home"];
   var me = null, forms = [], members = [], formsFilter = null;
 
   // Icons: fixed markup only, never built from user text.
@@ -46,7 +46,6 @@
     views.forEach(function (v) { $(v).hidden = v !== id; });
     $("top").hidden = id === "view-home";
     document.body.classList.toggle("in-app", id === "view-home");
-    document.body.classList.toggle("in-editor", id === "view-editor");
     var first = id === "view-home" ? null : $(id).querySelector("input");
     if (first) first.focus();
   }
@@ -139,25 +138,53 @@
 
   $("signout").addEventListener("click", async function () {
     try { await api("/api/auth/logout", {}); } catch (e) { /* signed out anyway */ }
-    $("temp-panel").hidden = true; $("code-panel").hidden = true; closeSearch(); route(null);
+    $("temp-panel").hidden = true; $("code-panel").hidden = true; closeSearch();
+    window.SVEditor.reset(); editorHash = null; route(null);
   });
 
   // ---------- tabs ----------
   function openTab(hash) {
     var h = String(hash || "").replace(/^#/, "");
-    var m = /^form\/(.+)$/.exec(h);
-    var pane = m ? "pane-form" : ({ forms: "pane-forms", insights: "pane-insights", team: "pane-team" })[h] || "pane-home";
+    var m = /^form\/(.+)$/.exec(h), e = /^edit\/(.+)$/.exec(h);
+    var pane = m ? "pane-form" : e || h === "new" ? "pane-editor" : ({ forms: "pane-forms", insights: "pane-insights", team: "pane-team" })[h] || "pane-home";
+    // Leaving the editor with unsaved changes: ask first, and stay if they say no.
+    if (editorHash && editorHash !== "#" + h) {
+      if (window.SVEditor.dirty() && !window.confirm("Leave without saving your changes?")) { stayHash = editorHash; location.hash = editorHash; return; }
+      window.SVEditor.reset(); editorHash = null;
+    }
     if (h !== "forms") formsFilter = null;
     document.querySelectorAll("#view-home .pane").forEach(function (p) { p.hidden = p.id !== pane; });
     var tab = $(pane).dataset.tab;
     document.querySelectorAll(".tabbar a").forEach(function (a) {
       if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
+    document.body.classList.toggle("in-editor", pane === "pane-editor");
+    setBack(pane === "pane-form" ? "Forms" : pane === "pane-editor" ? (e ? "Form" : "Forms") : null);
+    if (pane === "pane-editor") {
+      if (editorHash === "#" + h) return;
+      editorHash = "#" + h;
+      if (e) window.SVEditor.open(decodeURIComponent(e[1])); else window.SVEditor.create();
+    }
     if (pane === "pane-form") renderFormDetail(decodeURIComponent(m[1]));
     if (pane === "pane-forms") renderForms();
     window.scrollTo(0, 0);
   }
-  window.addEventListener("hashchange", function () { if (!$("view-home").hidden) openTab(location.hash); });
+  // A thin line under the app bar once the page has scrolled.
+  window.addEventListener("scroll", function () { document.body.classList.toggle("scrolled", window.scrollY > 4); }, { passive: true });
+  var editorHash = null, stayHash = null;
+  // The app bar: the brand on the four tabs, "‹ Forms" / "‹ Form" on the pages below them.
+  function setBack(label) {
+    $("appbrand").hidden = Boolean(label); $("appback").hidden = !label;
+    if (label) { $("appback-label").textContent = label; $("appback").setAttribute("aria-label", "Back to " + label.toLowerCase()); }
+  }
+  $("appback").addEventListener("click", function () {
+    if (!$("pane-editor").hidden) window.SVEditor.back(); // asks first if there are unsaved changes
+    else go("#forms");
+  });
+  window.addEventListener("hashchange", function () {
+    if (stayHash && location.hash === stayHash) { stayHash = null; return; }
+    if (!$("view-home").hidden) openTab(location.hash);
+  });
   function go(hash) { if (location.hash === hash) openTab(hash); else location.hash = hash; }
   $("avatar").addEventListener("click", function () { go("#team"); });
 
@@ -222,7 +249,7 @@
         card.append(el("p", "pmeta", plural(f.responses, "answer", "answers") + " in total" + (f.lastAnswer ? " · last " + ago(f.lastAnswer) : "") + " · no target set yet"));
       }
       var acts = el("div", "pacts");
-      var ins = el("a", "button small gold"); ins.href = "/insights/" + encodeURIComponent(f.id); ins.target = "_blank"; ins.rel = "noopener";
+      var ins = el("a", "button small gold"); ins.href = "/insights/" + encodeURIComponent(f.id);
       ins.append(icon("chart"), document.createTextNode("Open Insights"));
       var share = el("button", "button small ghost"); share.type = "button";
       share.append(icon("share"), document.createTextNode("Share link"));
@@ -296,7 +323,7 @@
   function action(name, label, fn, opts) {
     opts = opts || {};
     var b = el(opts.href ? "a" : "button", "act" + (opts.danger ? " danger" : "") + (opts.primary ? " primary" : ""));
-    if (opts.href) { b.href = opts.href; b.target = "_blank"; b.rel = "noopener"; } else { b.type = "button"; b.addEventListener("click", fn); }
+    if (opts.href) { b.href = opts.href; if (opts.newTab) { b.target = "_blank"; b.rel = "noopener"; } } else { b.type = "button"; b.addEventListener("click", fn); }
     b.append(el("span", "ic"), el("span", null, label));
     b.firstChild.append(icon(name));
     return b;
@@ -317,12 +344,12 @@
     var grid = el("div", "actions");
     if (f.published !== f.latest) grid.append(action("publish", "Publish version " + f.latest, function () { publish(f, false, oops); }, { primary: true }));
     grid.append(action("edit", "Edit", function () { openEditor(f.id); }));
-    grid.append(action("phone", "Test on this phone", null, { href: "/s/" + encodeURIComponent(f.id) + "?preview=" + f.latest }));
-    if (f.published) grid.append(action("open", "Open live form", null, { href: "/s/" + encodeURIComponent(f.id) }));
+    grid.append(action("phone", "Test on this phone", null, { href: "/s/" + encodeURIComponent(f.id) + "?preview=" + f.latest, newTab: true }));
+    if (f.published) grid.append(action("open", "Open live form", null, { href: "/s/" + encodeURIComponent(f.id), newTab: true }));
     if (f.published) grid.append(action("share", "Share link", function () { shareLink(f, this); }));
     grid.append(action("chart", "Insights", null, { href: "/insights/" + encodeURIComponent(f.id) }));
     grid.append(action("flask", "Add 300 made-up test answers", async function () {
-      try { var r = await api("/api/forms/sample-answers", { id: f.id, count: 300 }); window.open("/insights/" + encodeURIComponent(f.id) + "?test=1&version=" + r.version, "_blank", "noopener"); }
+      try { var r = await api("/api/forms/sample-answers", { id: f.id, count: 300 }); location.href = "/insights/" + encodeURIComponent(f.id) + "?test=1&version=" + r.version; }
       catch (e) { oops(e); }
     }));
     if (f.published && f.latest > f.published) grid.append(action("undo", "Discard draft version " + f.latest, async function () {
@@ -386,8 +413,13 @@
     box.append(ul, form);
   }
 
-  function openEditor(id) { show("view-editor"); window.scrollTo(0, 0); if (id) window.SVEditor.open(id); else window.SVEditor.create(); }
-  window.SVEditor.init($("view-editor"), function () { show("view-home"); refresh(); openTab(location.hash); });
+  function openEditor(id) { go(id ? "#edit/" + encodeURIComponent(id) : "#new"); }
+  window.SVEditor.init($("pane-editor"), {
+    // After leaving the editor, land on the form's page (or the list for a form never saved).
+    close: function (id) { editorHash = null; refresh(); go(id ? "#form/" + encodeURIComponent(id) : "#forms"); },
+    // A new form's first save gives it an address, so a reload reopens it.
+    saved: function (id) { editorHash = "#edit/" + encodeURIComponent(id); history.replaceState(null, "", editorHash); setBack("Form"); refresh(); },
+  });
   $("new-form").addEventListener("click", function () { openEditor(null); });
 
   $("code-done").addEventListener("click", function () { $("code-panel").hidden = true; $("code-value").textContent = ""; });
@@ -407,11 +439,11 @@
     if (!forms.length) ul.append(el("li", "hint", "No forms yet. Insights appear once a form has answers."));
     forms.forEach(function (f) {
       var li = el("li");
-      var a = el("a", "row-card"); a.href = "/insights/" + encodeURIComponent(f.id); a.target = "_blank"; a.rel = "noopener";
+      var a = el("a", "row-card"); a.href = "/insights/" + encodeURIComponent(f.id);
       var ic = el("span", "ic" + (f.responses ? " forest" : "")); ic.append(icon("chart"));
       var txt = el("span", "txt");
       txt.append(el("strong", null, f.title), el("span", null, f.responses ? plural(f.responses, "answer", "answers") + " · " + f.complete + " complete" : "No real answers yet: add made-up test answers from the form's page"));
-      a.append(ic, txt, icon("open"));
+      a.append(ic, txt, icon("chevron"));
       li.append(a); ul.append(li);
     });
   }
@@ -607,7 +639,6 @@
           title: isAnswer ? "“" + r.text + "”" : r.text,
           sub: r.sub || "",
           href: isAnswer ? "/insights/" + encodeURIComponent(r.form) : null,
-          newTab: isAnswer,
           run: isAnswer ? null : function () { closeSearch(); go("#form/" + encodeURIComponent(r.form)); },
         };
       });

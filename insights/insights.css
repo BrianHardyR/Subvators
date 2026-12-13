@@ -1,12 +1,11 @@
 /* Insights: builds on studio.css (tokens, panels, buttons). Wide layout for laptops, one column on phones. */
-.top + .ins { max-width: 1200px; }
-.ins { display: grid; gap: 16px; padding: 20px max(16px, env(safe-area-inset-right)) 64px max(16px, env(safe-area-inset-left)); margin: 0 auto; }
+.ins { display: grid; gap: 18px; }
 .ins h1 { margin-bottom: 0; overflow-wrap: anywhere; }
 .ins .lead { margin: 0; }
 .controls { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
 .controls select { width: auto; max-width: 100%; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
-.stat { border-top: 2px solid var(--ink); padding-top: 8px; }
+.stat { background: var(--shade); border-radius: 14px; padding: 12px 14px; }
 .stat strong { display: block; font: 500 2rem/1 var(--serif); font-variant-numeric: tabular-nums; }
 .stat span { color: var(--muted); font-size: 14px; }
 .targets { margin-top: 8px; }
@@ -38,7 +37,7 @@
 .filterbar .hint { flex-basis: 100%; }
 
 .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.card { background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px 12px; min-width: 0; }
+.card { background: var(--white); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px 12px; min-width: 0; }
 .card.wide { grid-column: span 2; }
 .card h2 { font: 600 16px/1.3 var(--sans); margin: 0; }
 .card .sub, .card .base { font-size: 13px; color: var(--muted); margin: 2px 0 0; }

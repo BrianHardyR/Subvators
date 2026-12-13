@@ -7,18 +7,29 @@
     <title>Insights - Subvators Hub</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Besley:wght@500&family=Figtree:wght@400;600&display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Besley:wght@500;700&family=Figtree:wght@400;600;700&display=swap">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <link rel="stylesheet" href="/studio/studio.css">
     <link rel="stylesheet" href="/insights/insights.css">
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
   </head>
-  <body>
-    <header class="top">
-      <a class="brand" href="/studio"><img src="/images/logo.PNG" alt="" width="40" height="40"><span>Subvators Hub <small>Insights</small></span></a>
-      <a class="link" href="/studio">Studio</a>
-    </header>
-    <main class="ins" id="app"><p class="status">Loading…</p></main>
+  <body class="in-app wide">
+    <main class="wrap">
+      <!-- The same app shell as Studio: header, back link and the floating tab bar -->
+      <section class="app">
+        <header class="apphead">
+          <a class="appback" href="/studio#insights"><span class="circ"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></span><span>Insights</span></a>
+          <a class="avatar" id="avatar" href="/studio#team" aria-label="Your account"></a>
+        </header>
+        <div class="ins" id="app"><p class="status">Loading…</p></div>
+        <nav class="tabbar" aria-label="Main">
+          <a href="/studio#home" data-tab="home"><span class="pill"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v9H4z"/><path d="M10 20v-5h4v5"/></svg></span>Home</a>
+          <a href="/studio#forms" data-tab="forms"><span class="pill"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span>Forms</a>
+          <a href="/studio#insights" data-tab="insights" aria-current="page"><span class="pill"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg></span>Insights</a>
+          <a href="/studio#team" data-tab="team"><span class="pill"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/></svg></span>Team</a>
+        </nav>
+      </section>
+    </main>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crossfilter2/1.5.4/crossfilter.min.js"></script>

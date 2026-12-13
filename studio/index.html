@@ -53,7 +53,9 @@
       <!-- Signed in: an app with four tabs (studio/studio.js) -->
       <section id="view-home" class="app" hidden>
         <header class="apphead">
-          <a class="appbrand" href="/" aria-label="Subvators Hub website"><img src="/images/logo.PNG" alt="" width="36" height="36"><span>Studio</span></a>
+          <a class="appbrand" id="appbrand" href="/" aria-label="Subvators Hub website"><img src="/images/logo.PNG" alt="" width="36" height="36"><span>Studio</span></a>
+          <!-- On pages below a tab, the app bar shows the way back instead of the brand -->
+          <button class="appback" id="appback" type="button" hidden><span class="circ"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></span><span id="appback-label">Back</span></button>
           <button class="avatar" type="button" id="avatar" aria-label="Your account"></button>
         </header>
 
@@ -99,14 +101,13 @@
 
         <!-- One form -->
         <section class="pane" id="pane-form" data-tab="forms" hidden>
-          <a class="backlink" href="#forms"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>Forms</a>
           <div id="form-detail"></div>
         </section>
 
         <!-- Insights -->
         <section class="pane" id="pane-insights" data-tab="insights" hidden>
           <div class="panehead"><h1>Insights</h1></div>
-          <p class="hint">Dashboards open in a new tab. Tap a chart to filter everything else.</p>
+          <p class="hint">Open a form's dashboard. Tap any chart to filter everything else.</p>
           <ul class="cards" id="insights-list"></ul>
         </section>
 
@@ -145,6 +146,9 @@
           </section>
           </div>
         </section>
+
+        <!-- Form editor (studio/editor.js), inside the app so the tab bar stays -->
+        <section class="pane editor" id="pane-editor" data-tab="forms" hidden></section>
 
         <section class="panel notice" id="temp-panel" hidden aria-live="polite">
           <h2>Temporary password</h2>
@@ -189,8 +193,6 @@
        </div>
       </div>
 
-      <!-- Form editor (studio/editor.js) -->
-      <section id="view-editor" class="editor" hidden></section>
     </main>
 
     <script src="/studio/editor.js"></script>

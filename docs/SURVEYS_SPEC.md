@@ -63,6 +63,19 @@ Vercel Blob is no longer needed.
   floating rounded bar at the bottom. From 900 px wide the bar becomes a floating rail
   on the right. Home is one column of full-width sections whose cards wrap in rows
   on a shared 4-column rhythm (quarter and half cards), so edges line up.
+- **One design language.** Everything the team uses is part of the app: Home, the
+  form list and form pages, the form editor and the Insights dashboards. They share
+  the same app bar, floating tab bar, rounded cards and buttons. Only the public
+  website and the form respondents fill in (`/s/…`) look different.
+- **App bar.** It stays at the top while the page scrolls. On the four tabs it shows
+  the Studio brand. On pages below a tab (a form, the editor, a dashboard) the brand
+  is replaced by a round back button with the parent's name ("‹ Forms", "‹ Form",
+  "‹ Insights"). The account button is always on the right.
+- **Editor** (`#new`, `#edit/<id>`) opens inside the app, so the tab bar stays. Save,
+  Test and Publish sit in a floating card just above the tab bar. Leaving with
+  unsaved changes, by any route, asks first.
+- **Insights** opens in the same tab, not a new one, and returns with the back button
+  or the tab bar.
 - **Home** (`GET /api/home`) shows:
   - recent campaigns
   - live surveys in progress: answers today, the last 7 days, and progress towards the
