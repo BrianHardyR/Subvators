@@ -22,6 +22,7 @@ import * as formSample from "./_routes/forms/sample-answers.js";
 import * as enumerators from "./_routes/forms/enumerators.js";
 import * as shareLinks from "./_routes/forms/links.js";
 import * as fieldTeam from "./_routes/enumerators.js";
+import * as changes from "./_routes/changes.js";
 import * as publicShare from "./_routes/public/share-link.js";
 import * as publicForm from "./_routes/public/form.js";
 import * as publicEnumerator from "./_routes/public/enumerator.js";
@@ -58,6 +59,7 @@ const ROUTES = {
   "forms/enumerators": enumerators,
   "forms/links": shareLinks,
   enumerators: fieldTeam,
+  changes,
   "public/share-link": publicShare,
   "public/form": publicForm,
   "public/enumerator": publicEnumerator,

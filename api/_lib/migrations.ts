@@ -211,6 +211,50 @@ export const MIGRATIONS = [
       `CREATE UNIQUE INDEX idx_share_links_sharer ON share_links (form_id, sharer) WHERE sharer IS NOT NULL`,
     ],
   },
+  {
+    id: 12,
+    name: "a change counter per area, so open pages refresh only what changed (live updates)",
+    sql: [
+      // One row per area ("responses:<form>", "forms", "enumerators", "links:<form>", "team", "settings",
+      // "themes:<form>"), bumped by triggers on every write. Pages ask /api/changes every few seconds and
+      // refetch only the areas whose number moved: a handful of row reads, never a scan of the answers.
+      `CREATE TABLE app_changes (
+        key TEXT PRIMARY KEY,
+        v INTEGER NOT NULL DEFAULT 0,
+        at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      )`,
+      `CREATE TRIGGER chg_responses_insert AFTER INSERT ON responses BEGIN INSERT INTO app_changes (key, v, at) VALUES ('responses:' || NEW.form_id, 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_responses_update AFTER UPDATE ON responses BEGIN INSERT INTO app_changes (key, v, at) VALUES ('responses:' || NEW.form_id, 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_responses_delete AFTER DELETE ON responses BEGIN INSERT INTO app_changes (key, v, at) VALUES ('responses:' || OLD.form_id, 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_forms_insert AFTER INSERT ON forms BEGIN INSERT INTO app_changes (key, v, at) VALUES ('forms', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_forms_update AFTER UPDATE ON forms BEGIN INSERT INTO app_changes (key, v, at) VALUES ('forms', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_forms_delete AFTER DELETE ON forms BEGIN INSERT INTO app_changes (key, v, at) VALUES ('forms', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_form_versions_insert AFTER INSERT ON form_versions BEGIN INSERT INTO app_changes (key, v, at) VALUES ('forms', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_form_versions_update AFTER UPDATE ON form_versions BEGIN INSERT INTO app_changes (key, v, at) VALUES ('forms', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_form_versions_delete AFTER DELETE ON form_versions BEGIN INSERT INTO app_changes (key, v, at) VALUES ('forms', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_form_settings_insert AFTER INSERT ON form_settings BEGIN INSERT INTO app_changes (key, v, at) VALUES ('forms', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_form_settings_update AFTER UPDATE ON form_settings BEGIN INSERT INTO app_changes (key, v, at) VALUES ('forms', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_form_settings_delete AFTER DELETE ON form_settings BEGIN INSERT INTO app_changes (key, v, at) VALUES ('forms', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_enumerators_insert AFTER INSERT ON enumerators BEGIN INSERT INTO app_changes (key, v, at) VALUES ('enumerators', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_enumerators_update AFTER UPDATE ON enumerators BEGIN INSERT INTO app_changes (key, v, at) VALUES ('enumerators', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_enumerators_delete AFTER DELETE ON enumerators BEGIN INSERT INTO app_changes (key, v, at) VALUES ('enumerators', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_enumerator_people_insert AFTER INSERT ON enumerator_people BEGIN INSERT INTO app_changes (key, v, at) VALUES ('enumerators', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_enumerator_people_update AFTER UPDATE ON enumerator_people BEGIN INSERT INTO app_changes (key, v, at) VALUES ('enumerators', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_enumerator_people_delete AFTER DELETE ON enumerator_people BEGIN INSERT INTO app_changes (key, v, at) VALUES ('enumerators', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_share_links_insert AFTER INSERT ON share_links BEGIN INSERT INTO app_changes (key, v, at) VALUES ('links:' || NEW.form_id, 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_share_links_update AFTER UPDATE ON share_links BEGIN INSERT INTO app_changes (key, v, at) VALUES ('links:' || NEW.form_id, 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_share_links_delete AFTER DELETE ON share_links BEGIN INSERT INTO app_changes (key, v, at) VALUES ('links:' || OLD.form_id, 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_team_users_insert AFTER INSERT ON team_users BEGIN INSERT INTO app_changes (key, v, at) VALUES ('team', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_team_users_update AFTER UPDATE ON team_users BEGIN INSERT INTO app_changes (key, v, at) VALUES ('team', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_team_users_delete AFTER DELETE ON team_users BEGIN INSERT INTO app_changes (key, v, at) VALUES ('team', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_app_settings_insert AFTER INSERT ON app_settings BEGIN INSERT INTO app_changes (key, v, at) VALUES ('settings', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_app_settings_update AFTER UPDATE ON app_settings BEGIN INSERT INTO app_changes (key, v, at) VALUES ('settings', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_app_settings_delete AFTER DELETE ON app_settings BEGIN INSERT INTO app_changes (key, v, at) VALUES ('settings', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_ai_cache_insert AFTER INSERT ON ai_cache WHEN NEW.kind = 'themes-saved' BEGIN INSERT INTO app_changes (key, v, at) VALUES ('themes:' || COALESCE(NEW.form_id, ''), 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_ai_cache_update AFTER UPDATE ON ai_cache WHEN NEW.kind = 'themes-saved' BEGIN INSERT INTO app_changes (key, v, at) VALUES ('themes:' || COALESCE(NEW.form_id, ''), 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_ai_cache_delete AFTER DELETE ON ai_cache WHEN OLD.kind = 'themes-saved' BEGIN INSERT INTO app_changes (key, v, at) VALUES ('themes:' || COALESCE(OLD.form_id, ''), 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+    ],
+  },
 ];
 
 export async function migrate(client) {

@@ -14,15 +14,26 @@
         "verify:site": "node tools/verify-site-content.mjs",
         "verify": "npm run verify:site && npm run design:lint -- --format json && npm run verify:prototype",
         "test": "node --test tests/*.test.mjs",
-        "vercel-build": "node api/_lib/deploy-guard.mjs",
+        "vercel-build": "node api/_lib/deploy-guard.mjs && npm run typecheck && tsx app/build.ts",
         "db:migrate": "node scripts/db-migrate.mjs",
-        "dev": "node scripts/dev-server.mjs"
+        "dev": "node scripts/dev-server.mjs",
+        "build": "tsx app/build.ts",
+        "typecheck": "tsc -p tsconfig.json && vue-tsc -p app/tsconfig.json"
     },
     "keywords": [],
     "author": "",
     "license": "UNLICENSED",
     "devDependencies": {
-        "@google/design.md": "0.5.0"
+        "@google/design.md": "0.5.0",
+        "@tanstack/query-persist-client-core": "5.108.4",
+        "@tanstack/vue-query": "5.108.4",
+        "@types/node": "24.19.4",
+        "@vitejs/plugin-vue": "6.0.11",
+        "tsx": "4.23.15",
+        "typescript": "6.0.3",
+        "vite": "8.4.0",
+        "vue": "3.5.46",
+        "vue-tsc": "3.3.14"
     },
     "type": "module",
     "dependencies": {

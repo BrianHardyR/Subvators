@@ -1,0 +1,15 @@
+{
+  // The Vue pages. Runs in the browser, built by Vite.
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": ["vite/client"],
+    "jsx": "preserve",
+    "baseUrl": ".",
+    "paths": { "@shared/*": ["shared/*"], "@types/*": ["../shared/*"] }
+  },
+  "include": ["**/*.ts", "**/*.vue", "../shared/**/*.ts"],
+  "exclude": ["build.ts", "pages.ts"]
+}
