@@ -321,24 +321,34 @@ server function.
 - **Break down by** (filter bar): every chart gets a crosstab by the chosen question,
   language or enumerator. For several-answer questions the cells are column
   percentages. For scores and numbers it shows averages and medians. Each crosstab ends
-  with a plain verdict line (evidence, strength, test, p and effect size) and warns when
+  with a verdict line in standard terms (significant or not with stars, test, p, effect
+  size label and measure) and warns when
   groups are small.
 - **What's related** tab:
   - Every pair of questions is tested. The test depends on the pair: chi-square for two
     unordered choices, Spearman for ordered answers and numbers, Kruskal–Wallis for a
     number against an unordered choice.
-  - Benjamini–Hochberg corrects for running many tests. Only links that are at least
-    weak and have q < 0.05 are listed.
-  - Each link is described in words ("33% of Female said Effective, against 22%
-    overall"), with a button to open the breakdown.
-  - The links themselves are shown, not the answers again (those are on the Charts tab).
-    "Every pair at a glance": one cell per pair of questions, darker for a stronger link;
-    one colour for higher-goes-with-higher, one for higher-goes-with-lower, one for
-    differs-by-group; blank when there is no clear link. Tapping a cell goes to its card.
-    Each card has a link-strength scale (no link, weak, moderate, strong) with a marker
-    at the measured value; links with a direction get a two-sided scale (opposite / no
-    link / together). Each test's own cut-offs sit at the same places on the scale, so
-    cards compare. A small meter shows the evidence after correction.
+  - p-values are adjusted with the Benjamini–Hochberg correction and shown as q-values.
+    Only significant associations (q < 0.05) with at least a weak effect size are listed.
+  - Standard analysis terms are used throughout (positive / negative correlation,
+    association, difference between groups, effect size, Spearman's ρ, Cramér's V, ε²,
+    q, n, significance stars, standardized residual, association matrix). Each is a
+    dotted-underlined term with a short definition shown on hover, keyboard focus or
+    tap, in one shared bubble kept inside the screen. The same terms are used in the
+    Charts-tab verdict lines and the Models table (coefficient or odds ratio with 95%
+    confidence interval, p with stars).
+  - Each card: its kind (positive correlation, negative correlation, association,
+    difference between groups), the pair "A × B", then the largest standardized residual
+    (chi-square) or highest and lowest mean (Kruskal–Wallis), and a "See the crosstab"
+    button.
+  - The associations themselves are shown, not the answers again (those are on the
+    Charts tab). Association matrix: one cell per pair of questions, darker for a larger
+    effect size; one colour each for positive correlation, negative correlation and
+    association / group difference; blank when not significant. Tapping a cell goes to
+    its card. Each card has an effect-size scale (none, weak, moderate, strong) with a
+    marker at the measured value; correlations get a two-sided scale (strong negative /
+    0 / strong positive). Each measure's own cut-offs sit at the same places on the
+    scale, so cards compare. Significance stars: * q < 0.05, ** q < 0.01, *** q < 0.001.
   - A rating whose range changed between versions is left out of breakdowns, "What's
     related" and models when all versions are shown together (its card says why; a saved
     model using it explains instead of running); pick one version to analyse it.
@@ -367,7 +377,7 @@ server function.
 - Weighting to known population shares (for example Bidibidi's gender split of 34%
   women against 39% interviewed).
 
-Results are worded "linked with", never "caused by". The sample is quota-based, so
+Results are worded as associations, never causes ("Correlation does not imply causation" is stated on the tab). The sample is quota-based, so
 p-values are approximate.
 
 ## 8. Data

@@ -304,3 +304,15 @@
 .runtotal { display: block; max-width: 100%; }
 .runtotal .runline { fill: none; stroke: var(--viz-main, var(--forest)); stroke-width: 2; }
 .runtotal circle { fill: var(--forest); stroke: var(--white); stroke-width: 2; }
+
+/* Standard terms with a definition on hover, focus or tap */
+.term { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: help;
+  text-decoration: underline dotted; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.term:focus-visible { outline: 2px solid var(--viz-main, #2563eb); outline-offset: 2px; border-radius: 2px; }
+.termtip { position: fixed; z-index: 1000; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 8px 10px;
+  background: #1f2328; color: #fff; font-size: 14px; line-height: 1.4; border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.25); pointer-events: none; }
+.relkind { font-size: 13px; font-weight: 600; text-transform: none; margin-bottom: 2px; }
+.relkind::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.relkind.pos::before { background: var(--viz-main); } .relkind.neg::before { background: var(--viz-sel, var(--burgundy)); } .relkind.grp::before { background: var(--viz-grp); }
+.reldetail { display: block; font-size: 14px; color: var(--muted, #555); margin-top: 4px; }
+.gev .stars { font-weight: 700; margin-left: 6px; letter-spacing: 1px; }

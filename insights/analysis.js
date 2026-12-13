@@ -38,7 +38,68 @@
   function rows() { return X.ndx.allFiltered().map(function (d) { return d.r; }); }
   function short(s, n) { s = String(s || ""); n = n || 60; return s.length > n ? s.slice(0, n - 1) + "…" : s; }
   function fmtP(p) { return p < 0.001 ? "p < 0.001" : "p = " + p.toFixed(3); }
-  function evidence(p) { return p < 0.001 ? "very strong evidence" : p < 0.01 ? "strong evidence" : p < 0.05 ? "some evidence" : "no clear evidence"; }
+  function evidence(p) { return p < 0.05 ? "significant" : "not significant"; }
+  // Conventional significance stars: * below 0.05, ** below 0.01, *** below 0.001.
+  function stars(p) { return p < 0.001 ? "***" : p < 0.01 ? "**" : p < 0.05 ? "*" : ""; }
+
+  // ---------- standard terms, each with a short definition ----------
+  var GLOSSARY = {
+    "Positive correlation": "As one answer increases, the other tends to increase as well.",
+    "Negative correlation": "As one answer increases, the other tends to decrease.",
+    "Association": "The answers to one question are distributed differently across the groups of the other. An association has no direction.",
+    "Difference between groups": "A number or rating differs between the groups of a question (tested on ranks, not only the mean).",
+    "Effect size": "How large an association is, separate from how many people answered. Labelled weak, moderate or strong using common cut-offs for each measure.",
+    "Spearman's ρ": "Spearman's rank correlation (rho), from −1 to +1. 0 means no monotonic relationship. Around ±0.1 is weak, ±0.3 moderate, ±0.5 strong.",
+    "Cramér's V": "Strength of association between two categorical questions, from 0 (none) to 1 (complete). Here 0.1 is weak, 0.2 moderate, 0.3 strong.",
+    "ε²": "Epsilon-squared: the share of variation in ranks explained by the groups, from 0 to 1. Around 0.01 is weak, 0.06 moderate, 0.14 strong.",
+    "Spearman correlation": "A test of whether two ordered questions or numbers rise or fall together, using ranks.",
+    "Chi-square test": "χ² test of independence: tests whether the answers to two categorical questions are unrelated.",
+    "Kruskal–Wallis test": "A rank-based (non-parametric) test of whether a number or rating differs between groups.",
+    "p": "p-value: the probability of a result at least this large if there were truly no association. Below 0.05 is conventionally called significant.",
+    "q": "q-value: the p-value adjusted for testing many pairs at once (Benjamini–Hochberg false discovery rate). Below 0.05 is called significant.",
+    "Benjamini–Hochberg correction": "Adjusts p-values when many tests are run, so that among results called significant only about 5% are expected to be false positives.",
+    "Significance": "* q < 0.05, ** q < 0.01, *** q < 0.001. More stars: less likely to be chance.",
+    "n": "Number of respondents who answered both questions.",
+    "Standardized residual": "The cell where the observed count is furthest above what independence would predict: the combination that stands out most.",
+    "Association matrix": "Every pair of questions in a grid. Colour shows the kind of association and its depth the effect size; blank cells are not significant.",
+    "Correlation does not imply causation": "An association can come from a third factor or from how people were sampled; it does not show that one answer causes the other.",
+    "Crosstab": "A table of one question's answers split by the groups of another.",
+    "95% confidence interval": "The range that would contain the true value in 95% of repeated samples. If it crosses 0 (or 1 for an odds ratio), the effect is unclear.",
+    "Odds ratio": "How many times the odds of the outcome are multiplied for this answer, compared with the reference answer. 1 means no difference.",
+    "Coefficient": "How much higher or lower the outcome is on average for this answer (or for each 1 higher), holding the other questions equal.",
+  };
+  var TEST_TERM = { "chi-square": "Chi-square test", Spearman: "Spearman correlation", "Kruskal-Wallis": "Kruskal–Wallis test" };
+  var EFFECT_TERM = { "Cramér's V": "Cramér's V", "Spearman's rho": "Spearman's ρ", "epsilon-squared": "ε²" };
+  // A term with its definition: shown on hover, keyboard focus or tap, in one shared bubble kept inside the screen.
+  function term(label, key) {
+    var def = GLOSSARY[key || label] || "";
+    var b = X.el("button", { type: "button", class: "term", text: label, "aria-label": label + ". " + def });
+    b.dataset.def = def;
+    return b;
+  }
+  var tipEl = null, tipFor = null;
+  function showTip(b) {
+    if (!tipEl) { tipEl = X.el("div", { class: "termtip", role: "tooltip", hidden: "" }); document.body.append(tipEl); }
+    tipFor = b; tipEl.textContent = b.dataset.def; tipEl.hidden = false;
+    var r = b.getBoundingClientRect(), W = document.documentElement.clientWidth, w = Math.min(280, W - 24);
+    tipEl.style.width = w + "px";
+    tipEl.style.left = Math.max(12, Math.min(W - w - 12, r.left + r.width / 2 - w / 2)) + "px";
+    var h = tipEl.offsetHeight, top = r.top - h - 8;
+    tipEl.style.top = (top < 8 ? r.bottom + 8 : top) + "px";
+  }
+  function hideTip() { if (tipEl) tipEl.hidden = true; tipFor = null; }
+  document.addEventListener("mouseover", function (e) { var b = e.target.closest && e.target.closest(".term"); if (b) showTip(b); else if (tipFor && !tipFor.matches(":focus")) hideTip(); });
+  document.addEventListener("focusin", function (e) { if (e.target.classList && e.target.classList.contains("term")) showTip(e.target); });
+  document.addEventListener("focusout", function (e) { if (e.target === tipFor) hideTip(); });
+  document.addEventListener("click", function (e) { var b = e.target.closest && e.target.closest(".term"); if (b) showTip(b); else hideTip(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") hideTip(); });
+  // Follow the term while scrolling; close once it leaves the screen.
+  window.addEventListener("scroll", function () {
+    if (!tipFor) return;
+    var r = tipFor.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > innerHeight) hideTip(); else showTip(tipFor);
+  }, { passive: true });
+  function frag(parts) { var f = document.createDocumentFragment(); parts.forEach(function (x) { f.append(typeof x === "string" ? document.createTextNode(x) : x); }); return f; }
   function strength(t) {
     var e = t.effect;
     if (t.test === "chi-square") return e < 0.1 ? "very weak" : e < 0.2 ? "weak" : e < 0.3 ? "moderate" : "strong";
@@ -104,19 +165,19 @@
     });
     return best ? { cell: best } : {};
   }
+  // The pair, then the standard detail for its test.
   function describe(t) {
-    var A = short(t.a.label, 70), B = short(t.b.label, 70);
-    if (t.test === "Spearman") return (t.rho > 0 ? "Higher answers to “" + A + "” go with higher answers to “" + B + "”." : "Higher answers to “" + A + "” go with lower answers to “" + B + "”.");
-    if (t.test === "chi-square" && t.detail.cell) {
-      var c = t.detail.cell;
-      return "Answers to “" + B + "” differ by “" + A + "”. For example, " + Math.round(c.inGroup * 100) + "% of " + c.group + " said " + c.answer + ", against " + Math.round(c.overall * 100) + "% overall.";
+    var A = short(t.a.label, 70), B = short(t.b.label, 70), p = X.el("p", { class: "reltext" });
+    p.append("“" + A + "” × “" + B + "”");
+    var d = t.detail || {};
+    if (t.test === "chi-square" && d.cell) {
+      p.append(X.el("span", { class: "reldetail" }, [frag(["Largest ", term("standardized residual", "Standardized residual"), ": " + d.cell.group + " × " + d.cell.answer + ", " + Math.round(d.cell.inGroup * 100) + "% against " + Math.round(d.cell.overall * 100) + "% overall."])]));
+    } else if (t.test === "Kruskal-Wallis" && d.high) {
+      p.append(X.el("span", { class: "reldetail", text: "Highest mean: " + labelOf(d.cat, d.high.k) + " (" + d.high.m.toFixed(1) + "). Lowest mean: " + labelOf(d.cat, d.low.k) + " (" + d.low.m.toFixed(1) + ")." }));
     }
-    if (t.test === "Kruskal-Wallis" && t.detail.high) {
-      var d = t.detail;
-      return "“" + short(d.num.label, 70) + "” differs by “" + short(d.cat.label, 70) + "”: highest for " + labelOf(d.cat, d.high.k) + " (average " + d.high.m.toFixed(1) + "), lowest for " + labelOf(d.cat, d.low.k) + " (" + d.low.m.toFixed(1) + ").";
-    }
-    return "“" + A + "” and “" + B + "” are related.";
+    return p;
   }
+
 
   // ---------- tabs ----------
   function tabs() {
@@ -213,8 +274,8 @@
     if (multi) return X.el("p", { class: "verdict" , text: "Several answers were allowed, so no single test applies. Compare the percentages." });
     if (!t) return X.el("p", { class: "verdict", text: "Too few respondents in these groups to test the difference." });
     var p = X.el("p", { class: "verdict" + (t.p < 0.05 ? " sig" : "") });
-    p.append(X.el("strong", { text: t.p < 0.05 ? "The groups differ: " : "No clear difference: " }),
-      document.createTextNode(evidence(t.p) + ", " + strength(t) + " (" + t.test + ", " + fmtP(t.p) + ", " + t.effectName + " " + t.effect.toFixed(2) + ")."));
+    p.append(X.el("strong", { text: t.p < 0.05 ? "Significant " + stars(t.p) + " " : "Not significant " }),
+      frag(["(", term(TEST_TERM[t.test] || t.test), ", ", term("p"), " " + fmtP(t.p).replace(/^p /, "") + "). ", term("Effect size"), ": " + strength(t) + " (", term(EFFECT_TERM[t.effectName] || t.effectName), " " + t.effect.toFixed(2) + ")."]));
     if (t.lowExpected) p.append(document.createTextNode(" Some groups are small, so treat this with care."));
     return p;
   }
@@ -236,19 +297,20 @@
     var found = tests.filter(function (t) { return t.q < 0.05 && strength(t) !== "very weak"; }).sort(function (a, b) { return a.q - b.q || b.effect - a.effect; });
     box.append(
       X.el("h2", { text: "What's related" }),
-      X.el("p", { class: "lead", text: "Every pair of questions was tested on the " + recs.length + " respondents matching your filters: " + tests.length + " tests. With this many tests some look related by chance, so each result is corrected for that (Benjamini–Hochberg). Related doesn't mean one causes the other." })
+      X.el("p", { class: "lead" }, [frag(["Every pair of questions was tested on the " + recs.length + " respondents matching your filters (" + tests.length + " tests). P-values are adjusted for multiple comparisons with the ", term("Benjamini–Hochberg correction"), " and shown as ", term("q"), "-values; only significant associations (q < 0.05) with at least a weak ", term("effect size", "Effect size"), " are listed. ", term("Correlation does not imply causation"), "."])])
     );
     if (!found.length) { box.append(X.el("p", { class: "note", text: "No clear relationships at this sample size." })); return; }
     var map = relMatrix(cands, tests); if (map) box.append(map);
     var ul = X.el("ul", { class: "related" });
     found.slice(0, 40).forEach(function (t) {
       var li = X.el("li", { class: "relcard", id: "rel-" + t.a.id + "-" + t.b.id });
-      li.append.apply(li, [X.el("p", { class: "reltext", text: describe(t) }), relGauge(t),
-        X.el("p", { class: "relmeta", text: t.test + " · " + t.effectName + " " + t.effect.toFixed(2) + " · corrected " + fmtP(t.q).replace("p", "q") + " · " + t.n + " respondents" })].filter(Boolean));
+      var kind = t.test === "Spearman" ? (t.rho > 0 ? "Positive correlation" : "Negative correlation") : t.test === "chi-square" ? "Association" : "Difference between groups";
+      li.append.apply(li, [X.el("div", { class: "relkind " + (t.test === "Spearman" ? (t.rho > 0 ? "pos" : "neg") : "grp") }, [term(kind)]), describe(t), relGauge(t),
+        X.el("p", { class: "relmeta" }, [frag([term(TEST_TERM[t.test] || t.test), " · ", term(EFFECT_TERM[t.effectName] || t.effectName), " = " + (t.test === "Spearman" ? t.rho : t.effect).toFixed(2) + " · ", term("q"), " " + fmtP(t.q).replace(/^p /, "") + " · ", term("n"), " = " + t.n])])]);
       var cat = [t.a, t.b].find(function (v) { return v.kind === "category" && (v.order || []).length <= 12; });
       var other = cat === t.a ? t.b : t.a;
       if (cat && other.q) {
-        var b = X.el("button", { type: "button", class: "link", text: "See the breakdown" });
+        var b = X.el("button", { type: "button", class: "link", text: "See the crosstab" });
         b.addEventListener("click", function () { var sel = document.getElementById("breakdown"); sel.value = cat.id; breakdown = cat.id; setView("charts"); update(); setTimeout(function () { var c = document.querySelector('[data-q="' + other.q.id + '"]'); if (c) c.scrollIntoView({ block: "start", behavior: "smooth" }); }, 250); });
         li.append(b);
       }
@@ -272,8 +334,8 @@
   // or with lower) get a two-sided scale around "no link", so which way and how far are both visible.
   function relGauge(t) {
     var pos = position(t), signed = t.test === "Spearman", st = strength(t);
-    var words = signed ? (t.rho > 0 ? "rise together" : "one goes up as the other goes down") : "differs by group";
-    var g = X.el("div", { class: "gauge" + (signed ? " signed " + (t.rho > 0 ? "pos" : "neg") : ""), role: "img", "aria-label": cap(st) + " link, " + words + " (" + t.effectName + " " + (signed ? t.rho : t.effect).toFixed(2) + ")" });
+    var words = signed ? (t.rho > 0 ? "positive correlation" : "negative correlation") : t.test === "chi-square" ? "association" : "difference between groups";
+    var g = X.el("div", { class: "gauge" + (signed ? " signed " + (t.rho > 0 ? "pos" : "neg") : ""), role: "img", "aria-label": "Effect size " + st + ", " + words + " (" + t.effectName + " " + (signed ? t.rho : t.effect).toFixed(2) + ")" });
     var track = X.el("div", { class: "gtrack2" });
     var zones = ["none", "weak", "moderate", "strong"];
     (signed ? zones.slice().reverse().concat(zones) : zones).forEach(function (z) { track.append(X.el("span", { class: "zone z-" + z })); });
@@ -282,18 +344,14 @@
     track.append(X.el("span", { class: "gfill", style: "left:" + from + "%;width:" + width + "%" }), X.el("span", { class: "gmark", style: "left:" + at + "%" }));
     g.append(track);
     var labels = X.el("div", { class: "glabels" }, signed
-      ? [X.el("span", { text: "↘ Opposite" }), X.el("span", { text: "No link" }), X.el("span", { text: "Together ↗" })]
-      : [X.el("span", { text: "No link" }), X.el("span", { text: "Weak" }), X.el("span", { text: "Moderate" }), X.el("span", { text: "Strong" })]);
-    var head = X.el("div", { class: "ghead" }, [X.el("strong", { text: cap(st) + " link" }), X.el("span", { class: "gev", title: "Corrected " + fmtP(t.q).replace("p", "q") }, [evMeter(t), X.el("span", { text: cap(evidence(t.q)) })])]);
+      ? [X.el("span", { text: "Strong negative" }), X.el("span", { text: "0" }), X.el("span", { text: "Strong positive" })]
+      : [X.el("span", { text: "None" }), X.el("span", { text: "Weak" }), X.el("span", { text: "Moderate" }), X.el("span", { text: "Strong" })]);
+    var head = X.el("div", { class: "ghead" }, [X.el("strong", {}, [frag([term("Effect size"), ": " + st])]), X.el("span", { class: "gev" }, [term("Significance"), X.el("span", { class: "stars", "aria-label": "q " + fmtP(t.q).replace(/^p /, ""), text: stars(t.q) })])]);
     return X.el("div", { class: "relgauge" }, [head, g, labels]);
   }
-  function evMeter(t) {
-    var ev = t.q < 0.001 ? 3 : t.q < 0.01 ? 2 : 1, m = X.el("span", { class: "meter ev", "aria-hidden": "true" });
-    for (var i = 1; i <= 3; i++) m.append(X.el("span", { class: "seg" + (i <= ev ? " on" : "") }));
-    return m;
-  }
+
   function shortQ(v) { if (!v.q) return v.label; var i = X.D.definition.questions.indexOf(v.q); return "Q" + (i + 1); }
-  // Every pair at a glance: one cell per pair of questions, darker for a stronger link; green when higher
+  // Association matrix: one cell per pair of questions, darker for a larger effect size; green when higher
   // goes with higher, red when higher goes with lower, grey-green for "differs by group". Pairs with no
   // clear link (after the correction) stay blank. Tapping a cell goes to its card.
   function relMatrix(cands, tests) {
@@ -312,25 +370,25 @@
         var t = find(row, col), td = X.el("td");
         if (t && t.q < 0.05 && strength(t) !== "very weak") {
           var pos = position(t), kind = t.test === "Spearman" ? (t.rho > 0 ? "pos" : "neg") : "grp";
-          var b = X.el("button", { type: "button", class: "cell " + kind, style: "--s:" + Math.max(0.18, pos).toFixed(2), title: shortQ(row) + " × " + shortQ(col) + ": " + strength(t) + " link" + (kind === "pos" ? ", rise together" : kind === "neg" ? ", opposite" : ", differs by group") + " · " + evidence(t.q) });
+          var b = X.el("button", { type: "button", class: "cell " + kind, style: "--s:" + Math.max(0.18, pos).toFixed(2), title: shortQ(row) + " × " + shortQ(col) + ": " + (kind === "pos" ? "positive correlation" : kind === "neg" ? "negative correlation" : "association") + ", effect size " + strength(t) + ", q " + fmtP(t.q).replace(/^p /, "") });
           b.setAttribute("aria-label", b.title);
           b.addEventListener("click", function () { var c = document.getElementById("rel-" + t.a.id + "-" + t.b.id); if (c) { c.scrollIntoView({ block: "center", behavior: "smooth" }); c.classList.add("flash"); setTimeout(function () { c.classList.remove("flash"); }, 1200); } });
           td.append(b);
-        } else td.append(X.el("span", { class: "cell none", title: shortQ(row) + " × " + shortQ(col) + ": " + (t ? "no clear link" : "not tested") }));
+        } else td.append(X.el("span", { class: "cell none", title: shortQ(row) + " × " + shortQ(col) + ": " + (t ? "not significant" : "not tested") }));
         tr.append(td);
       });
       tb.append(tr);
     });
     tbl.append(tb);
     var key = X.el("div", { class: "relkey" }, [
-      X.el("span", {}, [X.el("i", { class: "cell pos", style: "--s:1" }), document.createTextNode("Higher goes with higher")]),
-      X.el("span", {}, [X.el("i", { class: "cell neg", style: "--s:1" }), document.createTextNode("Higher goes with lower")]),
-      X.el("span", {}, [X.el("i", { class: "cell grp", style: "--s:1" }), document.createTextNode("Differs by group")]),
-      X.el("span", {}, [X.el("i", { class: "cell grp", style: "--s:.25" }), document.createTextNode("Paler = weaker")]),
-      X.el("span", {}, [X.el("i", { class: "cell none" }), document.createTextNode("Blank = no clear link")]),
+      X.el("span", {}, [X.el("i", { class: "cell pos", style: "--s:1" }), term("Positive correlation")]),
+      X.el("span", {}, [X.el("i", { class: "cell neg", style: "--s:1" }), term("Negative correlation")]),
+      X.el("span", {}, [X.el("i", { class: "cell grp", style: "--s:1" }), term("Association"), document.createTextNode(" / group difference")]),
+      X.el("span", {}, [X.el("i", { class: "cell grp", style: "--s:.25" }), document.createTextNode("Paler = smaller "), term("effect size", "Effect size")]),
+      X.el("span", {}, [X.el("i", { class: "cell none" }), document.createTextNode("Blank = not significant")]),
     ]);
     var names = X.el("details", { class: "relnames" }, [X.el("summary", { text: "Question numbers" }), X.el("ol", {}, qsv.filter(function (v) { return v.q; }).map(function (v) { return X.el("li", { value: X.D.definition.questions.indexOf(v.q) + 1, text: short(v.label, 90) }); }))]);
-    return X.el("section", { class: "relmap" }, [X.el("h3", { text: "Every pair at a glance" }), X.el("div", { class: "scroll" }, [tbl]), key, names]);
+    return X.el("section", { class: "relmap" }, [X.el("h3", {}, [term("Association matrix")]), X.el("div", { class: "scroll" }, [tbl]), key, names]);
   }
 
 
@@ -469,7 +527,7 @@
     var ov = byId[m.outcome.id];
     var outcomeText = logit ? "“" + ov.label + "” is " + m.outcome.yes.map(function (k) { return labelOf(ov, k); }).join(" or ") : "“" + ov.label + "”";
     var resultRows = [];
-    var t = X.el("table", { class: "plaintable modeltable" }, [X.el("thead", {}, [X.el("tr", {}, [X.el("th", { text: "Question" }), X.el("th", { text: "Answer" }), X.el("th", { text: logit ? "Odds ratio (95% range)" : "Difference (95% range)" }), X.el("th", { text: "Evidence" })])])]);
+    var t = X.el("table", { class: "plaintable modeltable" }, [X.el("thead", {}, [X.el("tr", {}, [X.el("th", { text: "Question" }), X.el("th", { text: "Answer" }), X.el("th", {}, [frag(logit ? [term("Odds ratio"), " (", term("95% CI", "95% confidence interval"), ")"] : [term("Coefficient"), " (", term("95% CI", "95% confidence interval"), ")"])]), X.el("th", {}, [term("p")])])])]);
     var tb = X.el("tbody");
     d.cols.forEach(function (c, i) {
       if (!c.pred) return;
@@ -480,21 +538,21 @@
       var reading = logit ? (est >= 1 ? est.toFixed(1) + "× the odds" : "odds ×" + est.toFixed(2)) : (est >= 0 ? "+" : "") + est.toFixed(2);
       tb.append(X.el("tr", { class: fit.p[i] < 0.05 ? "sig" : "" }, [
         X.el("td", { text: short(v.label, 60) }), X.el("td", { text: ans }),
-        X.el("td", { text: fmt(est) + " (" + fmt(lo) + " to " + fmt(hi) + ")", title: logit ? "Odds ratio (95% range)" : "Difference (95% range)" }),
-        X.el("td", { text: cap(evidence(fit.p[i])) + " · " + fmtP(fit.p[i]) }),
+        X.el("td", { text: fmt(est) + " (" + fmt(lo) + " to " + fmt(hi) + ")", title: logit ? "Odds ratio (95% confidence interval)" : "Coefficient (95% confidence interval)" }),
+        X.el("td", { text: fmtP(fit.p[i]).replace(/^p /, "") + " " + stars(fit.p[i]) }),
       ]));
       resultRows.push({ question: v.label, answer: c.level != null ? labelOf(v, c.level) : null, reference: c.level != null ? labelOf(v, d.refs[c.pred]) : null, estimate: +est.toFixed(4), low: +lo.toFixed(4), high: +hi.toFixed(4), p: +fit.p[i].toPrecision(3), count: c.count == null ? null : c.count, reading: reading });
     });
     t.append(tb);
     var fitText = logit
-      ? "McFadden pseudo R² " + fit.pseudoR2.toFixed(3) + " · whole model " + fmtP(fit.lrP)
+      ? "McFadden pseudo R² " + fit.pseudoR2.toFixed(3) + " · likelihood-ratio test " + fmtP(fit.lrP)
       : "R² " + fit.r2.toFixed(3) + " (adjusted " + fit.adjR2.toFixed(3) + ") · whole model " + fmtP(fit.fP);
     var filters = (document.getElementById("chips") || {}).textContent || "";
     lastModel = { kind: fit.kind, outcome: outcomeText, respondents: d.n, leftOut: d.dropped, fit: fitText, filters: filters.replace(/ ✕/g, "; ").trim() || "none", warnings: warnings, rows: resultRows };
     out.append(
       X.el("h3", { text: (m.name ? m.name + ": " : "") + "results" }),
       X.el("p", { class: "lead", text: "Outcome: " + outcomeText + ". " + d.n + " respondents answered everything in the model" + (d.dropped ? "; " + d.dropped + " were left out because an answer was missing" : "") + ". " + fitText + "." }),
-      X.el("p", { class: "hint", text: logit ? "An odds ratio above 1 means more likely, below 1 less likely, compared with the answer in brackets, with the other questions held equal. If the range crosses 1, the link is unclear." : "Each difference is how much higher or lower the outcome is on average, compared with the answer in brackets, with the other questions held equal. If the range crosses 0, the link is unclear." }),
+      X.el("p", { class: "hint", text: logit ? "An odds ratio above 1 means more likely, below 1 less likely, compared with the reference category in brackets, holding the other predictors constant. If the 95% confidence interval includes 1, the effect is not significant." : "Each coefficient is how much higher or lower the outcome is on average, compared with the reference category in brackets, holding the other predictors constant. If the 95% confidence interval includes 0, the effect is not significant." }),
       X.el("div", { class: "scroll" }, [t])
     );
     warnings.forEach(function (w) { out.append(X.el("p", { class: "note", text: w })); });
