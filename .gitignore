@@ -8,3 +8,8 @@ build/
 Thumbs.db
 .data/
 .env*.local
+# Browser profiles from screenshot tools hold cookies, saved passwords and history: never commit them.
+preview/edge-*/
+**/*-profile/
+**/Default/Login Data*
+**/Network/Cookies*
