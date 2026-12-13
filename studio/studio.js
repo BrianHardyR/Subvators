@@ -502,7 +502,9 @@
   async function checkConnections() {
     try {
       var h = await (await fetch("/api/health")).json();
-      mark("check-db", h.ok, h.ok ? "Working" : "Not working", h.ok ? "" : (h.problems || []).join(" "));
+      var warn = (h.warnings || []).join(" ");
+      mark("check-db", h.ok && !warn, !h.ok ? "Not working" : warn ? "Needs attention" : "Working", !h.ok ? (h.problems || []).join(" ") : warn);
+      $("data-warning").hidden = !warn;
     } catch (e) { mark("check-db", false, "Can't check while offline"); }
     try { var a = await api("/api/ai/status"); mark("check-ai", a.ok, a.ok ? "Working" : "Not working", a.ok ? "" : a.reason); }
     catch (e) { mark("check-ai", false, "Not working", e.message); }

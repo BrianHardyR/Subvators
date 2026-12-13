@@ -9,12 +9,19 @@ let ready = null;
 // The Turso integration normally sets TURSO_DATABASE_URL and TURSO_AUTH_TOKEN, but Vercel lets an
 // integration add a prefix when it is connected to a project (e.g. STORAGE_TURSO_DATABASE_URL).
 // Accept any name ending in TURSO_DATABASE_URL (or LIBSQL_URL), with the matching token.
+//
+// The integration can give each deployment its own new database, so data seems to vanish after an
+// update. SUBVATORS_DATABASE_URL and SUBVATORS_DATABASE_TOKEN, set by hand in Vercel, pin one fixed
+// database and win over anything the integration sets ("pinned").
 export function tursoSettings(env = process.env) {
+  if (env.SUBVATORS_DATABASE_URL) {
+    return { urlName: "SUBVATORS_DATABASE_URL", tokenName: env.SUBVATORS_DATABASE_TOKEN ? "SUBVATORS_DATABASE_TOKEN" : null, url: env.SUBVATORS_DATABASE_URL, authToken: env.SUBVATORS_DATABASE_TOKEN || undefined, pinned: true };
+  }
   const urlName = ["TURSO_DATABASE_URL", ...Object.keys(env).sort()].find((k) => env[k] && /(^|_)(TURSO_DATABASE_URL|LIBSQL_URL)$/.test(k));
   if (!urlName) return null;
   const prefix = urlName.replace(/(TURSO_DATABASE_URL|LIBSQL_URL)$/, "");
   const tokenName = [prefix + "TURSO_AUTH_TOKEN", prefix + "LIBSQL_AUTH_TOKEN", "TURSO_AUTH_TOKEN", ...Object.keys(env).sort()].find((k) => env[k] && /(^|_)(TURSO|LIBSQL)_AUTH_TOKEN$/.test(k));
-  return { urlName, tokenName: tokenName || null, url: env[urlName], authToken: tokenName ? env[tokenName] : undefined };
+  return { urlName, tokenName: tokenName || null, url: env[urlName], authToken: tokenName ? env[tokenName] : undefined, pinned: false };
 }
 
 export function getClient() {

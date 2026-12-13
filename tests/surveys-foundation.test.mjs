@@ -41,7 +41,8 @@ test("health check applies every migration", async () => {
   const h = await res.json();
   assert.match(h.databaseId, /^[0-9a-f]{8}$/);
   assert.match(h.since, /^\d{4}-\d\d-\d\dT/);
-  delete h.databaseId; delete h.since;
+  assert.equal(h.pinned, false);
+  delete h.databaseId; delete h.since; delete h.pinned; delete h.warnings;
   assert.deepEqual(h, { ok: true, database: "reachable", schema: MIGRATIONS.length, expected: MIGRATIONS.length, problems: [] });
   const c = await db();
   const tables = (await c.execute("SELECT name FROM sqlite_master WHERE type = 'table'")).rows.map((r) => r.name);

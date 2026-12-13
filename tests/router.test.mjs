@@ -35,7 +35,13 @@ test("the router finds handlers by rewritten or plain address", async () => {
 test("Turso settings are found with or without a prefix", async () => {
   const { tursoSettings } = await import("../api/_lib/db.js");
   assert.equal(tursoSettings({}), null);
-  assert.deepEqual(tursoSettings({ TURSO_DATABASE_URL: "libsql://a", TURSO_AUTH_TOKEN: "t" }), { urlName: "TURSO_DATABASE_URL", tokenName: "TURSO_AUTH_TOKEN", url: "libsql://a", authToken: "t" });
+  assert.deepEqual(tursoSettings({ TURSO_DATABASE_URL: "libsql://a", TURSO_AUTH_TOKEN: "t" }), { urlName: "TURSO_DATABASE_URL", tokenName: "TURSO_AUTH_TOKEN", url: "libsql://a", authToken: "t", pinned: false });
+  // A pinned database, set by hand, wins over whatever the integration sets.
+  const pin = tursoSettings({ TURSO_DATABASE_URL: "libsql://per-deploy", TURSO_AUTH_TOKEN: "t", SUBVATORS_DATABASE_URL: "libsql://fixed", SUBVATORS_DATABASE_TOKEN: "f" });
+  assert.deepEqual([pin.url, pin.authToken, pin.pinned], ["libsql://fixed", "f", true]);
+  const { setupWarnings } = await import("../api/_lib/setup.js");
+  assert.equal(setupWarnings({ VERCEL: "1", VERCEL_ENV: "production", TURSO_DATABASE_URL: "libsql://a", TURSO_AUTH_TOKEN: "t" }).length, 1);
+  assert.equal(setupWarnings({ VERCEL: "1", VERCEL_ENV: "production", SUBVATORS_DATABASE_URL: "libsql://a", SUBVATORS_DATABASE_TOKEN: "t" }).length, 0);
   const p = tursoSettings({ STORAGE_TURSO_DATABASE_URL: "libsql://b", STORAGE_TURSO_AUTH_TOKEN: "u" });
   assert.deepEqual([p.urlName, p.tokenName, p.url, p.authToken], ["STORAGE_TURSO_DATABASE_URL", "STORAGE_TURSO_AUTH_TOKEN", "libsql://b", "u"]);
 });
