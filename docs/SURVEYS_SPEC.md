@@ -132,8 +132,17 @@ Vercel Blob is no longer needed.
     up to 800 new or changed texts at a time; identical texts are embedded once) and
     drops texts whose form or answer is gone.
   - **Finding:** the 50 nearest texts by meaning plus up to 20 plain word matches;
-    the reranker reads the query beside each and orders them. Identical answers fold
+    the reranker reads the query beside each. A result is kept if every word typed
+    starts a word in it, or it is close in meaning (cosine >= 0.35), or the reranker
+    is fairly sure (>= -1) and it is loosely close (>= 0.2); they are ordered by
+    reranker score + 10 x closeness. These numbers were measured on the real models:
+    on short texts the reranker alone rated unrelated questions as high as genuine
+    matches. Non-answers ("N/A", "none", "don't know"...) are never indexed, since
+    the reranker scored them as matches for almost anything. Identical answers fold
     into one result ("+N more like this"). Test answers are marked.
+  - **Order on screen:** things on the device that match every word typed (a person,
+    "Add a team member") come first, then matches by meaning, then things that match
+    only some of the words.
   - **Privacy:** team sign-in only. Only consented written answers ("text" questions
     and "Other, please specify") are indexed, never choices, locations, names or
     enumerators.

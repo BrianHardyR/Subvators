@@ -748,12 +748,12 @@
 
   function commands() {
     var list = [
-      { kind: "team", icon: "plus", title: "New form", sub: "Start blank or draft with AI", words: "new form create make draft ai write", run: function () { closeSearch(); openEditor(null); } },
+      { kind: "team", icon: "plus", title: "New form", sub: "Start blank or draft with AI", words: "new form create make start survey questionnaire blank draft ai write", run: function () { closeSearch(); openEditor(null); } },
       { kind: "team", icon: "key", title: "Change your password", sub: "Settings · your account", words: "password change account sign security", run: function () { closeSearch(); showReset(true); } },
       { kind: "team", icon: "gear", title: "Connections", sub: "Settings · database and AI status", words: "connections database ai status settings health claude", run: function () { closeSearch(); go("#team"); } },
       { kind: "team", icon: "person", title: "Sign out", sub: "Settings · your account", words: "sign out log logout exit", run: function () { closeSearch(); $("signout").click(); } },
     ];
-    if (me && me.role === "admin") list.push({ kind: "team", icon: "team", title: "Add a team member", sub: "Team · creates a temporary password", words: "add team member person invite user staff", run: function () { closeSearch(); go("#team"); setTimeout(function () { $("add-name").focus(); $("add-member-head").scrollIntoView({ block: "center" }); }, 50); } });
+    if (me && me.role === "admin") list.push({ kind: "team", icon: "team", title: "Add a team member", sub: "Team · creates a temporary password", words: "add new team member person people invite user staff colleague account create", run: function () { closeSearch(); go("#team"); setTimeout(function () { $("add-name").focus(); $("add-member-head").scrollIntoView({ block: "center" }); }, 50); } });
     return list;
   }
 
@@ -763,25 +763,29 @@
     var items = [];
     forms.forEach(function (f) {
       var st = statusOf(f);
-      items.push({ kind: "forms", icon: f.mode === "interviewer" ? "team" : "forms", title: f.title, sub: "Form · " + st.text + " · " + plural(f.responses, "answer", "answers"), words: f.title + " " + f.id + " " + f.mode + " form survey", run: function () { closeSearch(); go("#form/" + encodeURIComponent(f.id)); } });
+      items.push({ kind: "forms", icon: f.mode === "interviewer" ? "team" : "forms", title: f.title, sub: "Form · " + st.text + " · " + plural(f.responses, "answer", "answers"), words: f.id + " " + f.mode, tags: "form survey", run: function () { closeSearch(); go("#form/" + encodeURIComponent(f.id)); } });
     });
     members.forEach(function (m) {
-      items.push({ kind: "team", icon: "person", title: m.name, sub: "Team · " + (m.role === "admin" ? "admin" : "member") + (m.disabled ? " · disabled" : ""), words: m.name + " " + (m.breakglass ? "setup account breakglass" : m.email) + " team member person", run: function () { closeSearch(); go("#team"); setTimeout(function () { var n = $("member-" + m.email.replace(/[^a-z0-9]/gi, "-")); if (n) n.scrollIntoView({ block: "center" }); }, 50); } });
+      items.push({ kind: "team", icon: "person", title: m.name, sub: "Team · " + (m.role === "admin" ? "admin" : "member") + (m.disabled ? " · disabled" : ""), words: (m.breakglass ? "setup account breakglass" : m.email), tags: "team member person", run: function () { closeSearch(); go("#team"); setTimeout(function () { var n = $("member-" + m.email.replace(/[^a-z0-9]/gi, "-")); if (n) n.scrollIntoView({ block: "center" }); }, 50); } });
     });
     items = items.concat(commands());
+    // Each word typed scores where it is found: at the start of a word in the title (3), at the start
+    // of a word in the item's own keywords (2), only inside a word (1), or in generic tags such as
+    // "team member" that every person has (1). Items that match every word typed come first.
+    var wordStart = function (hay, t) { return new RegExp("(^|[^\\p{L}\\p{N}])" + t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "u").test(hay); };
     return items.map(function (it) {
-      var hay = (it.title + " " + it.words).toLowerCase();
-      var title = it.title.toLowerCase();
-      var score = 0;
+      var title = it.title.toLowerCase(), words = (it.words || "").toLowerCase(), tags = (it.tags || "").toLowerCase();
+      var score = 0, hit = 0;
       terms.forEach(function (t) {
-        if (title.indexOf(t) === 0) score += 3;
-        else if (new RegExp("\\b" + t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).test(hay)) score += 2;
-        else if (hay.indexOf(t) >= 0) score += 1;
+        var s = wordStart(title, t) ? 3 : wordStart(words, t) ? 2 : (title + " " + words).indexOf(t) >= 0 ? 1 : wordStart(tags, t) ? 1 : 0;
+        if (s) hit++;
+        score += s;
       });
-      return { it: it, score: score };
+      if (title.indexOf(q.toLowerCase()) === 0) score += 2; // the title starts with what was typed
+      return { it: it, score: score, all: hit === terms.length };
     }).filter(function (x) { return x.score > 0; })
-      .sort(function (a, b) { return b.score - a.score; })
-      .map(function (x) { return x.it; });
+      .sort(function (a, b) { return (b.all - a.all) || (b.score - a.score); })
+      .map(function (x) { x.it.all = x.all; return x.it; });
   }
 
   function resultRow(it) {
@@ -810,7 +814,11 @@
       return;
     }
     var inScope = function (it) { return scope === "all" || it.kind === scope || (scope === "forms" && it.kind === "questions"); };
-    var shown = local.filter(inScope).concat((remote || []).filter(inScope));
+    // Things that match every word typed, then matches by meaning (already in the reranker's order),
+    // then things that match only some of the words.
+    var shown = local.filter(function (it) { return it.all && inScope(it); })
+      .concat((remote || []).filter(inScope))
+      .concat(local.filter(function (it) { return !it.all && inScope(it); }));
     var seen = {};
     shown = shown.filter(function (it) { var k = it.kind + "|" + it.title; if (seen[k]) return false; seen[k] = true; return true; });
     var note = plural(shown.length, "result", "results");

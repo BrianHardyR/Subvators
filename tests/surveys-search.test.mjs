@@ -16,7 +16,7 @@ delete process.env.TURSO_DATABASE_URL;
 const { db, resetForTests } = await import("../api/_lib/db.js");
 const { POST } = await import("../api/router.js");
 const { GET: search } = await import("../api/search.js");
-const { collectDocs, syncIndex, searchIndex, fakeModels } = await import("../api/_lib/search.js");
+const { collectDocs, syncIndex, searchIndex, fakeModels, isEmptyAnswer } = await import("../api/_lib/search.js");
 after(() => { resetForTests(); rmSync(dir, { recursive: true, force: true }); });
 
 const sample = JSON.parse(readFileSync(new URL("../studio/samples/ref-fmkk-sample.json", import.meta.url)));
@@ -42,6 +42,9 @@ test("forms, questions and consented written answers are indexed; nothing else i
   await answer({ consent: "yes", gender: "female", q12: "We need clean water near block 4", q2: ["other"], q2_other: "Neighbour's phone" });
   await answer({ consent: "yes", q12: "The music shows are too short" }, { test: 1 });
   await answer({ consent: "no", q12: "Secret text from someone who said no" }, { consent: 0 });
+  // Non-answers say nothing, and the reranker scores them as matches for almost any query.
+  await answer({ consent: "yes", q12: "N/A", q2: ["other"], q2_other: "none" });
+  await answer({ consent: "yes", q12: "Don't know." });
   const docs = await collectDocs(await db());
   const answers = docs.filter((d) => d.kind === "answer").map((d) => d.text);
   assert.deepEqual(answers.sort(), ["Neighbour's phone", "The music shows are too short", "We need clean water near block 4"]);
@@ -90,4 +93,9 @@ test("wildcards in a query are plain text, and short or empty queries return not
   assert.deepEqual((await (await find("%")).json()).results, []);
   assert.deepEqual((await (await find("_")).json()).results, []);
   assert.deepEqual((await (await find("")).json()).results, []);
+});
+
+test("non-answers like N/A are recognised; real short answers are not", () => {
+  for (const t of ["N/A", "n/a.", "NA", "None", "nil", "No", "-", "...", "Not applicable", "dont know", "I don't know"]) assert.ok(isEmptyAnswer(t), t);
+  for (const t of ["Water", "No water at night", "None of the programmes are in Nuer", "NGO radio"]) assert.ok(!isEmptyAnswer(t), t);
 });

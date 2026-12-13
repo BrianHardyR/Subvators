@@ -9,9 +9,18 @@ import { createHash } from "node:crypto";
 export const DIM = 384;
 const MAX_TEXT = 600;
 const CANDIDATES = 50, KEYWORD = 20, RERANK = 40;
-// Reranker scores are logits: clearly unrelated text scores about -10. Results below the floor are
-// dropped unless the words match exactly or the meaning vectors are close.
-const RERANK_FLOOR = -8.5, CLOSE = 0.45;
+// When a result is kept. Measured on the real models with the sample form: on short texts (question
+// titles, short answers) the reranker is noisy - "Gender of respondent" scored -2.2 for "new member",
+// as high as genuine matches - while closeness in meaning separates them (genuine 0.39-0.46,
+// unrelated 0.15-0.19). So a result is kept if every word typed appears in it, or it is close in
+// meaning (>= 0.35), or the reranker is fairly sure (logit >= -1) and it is at least loosely close (>= 0.2).
+const CLOSE = 0.35, RERANK_SURE = -1, LOOSE = 0.2;
+// Ordering mixes both signals; meaning counts for more because it is steadier on short texts.
+const SIM_WEIGHT = 10;
+// "N/A", "none", "don't know"... say nothing, yet the reranker scores them as matches for almost any
+// query (it gave "N/A" 1.1 for "new member"). They are never indexed.
+const EMPTY_ANSWER = /^(n\s*\/?\s*a|na|none|nil|nill|null|nothing|nothing else|no|non|nope|not applicable|no comment|no comments|no answer|no idea|idk|i don'?t know|don'?t know|dont know|not sure|same|same as above|as above|ok|okay|yes|-+|\.+|\?+|x+)$/i;
+export const isEmptyAnswer = (s) => { const t = String(s ?? "").trim().replace(/[.!\s]+$/, ""); return !t || EMPTY_ANSWER.test(t); };
 
 const clip = (s, n = MAX_TEXT) => { s = String(s ?? "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
 const tr = (t, lang) => (t && (t[lang] || Object.values(t)[0])) || "";
@@ -45,7 +54,7 @@ export async function collectDocs(c) {
     const byId = new Map((def.questions || []).map((q) => [q.id, q]));
     let answers; try { answers = JSON.parse(r.answers); } catch { continue; }
     for (const [key, value] of Object.entries(answers || {})) {
-      if (typeof value !== "string" || value.trim().length < 3) continue;
+      if (typeof value !== "string" || value.trim().length < 3 || isEmptyAnswer(value)) continue;
       // Only free text: written-answer questions and "Other, please specify".
       const other = key.endsWith("_other"), q = byId.get(other ? key.slice(0, -6) : key);
       if (!q || (!other && q.type !== "text")) continue;
@@ -104,8 +113,8 @@ export async function searchIndex(c, query, scope, { embed, rerank, limit = 15 }
   })).rows;
   const like = "%" + q.replace(/[\\%_]/g, (m) => "\\" + m) + "%";
   const words = (await c.execute({
-    sql: `SELECT ${cols} FROM search_index WHERE ${inKinds} AND (body LIKE ? ESCAPE '\\' OR sub LIKE ? ESCAPE '\\') LIMIT ${KEYWORD}`,
-    args: [...kinds, like, like],
+    sql: `SELECT ${cols}, vector_distance_cos(emb, vector32(?)) AS d FROM search_index WHERE ${inKinds} AND (body LIKE ? ESCAPE '\\' OR sub LIKE ? ESCAPE '\\') LIMIT ${KEYWORD}`,
+    args: [JSON.stringify(Array.from(qv)), ...kinds, like, like],
   })).rows;
   // One candidate per distinct text in the same form and place (sub); `more` counts the repeats.
   const byKey = new Map();
@@ -114,9 +123,16 @@ export async function searchIndex(c, query, scope, { embed, rerank, limit = 15 }
     const k = keyOf(r), hit = byKey.get(k);
     if (hit) hit.more++; else if (byKey.size < CANDIDATES) byKey.set(k, { ...r, sim: 1 - Number(r.d), exact: false, more: 0 });
   }
+  // The SQL LIKE above finds candidates (it matches inside words: "age" in "language"). A result counts
+  // as an exact match only if every word typed starts a word in its own text.
+  const terms = q.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+  const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const exactIn = (body) => terms.length > 0 && terms.every((t) => new RegExp("(^|[^\\p{L}\\p{N}])" + esc(t), "iu").test(body));
+  for (const r of near) { const hit = byKey.get(keyOf(r)); if (hit && exactIn(r.body)) hit.exact = true; }
   for (const r of words) {
     const k = keyOf(r), hit = byKey.get(k);
-    if (hit) hit.exact = true; else byKey.set(k, { ...r, sim: 0, exact: true, more: 0 });
+    if (hit) hit.exact = hit.exact || exactIn(r.body);
+    else byKey.set(k, { ...r, sim: 1 - Number(r.d), exact: exactIn(r.body), more: 0 });
   }
   const byId = byKey;
   // Exact word matches first, then the nearest in meaning, up to what the reranker reads.
@@ -124,9 +140,11 @@ export async function searchIndex(c, query, scope, { embed, rerank, limit = 15 }
   if (!cands.length) return [];
   const scores = await rerank(q, cands.map((r) => r.body));
   cands.forEach((r, i) => { r.score = scores[i]; });
+  cands.forEach((r) => { r.rank = r.score + SIM_WEIGHT * r.sim + (r.exact ? 2 : 0); });
   return cands
-    .filter((r) => r.exact || r.score >= RERANK_FLOOR || r.sim >= CLOSE)
-    .sort((a, b) => b.score - a.score)
+    .filter((r) => !(r.kind === "answer" && isEmptyAnswer(r.text)))
+    .filter((r) => r.exact || r.sim >= CLOSE || (r.score >= RERANK_SURE && r.sim >= LOOSE))
+    .sort((a, b) => b.rank - a.rank)
     .slice(0, limit)
     .map((r) => ({ kind: r.kind, text: r.text, sub: r.sub, form: r.form_id, test: Boolean(Number(r.test)), more: r.more, score: Math.round(r.score * 100) / 100 }));
 }
