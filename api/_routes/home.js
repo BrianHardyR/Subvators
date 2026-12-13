@@ -82,8 +82,8 @@ export async function GET(request) {
   const quiet = (await c.execute({
     sql: `SELECT e.name, e.form_id, f.title, e.created_at,
             (SELECT MAX(received_at) FROM responses r WHERE r.enumerator_id = e.id AND r.is_test = 0) AS last
-          FROM enumerators e JOIN forms f ON f.id = e.form_id
-          WHERE e.active = 1 AND e.created_at < ?`,
+          FROM enumerators e JOIN forms f ON f.id = e.form_id LEFT JOIN enumerator_people p ON p.id = e.person_id
+          WHERE e.active = 1 AND (p.id IS NULL OR p.active = 1) AND e.created_at < ?`,
     args: [iso(now - QUIET_DAYS * DAY)],
   })).rows;
   for (const e of quiet) {

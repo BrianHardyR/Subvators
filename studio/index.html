@@ -141,6 +141,19 @@
               <button class="button" type="submit" data-busy="Adding…">Add and create temporary password</button>
             </form>
           </section>
+          <section class="panel" id="field-panel">
+            <h2>Enumerators</h2>
+            <p class="hint">Everyone who interviews people for you. Each has one code that works on every form they're assigned to, so they sign in the same way everywhere.</p>
+            <ul class="members fieldlist" id="field-list"></ul>
+            <div id="field-older" hidden></div>
+            <h3>Add an enumerator</h3>
+            <form id="field-add" novalidate>
+              <label for="field-name">Name</label>
+              <input id="field-name" type="text" autocomplete="off" maxlength="80" required>
+              <p class="error" id="field-error" role="alert" hidden></p>
+              <button class="button" type="submit">Add and create their code</button>
+            </form>
+          </section>
           <section class="panel">
             <h2>Connections</h2>
             <ul class="checks">
@@ -200,7 +213,7 @@
           <h2>Enumerator code</h2>
           <p id="code-for"></p>
           <p class="temp" id="code-value"></p>
-          <p>Shown only once. Give it to the enumerator with the form link. They enter it once on their phone.</p>
+          <p id="code-note">Shown only once. It works on every form they're assigned to. Give it to them with the form link; they enter it once on each phone.</p>
           <button class="link" type="button" id="code-done">Done</button>
         </section>
 
@@ -242,6 +255,8 @@
     <script src="/studio/guide.js"></script>
     <script src="/studio/editor.js"></script>
     <script src="/s/privacy-notice.js"></script>
+    <script src="/vendor/qrcode-generator.js"></script>
+    <script src="/s/share.js"></script>
     <script src="/studio/studio.js"></script>
   </body>
 </html>

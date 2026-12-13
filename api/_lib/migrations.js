@@ -189,6 +189,28 @@ export const MIGRATIONS = [
       `ALTER TABLE responses ADD COLUMN city TEXT`,
     ],
   },
+  {
+    id: 11,
+    name: "enumerators as a team list, each with one code for every form they're assigned to, and personal share links",
+    sql: [
+      // A person on the field team. Their rows in "enumerators" are now their assignments to forms (answers
+      // still point at those rows, so past answers keep their names). Rows from before this have no person
+      // and keep their own form-only code until they are moved to the team list.
+      `CREATE TABLE enumerator_people (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        code_hash TEXT NOT NULL,
+        active INTEGER NOT NULL DEFAULT 1,
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      )`,
+      `ALTER TABLE enumerators ADD COLUMN person_id TEXT`,
+      `CREATE INDEX idx_enumerators_person ON enumerators (person_id)`,
+      // Who a personal share link belongs to: "member:<email>", "enumerator:<person id>" or "code:<enumerator row id>".
+      `ALTER TABLE share_links ADD COLUMN sharer TEXT`,
+      `CREATE UNIQUE INDEX idx_share_links_sharer ON share_links (form_id, sharer) WHERE sharer IS NOT NULL`,
+    ],
+  },
 ];
 
 export async function migrate(client) {

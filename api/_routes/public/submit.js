@@ -8,6 +8,7 @@ import { db } from "../../_lib/db.js";
 import { readSession, readToken } from "../../_lib/auth.js";
 import { cleanAnswers, closedState, modeSql } from "../../_lib/forms.js";
 import { networkPlace, LINK_CODE } from "../../_lib/place.js";
+import { assignment } from "../../_lib/enumerators.js";
 import { json, error, readJson, clientKey, logEvent, pruneRateRows } from "../../_lib/http.js";
 
 const MAX_BATCH = 200;
@@ -46,8 +47,8 @@ export async function POST(request) {
   if (byEnumerator) {
     const t = readToken(request);
     if (!t || t.kind !== "enumerator" || t.f !== formId) return error(401, "Sign this phone in with your enumerator code again.");
-    const e = (await c.execute({ sql: "SELECT active FROM enumerators WHERE id = ? AND form_id = ?", args: [t.e, formId] })).rows[0];
-    if (!e || !Number(e.active)) return error(403, "This enumerator code has been withdrawn. Check with your supervisor.");
+    const e = await assignment(c, t.e, formId);
+    if (!e || !Number(e.assigned) || !Number(e.person_active)) return error(403, "This enumerator code has been withdrawn. Check with your supervisor.");
     enumeratorId = t.e;
   }
   if (!byEnumerator && !isTest) {

@@ -335,10 +335,11 @@
       el("button", { type: "button", class: "button", text: state ? "Continue the interview" : (byEnumerator() ? "Start an interview" : "Start"), on: { click: begin } }),
       state ? el("button", { type: "button", class: "link", text: "Discard it and start again", on: { click: function () { state = null; store(draftKey()); begin(); } } }) : null,
       form.mode === "both" && !preview && !(who && who.token) ? el("button", { type: "button", class: "link", text: "Enumerator? Sign in with your code", on: { click: signIn } }) : null,
+      form.mode === "both" && !preview && who && who.token ? el("button", { type: "button", class: "button outline", text: "Let someone answer on their own phone", on: { click: shareWithRespondent } }) : null,
       queueBox,
       (queueMsg = el("p", { class: "error", role: "alert", hidden: "" })),
       iphoneHint(),
-      who && who.name ? el("button", { type: "button", class: "link", text: "Not " + who.name + "? Sign out this phone", on: { click: function () { store(tokenKey()); home(); } } }) : null
+      who && who.name ? el("button", { type: "button", class: "link", text: "Not " + who.name + "? Sign out this phone", on: { click: function () { store(tokenKey()); store("sv-mylink:" + formId); home(); } } }) : null
     );
     refreshQueue();
   }
@@ -395,6 +396,23 @@
     });
     screen(el("h1", { text: tr(form.title) }), el("p", { class: "muted", text: "Enter the code your supervisor gave you. You only need to do this once on this phone." }), f,
       form.mode === "both" ? el("button", { type: "button", class: "link", text: "Back: I'm answering for myself", on: { click: home } }) : null);
+  }
+
+  // An enumerator on a form for both shows a QR code of their own link (or sends it), so a respondent can
+  // answer on their own phone; those answers count as shared by the enumerator. The link is fetched once
+  // with signal and kept on the phone, so the QR also works offline afterwards.
+  function shareWithRespondent() {
+    var key = "sv-mylink:" + formId, saved = load(key);
+    function open(code) {
+      window.SVShare.open({ title: "Answer on your own phone", url: location.origin + "/s/" + encodeURIComponent(formId) + "?l=" + code,
+        note: "Ask them to point their phone's camera at the code, or send them the link. Their answers count as shared by you.",
+        file: formId, label: tr(form.title), shareTitle: tr(form.title) });
+    }
+    if (saved) return open(saved);
+    var say = function (t) { if (queueMsg) { queueMsg.textContent = t; queueMsg.hidden = false; } };
+    if (!navigator.onLine) return say("Getting your link needs signal once. After that the QR code works offline.");
+    postJSON("/api/public/share-link", { form: formId }, { authorization: "Bearer " + (load(tokenKey()) || {}).token })
+      .then(function (d) { store(key, d.code); open(d.code); }, function (err) { say(err.message); });
   }
 
   // ---------- the interview ----------

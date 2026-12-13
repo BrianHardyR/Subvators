@@ -1,10 +1,10 @@
 // Keeps the form app usable without signal by caching its files. Forms and unsent interviews are kept
 // by the app itself, in its TanStack Query cache saved on the phone (see app.js).
-const CACHE = "sv-forms-v11";
+const CACHE = "sv-forms-v12";
 // Forms saved by earlier versions of this helper. Never deleted: the app reads a form from here if the
 // phone has no other copy (see olderCopy in app.js).
 const FORMS = "sv-saved-forms";
-const SHELL = ["/s", "/s/app.css", "/s/app.js", "/s/privacy-notice.js", "/vendor/tanstack-query-core.min.js", "/s/manifest.webmanifest", "/fonts/fonts.css", "/images/logo.PNG", "/favicon.ico"];
+const SHELL = ["/s", "/s/app.css", "/s/app.js", "/s/privacy-notice.js", "/s/share.js", "/vendor/qrcode-generator.js", "/vendor/tanstack-query-core.min.js", "/s/manifest.webmanifest", "/fonts/fonts.css", "/images/logo.PNG", "/favicon.ico"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

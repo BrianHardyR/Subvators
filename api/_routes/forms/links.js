@@ -1,12 +1,14 @@
 // GET  /api/forms/links?form=...              - the form's main link and tracked links, with opens and answers (team)
 // POST /api/forms/links {form, name}          - make a tracked link for a place the form is shared
 // POST /api/forms/links {form, id, name?, active?} - rename, stop or restart a link
+// POST /api/forms/links {form, mine: true}    - your own link ("Shared by <you>"), made on first use
 // A stopped link still opens the form; its new answers count under the main link.
 import { randomBytes } from "node:crypto";
 import { db } from "../../_lib/db.js";
 import { requireUser } from "../../_lib/auth.js";
 import { modeSql, usesLink } from "../../_lib/forms.js";
 import { linkCode } from "../../_lib/place.js";
+import { personalLink } from "../../_lib/links.js";
 import { json, error, readJson, logEvent } from "../../_lib/http.js";
 
 const MAX_LINKS = 100;
@@ -29,8 +31,9 @@ export async function GET(request) {
   if (!f) return error(404, "No form with that id.");
   const counts = new Map((await c.execute({ sql: `SELECT link_id, COUNT(*) AS n FROM responses
     WHERE form_id = ? AND is_test = 0 AND enumerator_id IS NULL GROUP BY link_id`, args: [id] })).rows.map((r) => [r.link_id, Number(r.n)]));
-  const links = (await c.execute({ sql: "SELECT id, name, active, opens, created_at FROM share_links WHERE form_id = ? ORDER BY created_at", args: [id] })).rows
-    .map((l) => ({ id: l.id, name: l.name, active: Boolean(Number(l.active)), opens: Number(l.opens), answers: counts.get(l.id) || 0, created: l.created_at }));
+  const links = (await c.execute({ sql: "SELECT id, name, active, opens, created_at, sharer FROM share_links WHERE form_id = ? ORDER BY created_at", args: [id] })).rows
+    .map((l) => ({ id: l.id, name: l.name, active: Boolean(Number(l.active)), opens: Number(l.opens), answers: counts.get(l.id) || 0, created: l.created_at,
+      personal: l.sharer ? (l.sharer.startsWith("member:") ? "member" : "enumerator") : null }));
   return json({ mode: f.mode, main: { opens: Number(f.opens), answers: counts.get(null) || 0 }, links });
 }
 
@@ -58,6 +61,10 @@ export async function POST(request) {
     return json({ ok: true });
   }
   if (!usesLink(f.mode)) return error(400, "Only forms that respondents fill in themselves have links to share.");
+  if (body.mine === true) {
+    const link = await personalLink(c, { form, sharer: "member:" + user.email, name: user.name || user.email, by: user.email });
+    return json({ ok: true, link });
+  }
   const name = cleanName(body.name);
   if (!name) return error(400, "Say where you'll share the link, for example “WhatsApp: Bidibidi leaders”.");
   if (await taken(c, form, name)) return error(409, `There's already a link called “${name}”. Give each place its own name.`);

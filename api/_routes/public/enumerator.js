@@ -1,6 +1,7 @@
 // POST /api/public/enumerator {form, code} - an enumerator signs a phone in for one form; returns a token for sending.
 import { db } from "../../_lib/db.js";
-import { checkCode, signToken } from "../../_lib/auth.js";
+import { signToken } from "../../_lib/auth.js";
+import { findByCode } from "../../_lib/enumerators.js";
 import { json, error, readJson, clientKey, pruneRateRows } from "../../_lib/http.js";
 import { closedState } from "../../_lib/forms.js";
 
@@ -25,10 +26,9 @@ export async function POST(request) {
   if ((await count(key)) >= MAX_FAILURES || (await count(formKey)) >= MAX_FORM_FAILURES) return error(429, `Too many attempts. Try again in ${WINDOW_MINUTES} minutes.`);
   const f = (await c.execute({ sql: "SELECT status, closed_at, closes_at FROM forms WHERE id = ?", args: [form] })).rows[0];
   if (closedState(f).closed) return error(410, "This form has closed. Check with your supervisor.");
-  const rows = (await c.execute({ sql: "SELECT id, name, code_hash FROM enumerators WHERE form_id = ? AND active = 1", args: [form] })).rows;
-  for (const r of rows) {
-    if (await checkCode(code, r.code_hash)) return json({ name: r.name, token: signToken({ kind: "enumerator", e: r.id, f: form }) });
-  }
+  // One code per person works on every form they're assigned to; older form-only codes still work on theirs.
+  const hit = await findByCode(c, form, code);
+  if (hit) return json({ name: hit.name, token: signToken({ kind: "enumerator", e: hit.id, f: form }) });
   await c.batch([key, formKey].map((k) => ({ sql: "INSERT INTO login_attempts (key) VALUES (?)", args: [k] })), "write");
   return error(401, "That code isn't valid for this form. Check it with your supervisor.");
 }

@@ -12,6 +12,7 @@ const TABLES = {
   responses: "SELECT * FROM responses ORDER BY rowid",
   enumerators: "SELECT id, form_id, name, active, created_at FROM enumerators",
   share_links: "SELECT * FROM share_links",
+  enumerator_people: "SELECT id, name, active, created_by, created_at FROM enumerator_people",
   team_users: "SELECT email, name, role, disabled, created_by, created_at FROM team_users",
 };
 

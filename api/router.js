@@ -21,6 +21,8 @@ import * as formClose from "./_routes/forms/close.js";
 import * as formSample from "./_routes/forms/sample-answers.js";
 import * as enumerators from "./_routes/forms/enumerators.js";
 import * as shareLinks from "./_routes/forms/links.js";
+import * as fieldTeam from "./_routes/enumerators.js";
+import * as publicShare from "./_routes/public/share-link.js";
 import * as publicForm from "./_routes/public/form.js";
 import * as publicEnumerator from "./_routes/public/enumerator.js";
 import * as publicSubmit from "./_routes/public/submit.js";
@@ -55,6 +57,8 @@ const ROUTES = {
   "forms/sample-answers": formSample,
   "forms/enumerators": enumerators,
   "forms/links": shareLinks,
+  enumerators: fieldTeam,
+  "public/share-link": publicShare,
   "public/form": publicForm,
   "public/enumerator": publicEnumerator,
   "public/submit": publicSubmit,

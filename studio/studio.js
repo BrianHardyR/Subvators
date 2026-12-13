@@ -102,6 +102,7 @@
       watching.push(window.SVData.watch("/api/team/backup", showData, dataState));
       loadPrivacy();
     }
+    watching.push(window.SVData.watch("/api/enumerators", showField));
     checkConnections();
     homeReady.then(function () { homeGuide(); });
     // Insights' Search button links to /studio#search: open Home with the search sheet on top.
@@ -315,14 +316,20 @@
     });
   }
 
+  // Share a form: your own link ("Shared by <you>", so the team sees who brought answers in) with a QR
+  // code to show or print. Forms only enumerators fill in share the main link, for enumerators to open.
   async function shareLink(f, btn) {
-    var url = formLink(f);
-    try {
-      if (navigator.share) { await navigator.share({ title: f.title, url: url }); return; }
-      await navigator.clipboard.writeText(url);
-      var old = btn.lastChild.textContent; btn.lastChild.textContent = "Link copied";
-      setTimeout(function () { btn.lastChild.textContent = old; }, 2000);
-    } catch (e) { if (e && e.name !== "AbortError") window.SVDialog.prompt({ title: "Copy the form link", body: "Copy this link and send it to the people who should fill in the form.", fields: [{ label: "Form link", value: url }], ok: "Done", cancel: null }); }
+    var url = formLink(f), note = "Enumerators open this link, then sign in with their code.", title = "Share “" + f.title + "”";
+    if (f.mode !== "interviewer") {
+      try {
+        if (btn) window.SVBusy.button(btn, true, "Getting your link…");
+        var r = await api("/api/forms/links", { form: f.id, mine: true });
+        url = formLink(f, r.link.id);
+        note = "Your own link: answers through it count as shared by you. Show the QR code for people to scan, or send the link. For a link without your name, use the main link under Links on the form's page.";
+      } catch (e) { note = "Couldn't get your own link (" + e.message + "), so this is the main link."; }
+      finally { if (btn) window.SVBusy.button(btn, false); }
+    }
+    return window.SVShare.open({ title: title, url: url, note: note, file: f.id, label: f.title, shareTitle: f.title });
   }
 
   var ATTENTION_ICON = { translation: "lang", quiet: "clock", publish: "publish", empty: "share", target: "flag", team: "key" };
@@ -579,7 +586,11 @@
       var top = el("div", "ltop");
       var who = el("div", "lwho");
       who.append(el("strong", null, name + (link && !link.active ? " (stopped)" : "")), el("span", "lurl", url.replace(/^https?:\/\//, "")));
-      top.append(who, copyBtn(url, name));
+      var qr = el("button", "button small outline", "QR"); qr.type = "button";
+      qr.setAttribute("aria-label", "QR code for " + name);
+      qr.addEventListener("click", function () { window.SVShare.open({ title: name, url: url, note: link && link.personal ? "A personal link: answers through it count as " + name.toLowerCase() + "." : "Print it on posters or show it on a screen; answers through it count under “" + name + "”.", file: f.id + (link ? "-" + link.id : ""), label: f.title + (link ? " · " + name : ""), shareTitle: f.title }); });
+      var tools = el("div", "ltools"); tools.append(qr, copyBtn(url, name));
+      top.append(who, tools);
       li.append(top, nums(x));
       if (link) {
         var acts = el("div", "lacts");
@@ -619,41 +630,145 @@
     box.append(form);
   }
 
+  // An enumerator's code, shown once. It works on every form they're assigned to.
+  function showCode(name, code, where) {
+    $("code-for").textContent = "For " + name + (where ? " (" + where + ")" : "") + ":";
+    $("code-value").textContent = code;
+    $("code-panel").hidden = false; $("code-panel").scrollIntoView({ block: "center" });
+  }
+
+  // The form's enumerators: people from the team list assigned to it (one code each, for all their
+  // forms), and any older form-only codes. Assign someone already on the list, or add someone new.
   async function loadEnumerators(f, box, oops) {
     var data;
     try { data = await api("/api/forms/enumerators?form=" + encodeURIComponent(f.id)); } catch (err) { while (box.childNodes.length > 1) box.lastChild.remove(); return oops(err); }
     while (box.childNodes.length > 1) box.lastChild.remove(); // the placeholder
+    function reload() { while (box.childNodes.length > 1) box.lastChild.remove(); loadEnumerators(f, box, oops); }
+    box.append(el("p", "hint", "Each enumerator has one code for all their forms. Manage everyone on the Team tab."));
     var ul = el("ul", "plain");
-    if (!data.enumerators.length) ul.append(el("li", "hint", "No codes issued yet."));
+    if (!data.enumerators.length) ul.append(el("li", "hint", "No one assigned yet."));
     data.enumerators.forEach(function (e) {
       var row = el("li");
-      row.append(el("span", null, e.name + " · " + e.responses + " sent" + (e.active ? "" : " · withdrawn")));
-      var b = el("button", "link", e.active ? "Withdraw code" : "Restore code"); b.type = "button";
-      b.addEventListener("click", function () {
-        window.SVBusy.run(b, e.active ? "Withdrawing…" : "Restoring…", api("/api/forms/enumerators", { form: f.id, id: e.id, active: !e.active }).then(reload, oops));
-      });
-      row.append(b); ul.append(row);
+      var state = !e.personActive ? " · withdrawn from all forms" : e.active ? "" : " · not on this form";
+      row.append(el("span", null, e.name + " · " + e.responses + " sent" + state + (e.person ? "" : " · form-only code")));
+      if (e.personActive) {
+        var b = el("button", "link", e.active ? "Remove from this form" : "Assign again"); b.type = "button";
+        b.addEventListener("click", function () {
+          window.SVBusy.run(b, e.active ? "Removing…" : "Assigning…", api("/api/forms/enumerators", { form: f.id, id: e.id, active: !e.active }).then(reload, oops));
+        });
+        row.append(b);
+      }
+      ul.append(row);
     });
+    box.append(ul);
+    if (data.others.length) {
+      var pick = el("form", "inline"); pick.noValidate = true;
+      var plabel = el("label", null, "Assign someone from the team list"); plabel.htmlFor = "assign-" + f.id;
+      var sel = el("select"); sel.id = "assign-" + f.id;
+      data.others.forEach(function (p) { var o = el("option", null, p.name); o.value = p.id; sel.append(o); });
+      var pbtn = el("button", "button", "Assign"); pbtn.type = "submit";
+      pick.append(plabel, sel, pbtn);
+      pick.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        window.SVBusy.run(pbtn, "Assigning…", api("/api/forms/enumerators", { form: f.id, person: sel.value }).then(reload, oops));
+      });
+      box.append(pick);
+    }
     var form = el("form", "inline"); form.noValidate = true;
-    var label = el("label", null, "Enumerator's name"); label.htmlFor = "enum-" + f.id;
-    var input = el("input"); input.id = "enum-" + f.id; input.type = "text"; input.autocomplete = "off";
-    var goBtn = el("button", "button", "Issue a code"); goBtn.type = "submit"; goBtn.dataset.busy = "Issuing…";
+    var label = el("label", null, "Or add someone new"); label.htmlFor = "enum-" + f.id;
+    var input = el("input"); input.id = "enum-" + f.id; input.type = "text"; input.autocomplete = "off"; input.placeholder = "Their name";
+    var goBtn = el("button", "button outline", "Add and create code"); goBtn.type = "submit";
     form.append(label, input, goBtn);
     form.addEventListener("submit", async function (ev) {
       ev.preventDefault();
       if (goBtn.classList.contains("is-busy")) return;
-      window.SVBusy.button(goBtn, true, "Issuing…");
-      try {
-        var r = await api("/api/forms/enumerators", { form: f.id, name: input.value });
-        $("code-for").textContent = "For " + r.name + " (form link: " + formLink(f) + "):";
-        $("code-value").textContent = r.code;
-        $("code-panel").hidden = false; $("code-panel").scrollIntoView({ block: "center" });
-        reload();
-      } catch (err) { oops(err); window.SVBusy.button(goBtn, false); }
+      window.SVBusy.button(goBtn, true, "Adding…");
+      try { var r = await api("/api/forms/enumerators", { form: f.id, name: input.value }); showCode(r.name, r.code, "form link: " + formLink(f)); reload(); }
+      catch (err) { oops(err); window.SVBusy.button(goBtn, false); }
     });
-    function reload() { while (box.childNodes.length > 1) box.lastChild.remove(); loadEnumerators(f, box, oops); }
-    box.append(ul, form);
+    box.append(form);
   }
+
+  // ---------- the field team (Team tab): enumerators as people, each assigned to any number of forms ----------
+  var field = null, fieldOpen = {};
+  function showField(d) {
+    field = d;
+    var ul = $("field-list"); ul.textContent = "";
+    if (!d.people.length) ul.append(el("li", "hint", "No enumerators yet. Add someone below, then choose their forms."));
+    d.people.forEach(function (p) {
+      var li = el("li", p.active ? null : "off");
+      var who = el("div", "who");
+      var on = p.forms.filter(function (x) { return x.active; });
+      who.append(el("strong", null, p.name + (p.active ? "" : " (withdrawn)")),
+        el("span", null, (on.length ? on.map(function (x) { return x.title; }).join(", ") : "No forms yet") + " · " + plural(p.responses, "answer", "answers") + (p.last ? " · last sent " + ago(p.last) : "")));
+      var det = el("details", "fieldforms"); det.open = Boolean(fieldOpen[p.id]); det.dataset.id = p.id;
+      det.addEventListener("toggle", function () { fieldOpen[p.id] = det.open; });
+      det.append(el("summary", null, "Forms and code"));
+      var boxes = el("fieldset");
+      boxes.append(el("legend", null, "Assigned to"));
+      if (!d.forms.length) boxes.append(el("p", "hint", "No forms are filled in by enumerators yet."));
+      d.forms.forEach(function (fm) {
+        var lab = el("label", "check"); var cb = el("input"); cb.type = "checkbox";
+        cb.checked = p.forms.some(function (x) { return x.id === fm.id && x.active; }); cb.disabled = !p.active;
+        cb.addEventListener("change", function () {
+          var body = { id: p.id }; body[cb.checked ? "assign" : "unassign"] = fm.id;
+          cb.disabled = true;
+          api("/api/enumerators", body).catch(function (e) { cb.checked = !cb.checked; fieldFail(e); }).then(function () { cb.disabled = false; });
+        });
+        var txt = el("span", "ft"); txt.append(el("span", null, fm.title + (fm.status === "published" ? "" : fm.status === "closed" ? " (closed)" : " (draft)")), el("small", null, "/s/" + fm.id));
+        lab.append(cb, txt);
+        boxes.append(lab);
+      });
+      var acts = el("div", "acts");
+      var code = el("button", "link", "New code"); code.type = "button";
+      code.addEventListener("click", async function () {
+        if (!(await window.SVDialog.confirm({ title: "Give " + p.name + " a new code?", body: "Their current code stops working on every form. Phones already signed in keep working.", ok: "New code" }))) return;
+        try { var r = await api("/api/enumerators", { id: p.id, newCode: true }); showCode(r.name, r.code); } catch (e) { fieldFail(e); }
+      });
+      var ren = el("button", "link", "Rename"); ren.type = "button";
+      ren.addEventListener("click", async function () {
+        var v = await window.SVDialog.prompt({ title: "Rename " + p.name, fields: [{ label: "Name", value: p.name }], ok: "Rename" });
+        if (v) api("/api/enumerators", { id: p.id, name: v[0] }).catch(fieldFail);
+      });
+      var off = el("button", "link", p.active ? "Withdraw" : "Restore"); off.type = "button";
+      off.addEventListener("click", async function () {
+        if (p.active && !(await window.SVDialog.confirm({ title: "Withdraw " + p.name + "?", body: "Their code stops working on every form, and their phones can't send new interviews. Answers already sent are kept. You can restore them later.", ok: "Withdraw", danger: true }))) return;
+        window.SVBusy.run(off, p.active ? "Withdrawing…" : "Restoring…", api("/api/enumerators", { id: p.id, active: !p.active }).catch(fieldFail));
+      });
+      acts.append(code, ren, off);
+      det.append(boxes, acts);
+      li.append(who, det);
+      ul.append(li);
+    });
+    var older = $("field-older"); older.textContent = ""; older.hidden = !d.older.length;
+    if (d.older.length) {
+      older.append(el("h3", null, "Older form-only codes"), el("p", "hint", "Codes made before the team list, one per form. Move someone onto the list to give them one code for all their forms; their older codes of the same name move with them and stop working."));
+      var oul = el("ul", "plain");
+      d.older.forEach(function (o) {
+        var li = el("li"); li.append(el("span", null, o.name + " · " + o.title + " · " + plural(o.responses, "answer", "answers") + (o.active ? "" : " · withdrawn")));
+        var mv = el("button", "link", "Move to the team list"); mv.type = "button";
+        mv.addEventListener("click", async function () {
+          try { var r = await api("/api/enumerators", { adopt: o.id }); showCode(r.person.name, r.code, plural(r.forms, "form", "forms")); } catch (e) { fieldFail(e); }
+        });
+        li.append(mv); oul.append(li);
+      });
+      older.append(oul);
+    }
+  }
+  function fieldFail(e) { $("field-error").textContent = e.message; $("field-error").hidden = false; }
+  $("field-add").addEventListener("submit", async function (ev) {
+    ev.preventDefault(); $("field-error").hidden = true;
+    var btn = this.querySelector("button");
+    if (btn.classList.contains("is-busy")) return;
+    window.SVBusy.button(btn, true, "Adding…");
+    try {
+      var r = await api("/api/enumerators", { name: $("field-name").value });
+      fieldOpen[r.person.id] = true; $("field-name").value = "";
+      var open = document.querySelector('#field-list details[data-id="' + r.person.id + '"]'); if (open) open.open = true;
+      showCode(r.person.name, r.code, "choose their forms under their name");
+    } catch (err) { fieldFail(err); }
+    window.SVBusy.button(btn, false);
+  });
 
   function openEditor(id) { go(id ? "#edit/" + encodeURIComponent(id) : "#new"); }
   window.SVEditor.init($("pane-editor"), {
