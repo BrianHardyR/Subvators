@@ -1,29 +1,32 @@
 // GET  /api/team                      - list team members (admins only)
 // POST /api/team {email, name, role}  - add a member; returns a temporary password shown once
-import { db } from "../../_lib/db.js";
+import { all, db, one } from "../../_lib/db.js";
 import { BREAKGLASS, hashPassword, requireUser, temporaryPassword } from "../../_lib/auth.js";
 import { json, error, readJson, logEvent } from "../../_lib/http.js";
+import type { Role } from "../../../shared/api/auth.js";
+import type { MemberAdded, MembersReply } from "../../../shared/api/team-members.js";
 
-export async function GET(request) {
+export async function GET(request: Request): Promise<Response> {
   const c = await db();
   const user = await requireUser(request, c, { admin: true });
-  const rows = (await c.execute("SELECT email, name, role, must_reset, disabled, created_at FROM team_users ORDER BY email = 'breakglass', name")).rows;
-  return json({ you: user.email, members: rows.map((r) => ({ email: r.email, name: r.name, role: r.role, mustReset: Boolean(Number(r.must_reset)), disabled: Boolean(Number(r.disabled)), breakglass: r.email === BREAKGLASS })) });
+  const rows = await all<{ email: string; name: string; role: Role; must_reset: number; disabled: number }>(c,
+    "SELECT email, name, role, must_reset, disabled FROM team_users ORDER BY email = 'breakglass', name");
+  return json({ you: user.email, members: rows.map((r) => ({ email: r.email, name: r.name, role: r.role, mustReset: Boolean(Number(r.must_reset)), disabled: Boolean(Number(r.disabled)), breakglass: r.email === BREAKGLASS })) } satisfies MembersReply);
 }
 
-export async function POST(request) {
+export async function POST(request: Request): Promise<Response> {
   const body = await readJson(request, 10_000);
   const c = await db();
   const user = await requireUser(request, c, { admin: true });
   const email = String(body.email || "").trim().toLowerCase();
   const name = String(body.name || "").trim().slice(0, 80);
-  const role = body.role === "admin" ? "admin" : "member";
+  const role: Role = body.role === "admin" ? "admin" : "member";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return error(400, "Enter a valid email address.");
   if (!name) return error(400, "Enter the person's name.");
-  const exists = (await c.execute({ sql: "SELECT 1 FROM team_users WHERE email = ?", args: [email] })).rows.length;
+  const exists = await one<{ email: string }>(c, "SELECT email FROM team_users WHERE email = ?", [email]);
   if (exists) return error(409, "That person is already on the team.");
   const temp = temporaryPassword();
   await c.execute({ sql: "INSERT INTO team_users (email, name, role, hash, must_reset, created_by) VALUES (?, ?, ?, ?, 1, ?)", args: [email, name, role, await hashPassword(temp), user.email] });
   await logEvent(c, "info", "team member added", { email, role, by: user.email });
-  return json({ email, name, role, temporaryPassword: temp }, 201);
+  return json({ email, name, role, temporaryPassword: temp } satisfies MemberAdded, 201);
 }

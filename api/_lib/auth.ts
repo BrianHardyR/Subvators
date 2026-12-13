@@ -19,13 +19,14 @@ import { promisify } from "node:util";
 import type { Client } from "@libsql/client";
 import { HttpError } from "./http.js";
 import { one } from "./db.js";
+import type { Role, SignedIn } from "../../shared/api/auth.js";
 
 type ScryptOptions = { N?: number; r?: number; p?: number; maxmem?: number };
 const scryptAsync = promisify(scrypt) as (password: string, salt: string, keylen: number, options?: ScryptOptions) => Promise<Buffer>;
 
-export type Role = "admin" | "member";
+export type { Role };
 /** A signed-in team member. */
-export type User = { email: string; name: string; role: Role; mustReset: boolean };
+export type User = SignedIn;
 const COOKIE = "sv_session";
 const SESSION_DAYS = 14;
 export const BREAKGLASS = "breakglass";
