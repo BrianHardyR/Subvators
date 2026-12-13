@@ -60,3 +60,12 @@ test("with cleanUrls on, rewrites and the offline cache use clean addresses, nev
   const sw = readFileSync("s/sw.js", "utf8");
   assert.ok(!sw.includes("index.html"), "Vercel redirects /s/index.html to /s, and a service worker can't serve a redirected page");
 });
+
+test("vercel.json stays within Vercel's limits (a longer excludeFiles fails the whole deployment)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const v = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
+  for (const [name, f] of Object.entries(v.functions || {})) {
+    for (const k of ["includeFiles", "excludeFiles"]) if (f[k]) assert.ok(f[k].length <= 256, `${name} ${k} is ${f[k].length} characters; Vercel allows 256`);
+    if (f.maxDuration) assert.ok(f.maxDuration <= 300, `${name} maxDuration`);
+  }
+});
