@@ -9,6 +9,8 @@
 .stat strong { display: block; font: 500 2rem/1 var(--serif); font-variant-numeric: tabular-nums; }
 .stat span { color: var(--muted); font-size: 14px; }
 .targets { margin-top: 8px; }
+.progress { display: grid; gap: 4px; }
+.progress .targets { margin-top: 0; }
 .meter { margin: 10px 0; }
 .meter-head { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; }
 .meter-head strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -45,13 +47,32 @@
 .button[disabled].outline { opacity: .4; cursor: default; }
 .filterbar .hint { flex-basis: 100%; }
 
-.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.card { background: var(--white); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px 12px; min-width: 0; }
-.card.wide { grid-column: span 2; }
-.card h2 { font: 600 16px/1.3 var(--sans); margin: 0; }
+/* Two sections. The collection: a mixed-size grid (big day chart and map, small tiles beside them).
+   Questions: one full-width section each, chart on the left, numbers and breakdowns on the right. */
+.dash { display: grid; gap: 56px; padding-top: 8px; }
+.block { display: grid; gap: 20px; }
+.blockhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.blockhead h2 { margin: 0; font: 500 1.75rem/1.2 var(--serif); }
+.blockhead .lead { flex: 1 1 260px; color: var(--muted); font-size: 15px; }
+.blockhead select { width: auto; max-width: 100%; margin-left: auto; }
+.bento { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-flow: dense; gap: 20px; }
+.bento > .card { grid-column: span 2; }
+.bento > .t-day { grid-column: span 4; }
+.bento > .t-map { grid-column: span 4; grid-row: span 2; }
+.card { background: var(--white); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px 14px; min-width: 0; }
+.card h3 { font: 600 16px/1.3 var(--sans); margin: 0; }
 .card .sub, .card .base { font-size: 13px; color: var(--muted); margin: 2px 0 0; }
-.card .base { margin-bottom: 6px; }
+.card .base { margin-bottom: 10px; }
 .card .reset { float: right; padding: 0 0 0 8px; color: var(--burgundy); font-size: 13px; }
+.qlist { display: grid; gap: 24px; }
+.qsec { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr); column-gap: 40px; align-items: start; padding: 24px 28px 20px; scroll-margin-top: 140px; }
+.qsec > .qtop { grid-column: 1 / -1; margin-bottom: 12px; max-width: 80ch; }
+.qsec > .qtop h3 { font: 500 1.3rem/1.35 var(--serif); }
+.qsec > .chart { grid-column: 1; grid-row: 2 / span 20; }
+.qsec > :not(.qtop):not(.chart) { grid-column: 2; }
+.qsec .datatable, .qsec .others { margin-top: 0; }
+.bento > .t-map { display: flex; flex-direction: column; }
+.t-map > .chart.map { flex: 1 1 auto; min-height: 340px; }
 .chart.map { height: 340px; border-radius: var(--radius); overflow: hidden; z-index: 0; }
 .datatable, .others { margin-top: 6px; font-size: 14px; }
 .datatable summary, .others summary { cursor: pointer; color: var(--forest); font-weight: 600; min-height: 36px; display: flex; align-items: center; }
@@ -75,10 +96,18 @@
 .dc-chart .axis path, .dc-chart .axis line { stroke: var(--line); fill: none; }
 .dc-chart .axis text { font: 12px var(--sans); fill: var(--muted); }
 
-@media (max-width: 1000px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1000px) {
+  .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bento > .card { grid-column: span 1; }
+  .bento > .t-day, .bento > .t-map { grid-column: 1 / -1; grid-row: auto; }
+  .qsec { grid-template-columns: minmax(0, 1fr); }
+  .qsec > .chart, .qsec > :not(.qtop):not(.chart) { grid-column: 1; grid-row: auto; }
+}
 @media (max-width: 640px) {
-  .cards { grid-template-columns: minmax(0, 1fr); }
-  .card.wide { grid-column: auto; }
+  .dash { gap: 40px; }
+  .bento { grid-template-columns: minmax(0, 1fr); }
+  .card, .qsec { padding: 16px; }
+  .blockhead select { margin-left: 0; width: 100%; }
   .filterbar .hint { display: none; }
   .bdtext { display: none; }
 }

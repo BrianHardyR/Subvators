@@ -94,9 +94,8 @@
       D.allVersions ? el("p", { class: "note", text: "Answers from all versions are shown together, question by question, using version " + D.version + "'s wording. If a question's wording or answers changed between versions, look at versions separately." }) : null
 
     ].filter(Boolean));
-    app.append(progressPanel());
-
     if (!D.responses.length) {
+      app.append(progressPanel());
       app.append(el("section", { class: "panel" }, [el("h2", { text: "No answers yet" }), el("p", { class: "lead", text: "Charts appear here as interviews are sent." })]));
       return;
     }
@@ -114,16 +113,19 @@
       stat(incomplete, "stopped early"),
       stat(c.refused, "declined consent"),
     ]);
-    var panel = el("section", { class: "panel" }, [el("h2", { text: "Fieldwork progress" }), stats]);
+    var panel = el("div", { class: "progress" }, [stats]);
     panel.append(targetsBlock());
-    if (D.form.mode === "interviewer" && D.enumerators.length) {
+    if (D.responses.length) return panel; // with answers, the enumerator list sits in the enumerator chart's tile
+    panel = el("section", { class: "panel" }, [el("h2", { text: "Fieldwork progress" })].concat(Array.from(panel.childNodes)));
+    if (D.form.mode === "interviewer" && D.enumerators.length) panel.append(el("h3", { text: "Enumerators" }), enumeratorTable());
+    return panel;
+  }
+  function enumeratorTable() {
       var t = el("table", { class: "plaintable" }, [el("thead", {}, [el("tr", {}, [el("th", { text: "Enumerator" }), el("th", { text: "Interviews" }), el("th", { text: "Last sent" })])])]);
       var tb = el("tbody");
       D.enumerators.forEach(function (e) { tb.append(el("tr", {}, [el("td", { text: e.name + (e.active ? "" : " (code withdrawn)") }), el("td", { text: String(e.responses) }), el("td", { text: fmtDate(e.last) })])); });
       t.append(tb);
-      panel.append(el("h3", { text: "Enumerators" }), el("div", { class: "scroll" }, [t]));
-    }
-    return panel;
+      return el("div", { class: "scroll" }, [t]);
   }
   function stat(n, label) { return el("div", { class: "stat" }, [el("strong", { text: String(n) }), el("span", { text: label })]); }
 
@@ -233,25 +235,47 @@
       el("div", { id: "chips", "aria-live": "polite" }),
       el("p", { class: "hint", text: "Click any bar, or an answer in a chart's table, to filter every chart. Percentages are of the respondents who answered that question and match your other filters." }),
     ]);
-    var grid = el("section", { class: "cards", id: "cards" });
+    // Two sections: the collection itself (a mixed-size grid), then one full-width section per question.
+    var grid = el("div", { class: "dash", id: "cards" });
+    var meta = el("div", { class: "bento" });
+    var qlist = el("div", { class: "qlist" });
+    var asked = def.questions.filter(function (q) { return q.type !== "consent"; });
+    var jump = el("select", { "aria-label": "Jump to a question", on: { change: function (e) { var t = document.getElementById("q-" + e.target.value); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); e.target.value = ""; } } },
+      [el("option", { value: "", text: "Jump to a question…" })].concat(def.questions.map(function (q, i) { return q.type === "consent" ? null : el("option", { value: q.id, text: "Q" + (i + 1) + "  " + tr(q.text).slice(0, 70) }); }).filter(Boolean)));
+    grid.append(
+      el("section", { class: "block", "aria-labelledby": "h-collection" }, [
+        el("header", { class: "blockhead" }, [el("h2", { id: "h-collection", text: "The collection" }), el("p", { class: "lead", text: "When, where and by whom the interviews were done, and how many were finished." })]),
+        progressPanel(),
+        meta,
+      ]),
+      el("section", { class: "block", "aria-labelledby": "h-questions" }, [
+        el("header", { class: "blockhead" }, [el("h2", { id: "h-questions", text: "Questions" }), el("p", { class: "lead", text: asked.length + " questions, in the order they were asked." }), jump]),
+        qlist,
+      ])
+    );
     app.append(bar, grid);
     window.SVAnalysis.init({ D: D, ndx: ndx, el: el, tr: tr, api: api, answerLabels: answerLabels, answerOrder: answerOrder, bar: bar, grid: grid, charts: charts });
 
-    // Fieldwork charts
-    if (new Set(rows.map(function (x) { return x.day; })).size > 1) addDayChart(grid);
-    if (D.form.mode === "interviewer") addSimpleRow(grid, "e", "Interviews by enumerator", "Who sent them", function (d) { return d.e; });
-    addSimpleRow(grid, "done", "Finished or stopped early", "Interviews stopped early still count for the questions they reached", function (d) { return d.done; });
-    if (def.languages.length > 1) addSimpleRow(grid, "lang", "Interview language", "", function (d) { return (def.languageNames && def.languageNames[d.lang]) || d.lang; });
-    if (rows.some(function (x) { return x.r.lat != null; })) addMap(grid);
+    // The collection
+    var hasDays = new Set(rows.map(function (x) { return x.day; })).size > 1;
+    var hasMap = rows.some(function (x) { return x.r.lat != null; });
+    if (hasDays) addDayChart(meta);
+    if (hasMap) addMap(meta);
+    if (D.form.mode === "interviewer") {
+      var en = addSimpleRow(meta, "e", "Interviews by enumerator", "Who sent them", function (d) { return d.e; });
+      if (D.enumerators.length) en.card.append(el("details", { class: "datatable" }, [el("summary", { text: "Codes and when each last sent" }), enumeratorTable()]));
+    }
+    addSimpleRow(meta, "done", "Finished or stopped early", "Interviews stopped early still count for the questions they reached", function (d) { return d.done; });
+    if (def.languages.length > 1) addSimpleRow(meta, "lang", "Interview language", "", function (d) { return (def.languageNames && def.languageNames[d.lang]) || d.lang; });
 
-    // One card per question
+    // One section per question
     def.questions.forEach(function (q, i) {
       var tag = "Q" + (i + 1);
       if (q.type === "consent") return; // only consenting interviews are analysed; refusals are counted under progress
-      if (q.type === "text") return addQuotes(grid, q, tag);
-      if (q.type === "number") return addNumber(grid, q, tag);
-      if (q.type === "score") return addScore(grid, q, tag);
-      addAnswers(grid, q, tag);
+      if (q.type === "text") return addQuotes(qlist, q, tag);
+      if (q.type === "number") return addNumber(qlist, q, tag);
+      if (q.type === "score") return addScore(qlist, q, tag);
+      addAnswers(qlist, q, tag);
     });
     setTimeout(guide, 400);
 
@@ -266,7 +290,11 @@
     var host = el("div", { class: "chart" });
     var reset = el("button", { type: "button", class: "link reset", text: "Reset", hidden: "" });
     var base = el("p", { class: "base" });
-    var c = el("article", { class: "card" + (opts.wide ? " wide" : "") }, [reset, el("h2", { text: title }), sub ? el("p", { class: "sub", text: sub }) : null, base, host]);
+    var isQ = grid.classList.contains("qlist");
+    var head = [reset, el("h3", { text: title }), sub ? el("p", { class: "sub", text: sub }) : null, base];
+    var c = isQ
+      ? el("article", { class: "card qsec" }, [el("div", { class: "qtop" }, head), host])
+      : el("article", { class: "card" + (opts.tile ? " " + opts.tile : "") }, head.concat([host]));
     grid.append(c);
     return { host: host, reset: reset, base: base, card: c };
   }
@@ -286,7 +314,10 @@
   }
 
   function registerTable(entry, c, labels, baseFn) {
-    entry.table = el("details", { class: "datatable" }, [el("summary", { text: "Show as a table" })]);
+    // Beside a question's chart on a wide screen, the exact numbers are shown straight away.
+    var side = entry.card.classList.contains("qsec") && window.matchMedia("(min-width: 1001px)").matches;
+    entry.table = el("details", { class: "datatable", open: side ? "" : null }, [el("summary", { text: side ? "Numbers" : "Show as a table" })]);
+    if (side) entry.table.dataset.label = "Numbers";
     entry.card.append(entry.table);
     entry.chart = c; entry.labels = labels; entry.baseFn = baseFn;
     entry.reset.addEventListener("click", function () { c.filterAll(); dc.redrawAll(); });
@@ -311,6 +342,7 @@
     var entry = card(grid, title, sub);
     entry.kind = "row"; entry.title = title;
     rowChart(entry, dim, dim.group(), {}, function () { return base.value(); }, null);
+    return entry;
   }
 
   function addAnswers(grid, q, tag) {
@@ -323,7 +355,7 @@
     var baseFn = multi ? function () { return baseG.value().n; } : function () { return baseG.value(); };
     var sub = tag + " · " + (multi ? "several answers allowed; percentages can add up to more than 100%" : q.type === "scale" ? "scale" : q.type === "consent" ? "yes or no" : "one answer");
     var entry = card(grid, tr(q.text), sub, { wide: order.length > 7 });
-    entry.title = tr(q.text); entry.q = q; entry.card.dataset.q = q.id;
+    entry.title = tr(q.text); entry.q = q; entry.card.dataset.q = q.id; entry.card.id = "q-" + q.id;
     rowChart(entry, dim, fixedGroup(dim.group(), order), labels, baseFn, keepsOrder(q) ? order : null);
     if (q.other) addOtherList(entry, q);
   }
@@ -343,7 +375,7 @@
     var base = dim.groupAll().reduceSum(function (d) { return typeof d.r.a[q.id] === "number" ? 1 : 0; });
     var mean = dim.groupAll().reduce(function (p, d) { var a = d.r.a[q.id]; if (typeof a === "number") { p.s += a; p.n++; } return p; }, function (p, d) { var a = d.r.a[q.id]; if (typeof a === "number") { p.s -= a; p.n--; } return p; }, function () { return { s: 0, n: 0 }; });
     var entry = card(grid, tr(q.text), tag + " · score from 0 to 10; click scores to filter", { wide: true });
-    entry.title = tr(q.text); entry.q = q; entry.card.dataset.q = q.id;
+    entry.title = tr(q.text); entry.q = q; entry.card.dataset.q = q.id; entry.card.id = "q-" + q.id;
     var labels = {}; keys.forEach(function (k) { labels[k] = String(k); });
     var c = new dc.BarChart(entry.host).dimension(dim).group(fixedGroup(dim.group(), keys))
       .x(d3.scaleBand()).xUnits(dc.units.ordinal).brushOn(false).elasticY(true).barPadding(0.18).outerPadding(0.05)
@@ -358,7 +390,7 @@
   function addNumber(grid, q, tag) {
     var vals = D.responses.map(function (r) { return r.a[q.id]; }).filter(function (v) { return typeof v === "number"; });
     var entry = card(grid, tr(q.text), tag + " · number");
-    entry.title = tr(q.text); entry.q = q; entry.card.dataset.q = q.id;
+    entry.title = tr(q.text); entry.q = q; entry.card.dataset.q = q.id; entry.card.id = "q-" + q.id;
     if (!vals.length) { entry.base.textContent = "No answers yet."; return; }
     var bins = d3.bin().thresholds(Math.min(10, new Set(vals).size))(vals);
     var keys = bins.map(function (b) { return b.x0; });
@@ -375,7 +407,7 @@
     var ks = dim.group().all().map(function (g) { return g.key; }).filter(Boolean).sort();
     for (var t = new Date(ks[0] + "T00:00:00Z"); t <= new Date(ks[ks.length - 1] + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + 1)) days.push(t.toISOString().slice(0, 10));
     var base = dim.groupAll().reduceCount();
-    var entry = card(grid, "Interviews per day", "By the day the interview started; click days to filter", { wide: true });
+    var entry = card(grid, "Interviews per day", "By the day the interview started; click days to filter", { tile: "t-day" });
     entry.title = "Day";
     var labels = {}; days.forEach(function (d) { labels[d] = new Date(d + "T00:00:00Z").toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" }); });
     var c = new dc.BarChart(entry.host).dimension(dim).group(fixedGroup(dim.group(), days))
@@ -390,7 +422,7 @@
   }
 
   function addMap(grid) {
-    var entry = card(grid, "Where interviews took place", "Locations rounded to about 100 m. Shows the respondents matching your filters.", { wide: true });
+    var entry = card(grid, "Where interviews took place", "Locations rounded to about 100 m. Shows the respondents matching your filters.", { tile: "t-map" });
     entry.host.classList.add("map");
     mapDim = ndx.dimension(function (d) { return d.r.lat == null ? [999, 999] : [d.r.lat, d.r.lng]; });
     var btn = el("button", { type: "button", class: "link", text: "Filter to the area shown" });
@@ -435,8 +467,8 @@
   }
 
   function addQuotes(grid, q, tag) {
-    var entry = card(grid, tr(q.text), tag + " · written answers from the respondents matching your filters", { wide: true });
-    entry.title = tr(q.text);
+    var entry = card(grid, tr(q.text), tag + " · written answers from the respondents matching your filters", {});
+    entry.title = tr(q.text); entry.card.id = "q-" + q.id;
     var list = el("ul", { class: "quotes" });
     var more = el("button", { type: "button", class: "link", text: "Show more" });
     entry.host.append(list, more);
@@ -493,7 +525,7 @@
       { target: "#app .controls", title: "Which answers", text: "Pick a version of the form, or look at the test answers your team gave while trying it. Test answers are never mixed with real ones." },
       { target: "#app .filterbar", title: "Tap to filter", text: "Tap any bar, for example “Women”, and every chart updates to show only those people. Your filters appear here; the funnel button clears them and the arrow downloads what you see." },
       { target: "#app .segtabs", title: "Three ways to look", text: "Charts shows every question. What's related finds questions whose answers tend to go together. Models looks at several questions at once." },
-      { target: function () { var b = document.querySelector("#cards .card .bd"); return b ? b.closest(".card") : document.querySelector("#cards .card"); }, title: "One card per question", text: "Each card shows a question's answers with the numbers underneath. “Break down by” splits them by another question, such as age group or camp." },
+      { target: function () { return document.querySelector("#cards .qsec"); }, title: "One section per question", text: "Each question shows a question's answers with the numbers underneath. “Break down by” splits them by another question, such as age group or camp." },
     ], { label: "Insights tour", doneLabel: "Start exploring" });
   }
   // Round icon buttons keep the filter bar on one line; the name is the label and the tooltip.
@@ -518,7 +550,7 @@
     });
     t.append(tb);
     entry.table.textContent = "";
-    entry.table.append(el("summary", { text: "Show as a table" }), el("div", { class: "scroll" }, [t]));
+    entry.table.append(el("summary", { text: entry.table.dataset.label || "Show as a table" }), el("div", { class: "scroll" }, [t]));
     entry.table.open = open;
   }
   function drawOthers(entry) {
