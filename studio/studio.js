@@ -90,6 +90,7 @@
     show("view-home");
     $("team-panel").hidden = user.role !== "admin";
     $("data-panel").hidden = user.role !== "admin";
+    $("privacy-panel").hidden = user.role !== "admin";
     stopWatching();
     var homeReady = new Promise(function (done) {
       watching.push(window.SVData.watch("/api/forms", function (d) { showForms(d); }, formsState));
@@ -98,6 +99,7 @@
     if (user.role === "admin") {
       watching.push(window.SVData.watch("/api/team", showTeam, teamState));
       watching.push(window.SVData.watch("/api/team/backup", showData, dataState));
+      loadPrivacy();
     }
     checkConnections();
     homeReady.then(function () { homeGuide(); });
@@ -717,6 +719,68 @@
       list.append(li);
     });
   }
+
+  // ---------- privacy notice and keeping answers (admins) ----------
+  var privacyChoices = [], privacyLastRun = null;
+  function privacyValue() {
+    var m = $("pv-retention").value;
+    return { controller: $("pv-controller").value.trim(), contact: $("pv-contact").value.trim(), retentionMonths: m ? Number(m) : null, notice: $("pv-notice").value.trim() };
+  }
+  function drawPrivacyPreview() {
+    var box = $("pv-preview"); box.textContent = "";
+    var n = window.SVPrivacyNotice && window.SVPrivacyNotice(privacyValue(), "en");
+    if (!n) { box.append(el("p", "hint", "Fill in who is responsible and the contact to see the notice.")); return; }
+    box.append(el("p", "pvsum", n.summary));
+    n.paragraphs.forEach(function (t) { box.append(el("p", null, t)); });
+  }
+  function retentionHint() {
+    var m = $("pv-retention").value;
+    $("pv-retention-hint").textContent = m
+      ? "Answers older than this, real and test, are deleted automatically once a day, with their search entries and AI theme groupings." + (privacyLastRun && privacyLastRun.at ? " Last run " + ago(privacyLastRun.at) + (privacyLastRun.deleted ? ", deleted " + plural(privacyLastRun.deleted, "answer", "answers") : "") + "." : "")
+      : "Answers stay until someone on the team deletes them or the form.";
+  }
+  async function loadPrivacy() {
+    try {
+      var d = await api("/api/team/privacy");
+      privacyLastRun = d.lastRun;
+      if (!privacyChoices.length) {
+        privacyChoices = d.choices;
+        d.choices.forEach(function (m) { var o = el("option", null, window.SVPrivacyMonths(m, "en")); o.value = String(m); $("pv-retention").append(o); });
+      }
+      var p = d.privacy;
+      $("pv-controller").value = p.controller || ""; $("pv-contact").value = p.contact || ""; $("pv-notice").value = p.notice || "";
+      var m = p.retentionMonths ? String(p.retentionMonths) : "";
+      if (m && !privacyChoices.includes(Number(m))) { var o = el("option", null, window.SVPrivacyMonths(Number(m), "en")); o.value = m; $("pv-retention").append(o); }
+      $("pv-retention").value = m;
+      $("privacy-missing").hidden = Boolean(p.controller);
+      retentionHint(); drawPrivacyPreview();
+    } catch (err) { fail("privacy-error", err); }
+  }
+  ["pv-controller", "pv-contact", "pv-notice"].forEach(function (id) { $(id).addEventListener("input", drawPrivacyPreview); });
+  $("pv-retention").addEventListener("change", function () { retentionHint(); drawPrivacyPreview(); });
+  $("form-privacy").addEventListener("submit", async function (e) {
+    e.preventDefault(); $("privacy-error").hidden = true;
+    var form = this, value = privacyValue();
+    var save = async function (confirmDelete) {
+      busy(form, true);
+      try {
+        var r = await api("/api/team/privacy", { privacy: value, confirmDelete: confirmDelete });
+        busy(form, false);
+        await loadPrivacy();
+        window.SVDialog.alert({ title: "Privacy notice saved", body: (r.privacy.controller ? "Forms now show the notice." : "Forms show no privacy notice.") + (r.deleted ? " " + plural(r.deleted, "answer was", "answers were") + " older than the retention period and have been deleted." : "") });
+      } catch (err) {
+        busy(form, false);
+        if (err.status === 409 && err.data && err.data.needsConfirm) {
+          var n = err.data.wouldDelete;
+          var yes = await window.SVDialog.confirm({ title: "Delete " + plural(n, "answer", "answers") + " now?", list: [plural(n, "answer is", "answers are") + " older than " + window.SVPrivacyMonths(value.retentionMonths, "en") + ", real and test.", "They are deleted as soon as you save, with their search entries and AI theme groupings.", "From then on, answers are deleted once a day as they pass that age."], note: "This can't be undone. Download a full backup first (under Your data) if the answers might be needed.", ok: "Delete and save", danger: true });
+          if (yes) return save(n);
+          return;
+        }
+        fail("privacy-error", err);
+      }
+    };
+    save(0);
+  });
 
   $("form-add").addEventListener("submit", async function (e) {
     e.preventDefault(); $("add-error").hidden = true; busy(this, true);

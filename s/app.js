@@ -9,6 +9,7 @@
   var form = null;
   var lang = null;
   var state = null; // the interview in progress
+  var privacy = null; // the organisation's privacy notice settings, sent with the form
   var closesAt = null; // when the team set the form to close (the phone stops starting interviews then)
 
   // ---------- small helpers ----------
@@ -226,7 +227,7 @@
       });
     }).then(function (d) {
       if (d.closed) return closedScreen(d); // remembered from the last time there was signal
-      form = d.form; closesAt = d.closesAt || null;
+      form = d.form; closesAt = d.closesAt || null; privacy = d.privacy || null;
       document.getElementById("form-title").textContent = form.title[form.languages[0]];
       document.title = form.title[form.languages[0]] + " - Subvators";
       lang = load("sv-lang:" + formId) || form.languages[0];
@@ -308,6 +309,7 @@
       preview ? el("p", { class: "note", text: "Test mode: answers are kept apart from real results." }) : null,
       el("h1", { text: tr(form.title) }),
       form.intro ? el("p", { class: "muted", text: tr(form.intro) }) : null,
+      privacyNotice(),
       who && who.name ? el("p", { class: "muted", text: "Enumerator: " + who.name }) : null,
       langPicker(),
       firstTime(),
@@ -320,6 +322,16 @@
       who && who.name ? el("button", { type: "button", class: "link", text: "Not " + who.name + "? Sign out this phone", on: { click: function () { store(tokenKey()); home(); } } }) : null
     );
     refreshQueue();
+  }
+
+  // Who is responsible for the answers, how long they are kept and whom to contact: one line, with the
+  // full notice a tap away. Written by /s/privacy-notice.js from the organisation's settings.
+  function privacyNotice() {
+    var n = window.SVPrivacyNotice && window.SVPrivacyNotice(privacy, lang);
+    if (!n) return null;
+    return el("details", { class: "privacy" }, [
+      el("summary", {}, [el("span", { text: n.summary + " " }), el("span", { class: "more", text: n.more })]),
+    ].concat(n.paragraphs.map(function (t) { return el("p", { text: t }); })));
   }
 
   // A short "how this works" card the first time this phone opens any form. "Got it" hides it for good.

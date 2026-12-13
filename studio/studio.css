@@ -439,3 +439,11 @@ body.in-app .filterbar { top: 60px; }
 .button.danger:hover { background: #5a0c0d; }
 .button.danger[disabled] { opacity: .45; cursor: not-allowed; }
 @media (max-width: 480px) { .svdialog-actions .button { flex: 1 1 auto; } }
+
+/* Privacy notice settings */
+#form-privacy textarea { width: 100%; box-sizing: border-box; min-height: 88px; padding: 10px 12px; font: 16px/1.45 var(--sans); border: 1px solid var(--ink); border-radius: var(--radius); background: var(--white); color: var(--ink); resize: vertical; }
+#form-privacy .opt { color: var(--muted); font-weight: 400; }
+.pvpreview { margin: 14px 0 4px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; background: var(--paper); }
+.pvpreview summary { cursor: pointer; font-weight: 600; color: var(--forest); }
+.pvpreview p { margin: 8px 0 0; font-size: 15px; line-height: 1.5; }
+.pvpreview .pvsum { color: var(--muted); }

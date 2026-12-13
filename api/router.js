@@ -30,6 +30,7 @@ import * as insightsAnalysis from "./_routes/insights/analysis.js";
 import * as team from "./_routes/team/index.js";
 import * as teamUpdate from "./_routes/team/update.js";
 import * as teamBackup from "./_routes/team/backup.js";
+import * as teamPrivacy from "./_routes/team/privacy.js";
 
 const ROUTES = {
   "health": health,
@@ -61,6 +62,7 @@ const ROUTES = {
   "team": team,
   "team/update": teamUpdate,
   "team/backup": teamBackup,
+  "team/privacy": teamPrivacy,
 };
 
 export function routeFor(request) {

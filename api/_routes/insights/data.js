@@ -2,6 +2,7 @@
 // the form, its versions, the answers (consented answers only; refusals are counted, not sent), enumerators
 // and sample targets. Answers carry no names; locations are already rounded to about 100 m.
 import { db } from "../../_lib/db.js";
+import { applyRetention } from "../../_lib/privacy.js";
 import { requireUser } from "../../_lib/auth.js";
 import { json, error } from "../../_lib/http.js";
 import { scoreMin, scoreMax } from "../../_lib/forms.js";
@@ -10,6 +11,7 @@ export async function GET(request) {
   const c = await db();
   const { fail } = await requireUser(request, c);
   if (fail) return error(...fail);
+  await applyRetention(c); // at most once a day; deletes answers past the retention period, if one is set
   const url = new URL(request.url);
   const formId = url.searchParams.get("form") || "";
   const test = url.searchParams.get("test") === "1" ? 1 : 0;

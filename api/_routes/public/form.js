@@ -4,6 +4,7 @@ import { db } from "../../_lib/db.js";
 import { readSession } from "../../_lib/auth.js";
 import { publicDefinition, closedState } from "../../_lib/forms.js";
 import { json, error } from "../../_lib/http.js";
+import { publicPrivacy } from "../../_lib/privacy.js";
 
 export async function GET(request) {
   const url = new URL(request.url);
@@ -23,5 +24,5 @@ export async function GET(request) {
       WHERE v.form_id = ? AND v.status = 'published' AND f.status = 'published' ORDER BY v.version DESC LIMIT 1`, args: [id] })).rows[0];
   }
   if (!row) return error(404, "This form isn't available.");
-  return json({ form: publicDefinition(JSON.parse(row.definition), Number(row.version)), preview: Boolean(preview), closesAt });
+  return json({ form: publicDefinition(JSON.parse(row.definition), Number(row.version)), preview: Boolean(preview), closesAt, privacy: await publicPrivacy(c) });
 }

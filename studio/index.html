@@ -148,6 +148,27 @@
               <li><span>AI help (drafting, translation, summaries)</span><strong id="check-ai" class="loading-line"><span class="spin" aria-hidden="true"></span>Checking…</strong></li>
             </ul>
           </section>
+          <section class="panel" id="privacy-panel" hidden>
+            <h2>Privacy notice</h2>
+            <p class="hint">Shown at the start of every form. Respondents use the contact to see, correct or delete their answers.</p>
+            <p class="error" id="privacy-missing" hidden>Not set up yet: forms show no privacy notice.</p>
+            <form id="form-privacy" novalidate>
+              <label for="pv-controller">Who is responsible for the answers</label>
+              <input id="pv-controller" type="text" maxlength="120" autocomplete="organization" aria-describedby="pv-controller-hint">
+              <p class="hint" id="pv-controller-hint">The organisation (the data controller), for example Subvators Hub.</p>
+              <label for="pv-contact">Contact for privacy requests</label>
+              <input id="pv-contact" type="text" maxlength="200" autocomplete="off" aria-describedby="pv-contact-hint">
+              <p class="hint" id="pv-contact-hint">An email address, phone number or postal address.</p>
+              <label for="pv-retention">Keep answers for</label>
+              <select id="pv-retention" aria-describedby="pv-retention-hint"><option value="">Until the team deletes them</option></select>
+              <p class="hint" id="pv-retention-hint"></p>
+              <label for="pv-notice">Anything else respondents should know <span class="opt">(optional)</span></label>
+              <textarea id="pv-notice" rows="3" maxlength="1000"></textarea>
+              <details class="pvpreview"><summary>Preview what respondents see</summary><div id="pv-preview"></div></details>
+              <p class="error" id="privacy-error" role="alert" hidden></p>
+              <button class="button" type="submit" data-busy="Saving…">Save</button>
+            </form>
+          </section>
           <section class="panel" id="data-panel" hidden>
             <h2>Your data</h2>
             <p class="hint">Forms and answers are kept in the database, not in the website, so updating the website never removes them.</p>
@@ -220,6 +241,7 @@
     <script src="/studio/data.js"></script>
     <script src="/studio/guide.js"></script>
     <script src="/studio/editor.js"></script>
+    <script src="/s/privacy-notice.js"></script>
     <script src="/studio/studio.js"></script>
   </body>
 </html>

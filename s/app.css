@@ -70,3 +70,11 @@ textarea { min-height: 140px; resize: vertical; }
 .sendnote.sending .spin { color: var(--forest); }
 .sendnote.sent { color: var(--forest); font-weight: 600; }
 .sendnote .tick { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--forest); color: var(--white); font-size: 13px; }
+
+/* Privacy notice: one line, the full notice a tap away */
+.privacy { margin: 12px 0 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--white); font-size: 16px; line-height: 1.5; }
+.privacy summary { cursor: pointer; list-style: none; color: var(--muted); }
+.privacy summary::-webkit-details-marker { display: none; }
+.privacy summary .more { color: var(--forest); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.privacy[open] summary { margin-bottom: 6px; }
+.privacy p { margin: 8px 0 0; }

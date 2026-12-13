@@ -2,6 +2,7 @@
 // recent forms, live surveys in progress with their numbers, and what needs attention.
 // tz is the browser's getTimezoneOffset(), so "today" means the team's own day.
 import { db } from "../_lib/db.js";
+import { applyRetention } from "../_lib/privacy.js";
 import { requireUser } from "../_lib/auth.js";
 import { json, error } from "../_lib/http.js";
 import { closedState } from "../_lib/forms.js";
@@ -13,6 +14,7 @@ export async function GET(request) {
   const c = await db();
   const { user, fail } = await requireUser(request, c);
   if (fail) return error(...fail);
+  await applyRetention(c); // at most once a day; deletes answers past the retention period, if one is set
   const tz = Math.max(-840, Math.min(840, Number(new URL(request.url).searchParams.get("tz")) || 0));
   const now = Date.now();
   // Midnight of the team's local day, as a UTC timestamp string comparable with stored ones.

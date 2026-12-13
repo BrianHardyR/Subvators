@@ -503,6 +503,7 @@ Tables:
 | `team_users` | Team members: name, role, password hash, must-change-password flag |
 | `login_attempts` | Recent failed sign-ins, used to slow down password guessing |
 | `app_log` | Errors and notable events, since Vercel keeps logs for one hour only |
+| `app_settings` | Organisation-wide settings as JSON by key: `privacy` (the notice and retention period) and `retention-run` (when deletion last ran and how many answers it removed) |
 
 Database changes are applied by numbered migrations kept in the repository.
 The data can be exported as a single SQLite file and moved to any libSQL or
@@ -513,6 +514,24 @@ SQLite host.
 - locations rounded to about 100 m, and only for interviewer-led forms
 - the team can delete any answer, and a whole form's data
 - exports are CSV, generated on request, never public
+- data is stored in the EU: the Turso database is in Ireland (`aws-eu-west-1`) and the
+  Vercel functions run in Dublin (`dub1`, pinned in `vercel.json`); `/api/health` shows both
+- **Privacy notice (configurable).** Admins set it once for the whole organisation on the Team
+  tab (`/api/team/privacy`, migration 9): who is responsible for the answers (the data
+  controller), a contact for privacy requests, how long answers are kept, and optional extra
+  text. Controller and contact are required together; until both are set, forms show no notice
+  and Studio says so. Every form's first screen then shows a one-line notice with the full text a
+  tap away, written by `s/privacy-notice.js` from those settings in the form's language
+  (English and Kiswahili; other languages use English): who is responsible, that answers are
+  used only for this survey and stored in the EU (Ireland), how long they are kept, how to ask
+  to see, correct or delete them, and the extra text. Studio previews exactly what respondents see.
+- **Retention.** "Keep answers for" is one of 6 months to 10 years, or "until the team deletes
+  them" (the default: nothing is deleted). Answers older than the period, real and test, are
+  deleted with their search entries and the affected forms' AI theme groupings. Deletion runs
+  when team pages load (Home, Insights data), at most once every 20 hours, so no cron job is
+  needed; saving the setting runs it at once. Saving a period that would delete answers is
+  refused until the admin confirms the exact number (shown in a dialog that suggests a backup
+  first); a stale number is refused again. Studio shows when deletion last ran and what it removed.
 
 - **Deployment guard.** The Turso integration gives each deployment a new database, so
   production only accepts the live one: `LIVE_DATABASE_ID` in `api/_lib/db.js` (or
@@ -615,3 +634,8 @@ public website stays unchanged throughout.
   recommendation are the likely first).
 - Whether to request the raw Bidibidi and Kakuma data from the previous
   developer, so the new dashboard can be checked against the published report.
+- Kiswahili wording of the privacy notice, to be checked by a speaker.
+- Whether some forms need their own retention period rather than the organisation-wide one.
+- AI themes are processed by Anthropic in the US: keep under a DPA and standard contractual
+  clauses, move to an EU-hosted model, or turn themes off for sensitive forms.
+- Map tiles come from OpenStreetMap; they could be proxied through Dublin.

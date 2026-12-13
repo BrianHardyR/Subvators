@@ -151,6 +151,18 @@ export const MIGRATIONS = [
       `ALTER TABLE form_settings ADD COLUMN analysis TEXT CHECK (analysis IS NULL OR json_valid(analysis))`,
     ],
   },
+  {
+    id: 9,
+    name: "organisation settings, such as the privacy notice and how long answers are kept",
+    sql: [
+      `CREATE TABLE app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT CHECK (value IS NULL OR json_valid(value)),
+        updated_by TEXT,
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      )`,
+    ],
+  },
 ];
 
 export async function migrate(client) {
