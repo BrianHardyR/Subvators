@@ -5,6 +5,7 @@ import { readFile, stat } from "node:fs/promises";
 import { existsSync, mkdirSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { GET as apiGet, POST as apiPost } from "../api/router.js";
+import { GET as searchGet } from "../api/search.js";
 if (process.env.FAKE_AI === "1") { process.env.ANTHROPIC_API_KEY ||= "fake"; await import("./fake-ai.mjs"); }
 
 const root = process.cwd();
@@ -17,7 +18,9 @@ createServer(async (req, res) => {
     const url = new URL(req.url, `http://localhost:${port}`);
     if (url.pathname.startsWith("/api/")) {
       // Same single function Vercel runs (see api/router.js).
-      const handler = req.method === "GET" ? apiGet : req.method === "POST" ? apiPost : null;
+      // Search is its own function on Vercel too (api/search.js).
+      const handler = url.pathname === "/api/search" ? (req.method === "GET" ? searchGet : null)
+        : req.method === "GET" ? apiGet : req.method === "POST" ? apiPost : null;
       if (!handler) { res.writeHead(405); return res.end(); }
       const chunks = []; for await (const c of req) chunks.push(c);
       const request = new Request(url, { method: req.method, headers: req.headers, body: ["GET", "HEAD"].includes(req.method) ? undefined : Buffer.concat(chunks) });

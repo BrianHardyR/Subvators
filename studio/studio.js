@@ -594,7 +594,7 @@
     return li;
   }
 
-  function renderResults(q, local, remote, remoteState) {
+  function renderResults(q, local, remote, remoteState, extra) {
     var ul = $("search-results"); ul.textContent = "";
     if (!q) {
       $("search-note").textContent = "";
@@ -614,6 +614,7 @@
     var note = plural(shown.length, "result", "results");
     if (remoteState === "loading") note += " · looking for matches by meaning…";
     else if (remoteState === "ok") note += " · matched by meaning, then re-ranked";
+    if (extra) note += " · " + extra;
     $("search-note").textContent = note;
     shown.forEach(function (it) { ul.append(resultRow(it)); });
     if (!shown.length && remoteState !== "loading") ul.append(el("li", "hint empty", "Nothing close. Try other words, or another language."));
@@ -625,25 +626,29 @@
     var local = localMatches(q);
     if (!q || q.length < 3 || scope === "team") { renderResults(q, local, null, null); return; }
     renderResults(q, local, null, "loading");
+    // The first search after a quiet spell loads the models (up to a minute); say so instead of looking stuck.
+    var slow = setTimeout(function () { if (seq === searchSeq) renderResults(q, local, null, "loading", "warming up, the first search can take up to a minute"); }, 4000);
     try {
       var res = await fetch("/api/search?q=" + encodeURIComponent(q) + "&scope=" + scope, { credentials: "same-origin" });
+      clearTimeout(slow);
       if (seq !== searchSeq) return;
-      if (!res.ok) { renderResults(q, local, null, null); return; }
-      var data = await res.json();
+      var data = {};
+      try { data = await res.json(); } catch (e) { /* not JSON */ }
       if (seq !== searchSeq) return;
+      if (!res.ok) { renderResults(q, local, null, null, res.status === 404 ? null : data.error || "search by meaning isn't available right now"); return; }
       var remote = (data.results || []).map(function (r) {
         var isAnswer = r.kind === "answer";
         return {
           kind: isAnswer ? "answers" : r.kind === "question" ? "questions" : "forms",
           icon: isAnswer ? "quote" : "forms",
           title: isAnswer ? "“" + r.text + "”" : r.text,
-          sub: r.sub || "",
-          href: isAnswer ? "/insights/" + encodeURIComponent(r.form) : null,
+          sub: (r.sub || "") + (r.more ? " · +" + r.more + " more like this" : "") + (r.test ? " · test answer" : ""),
+          href: isAnswer ? "/insights/" + encodeURIComponent(r.form) + (r.test ? "?test=1" : "") : null,
           run: isAnswer ? null : function () { closeSearch(); go("#form/" + encodeURIComponent(r.form)); },
         };
       });
-      renderResults(q, local, remote, "ok");
-    } catch (e) { if (seq === searchSeq) renderResults(q, local, null, null); }
+      renderResults(q, local, remote, "ok", data.note);
+    } catch (e) { clearTimeout(slow); if (seq === searchSeq) renderResults(q, local, null, null, "couldn't reach search"); }
   }
 
   function openSearch(q) {

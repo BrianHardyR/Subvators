@@ -115,6 +115,26 @@ export const MIGRATIONS = [
       )`,
     ],
   },
+  {
+    id: 6,
+    name: "meaning-based search: one row per searchable text, with its embedding",
+    sql: [
+      // text is what results show; body is what is embedded and word-matched (a question plus its answers).
+      // hash covers body, sub, test and the model, so changed texts or a new model are embedded again.
+      `CREATE TABLE search_index (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL CHECK (kind IN ('form', 'question', 'answer')),
+        form_id TEXT NOT NULL,
+        text TEXT NOT NULL,
+        body TEXT NOT NULL,
+        sub TEXT,
+        test INTEGER NOT NULL DEFAULT 0,
+        hash TEXT NOT NULL,
+        emb F32_BLOB(384) NOT NULL
+      )`,
+      `CREATE INDEX idx_search_kind ON search_index (kind, form_id)`,
+    ],
+  },
 ];
 
 export async function migrate(client) {

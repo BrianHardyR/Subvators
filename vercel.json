@@ -27,6 +27,10 @@
   ],
   "rewrites": [
     {
+      "source": "/api/search",
+      "destination": "/api/search"
+    },
+    {
       "source": "/api/:path*",
       "destination": "/api/router?__path=:path*"
     },
@@ -42,6 +46,10 @@
   "functions": {
     "api/router.js": {
       "maxDuration": 300
+    },
+    "api/search.js": {
+      "maxDuration": 60,
+      "excludeFiles": "{node_modules/onnxruntime-node/bin/napi-v6/darwin/**,node_modules/onnxruntime-node/bin/napi-v6/win32/**,node_modules/onnxruntime-node/bin/napi-v6/linux/arm64/**,node_modules/onnxruntime-node/bin/napi-v6/linux/x64/libonnxruntime_providers_cuda.so,node_modules/onnxruntime-node/bin/napi-v6/linux/x64/libonnxruntime_providers_tensorrt.so,node_modules/@img/*-arm64*/**,node_modules/@img/*musl*/**,node_modules/@img/*darwin*/**,node_modules/@img/*win32*/**,node_modules/@img/*wasm*/**,node_modules/onnxruntime-web/**}"
     }
   }
 }

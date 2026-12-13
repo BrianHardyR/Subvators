@@ -45,7 +45,7 @@ Vercel Hobby, checked against Vercel's documentation in December 2026:
 | Function length | 5 minutes per call | AI drafting streams its reply |
 | Scheduled jobs | Once a day at most | Nightly tidy-up only |
 | Logs | 1 hour | The app records its own errors in the database |
-| Functions per deployment | 12 | One function (`api/router.js`) serves every `/api/*` address; handlers live in `api/_routes/`. A test fails if this passes 12. |
+| Functions per deployment | 12 | Two functions: `api/router.js` serves every `/api/*` address (handlers live in `api/_routes/`), and `api/search.js` runs search. A test fails if this passes 12. |
 
 Turso free plan (third-party figures; confirm in the Turso dashboard): several
 gigabytes of storage, about 500 million row reads and 10 million row writes a
@@ -87,7 +87,26 @@ Vercel Blob is no longer needed.
 - **Each form** has its own screen with large action buttons and its enumerator codes.
 - **Search** opens as a sheet (the "/" key on a laptop). It matches forms, people and
   settings instantly on the device. It also asks `/api/search` for matches by meaning
-  in questions and written answers (see section 6).
+  in forms, questions and written answers:
+  - **Its own function**, `api/search.js`, because the model runtime is large. It
+    runs two open-source models inside the function, so no outside service sees the
+    text: embeddings from paraphrase-multilingual-MiniLM-L12-v2 (384 numbers per text)
+    and a cross-encoder reranker, bge-reranker-base. Both are 8-bit and downloaded
+    from Hugging Face into `/tmp` on a cold start (about 410 MB, a few seconds) at
+    pinned revisions. `vercel.json` trims the runtime to about 80 MB.
+  - **Index:** the `search_index` table keeps each text with its embedding (libSQL
+    `F32_BLOB(384)`). Each search first brings it up to date (at most once a minute,
+    up to 800 new or changed texts at a time; identical texts are embedded once) and
+    drops texts whose form or answer is gone.
+  - **Finding:** the 50 nearest texts by meaning plus up to 20 plain word matches;
+    the reranker reads the query beside each and orders them. Identical answers fold
+    into one result ("+N more like this"). Test answers are marked.
+  - **Privacy:** team sign-in only. Only consented written answers ("text" questions
+    and "Other, please specify") are indexed, never choices, locations, names or
+    enumerators.
+  - **Limits:** the embedding model matches English and major languages well, but
+    barely links Swahili to English (and likely other smaller languages). Word matches
+    still work in any language.
 
 
 1. **Start** from a Word or PDF document, pasted text, or a short description.
@@ -352,6 +371,9 @@ SQLite host.
 | scipy, statsmodels (development only) | BSD | Reference numbers that `insights/stats.js` is tested against |
 | @libsql/client 0.18 | MIT | Database client |
 | @anthropic-ai/sdk 1.20 | Apache-2.0 | AI drafting |
+| @huggingface/transformers 4.3.2 (with onnxruntime-node) | Apache-2.0 / MIT | Runs the search models in the function |
+| paraphrase-multilingual-MiniLM-L12-v2 (Xenova 8-bit build) | Apache-2.0 | Search embeddings |
+| bge-reranker-base (Xenova 8-bit build) | MIT | Search reranking |
 | Besley, Figtree | SIL Open Font License | Brand fonts, served from the site so forms work offline |
 
 Libraries are copied into the repository at pinned versions, so the site never
