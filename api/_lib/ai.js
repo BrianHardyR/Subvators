@@ -21,7 +21,7 @@ export const QUESTION_SCHEMA = {
     text: { type: "string" },
     note: nullable({ type: "string" }),
     required: { type: "boolean" },
-    role: nullable({ type: "string", enum: ROLES }),
+    role: nullable({ type: "string" }),
     options: { type: "array", items: OPTION },
     other: { type: "boolean" },
     showIf: nullable({ type: "object", properties: { question: { type: "string" }, answers: { type: "array", items: { type: "string" } } }, required: ["question", "answers"], additionalProperties: false }),
@@ -73,7 +73,7 @@ The form format:
 - "other": true adds "Other, please specify" (only for "one" and "many").
 - "showIf" shows a question only when an earlier question has one of the listed answers (option ids, or "yes"/"no" for consent). It must refer to an earlier question.
 - "endIf" lists answers to this question that end the interview (for example consent "no", or "never" for a screening question). Use [] when none.
-- "role" marks standard respondent details used to split results: "gender", "age", "place", "status" (refugee or host community). Use null otherwise.
+- "role" marks respondent details used to split results: "gender", "age", "place", "status" (refugee or host community). For another background detail worth splitting results by (for example education or household size), use the question's own id as its role. Use null otherwise.
 - "required": true unless the question is genuinely optional (open comments usually are).
 - "note": a short instruction for the enumerator (for example "Read the options aloud"), or null.
 - "min"/"max" only for "number" questions; otherwise null.
@@ -135,7 +135,7 @@ export function toQuestion(q, lang) {
   const out = { id: slug(q.id, "q"), type: q.type, text: { [lang]: q.text } };
   if (q.note) out.note = { [lang]: q.note };
   if (q.required) out.required = true;
-  if (q.role) out.role = q.role;
+  if (q.role) out.role = ROLES.includes(q.role) ? q.role : slug(q.role, out.id);
   if (["one", "many", "scale"].includes(q.type)) out.options = (q.options || []).map((o, i) => ({ id: slug(o.id, "o" + (i + 1)), label: { [lang]: o.label } }));
   if (q.other && (q.type === "one" || q.type === "many")) out.other = true;
   if (q.showIf && q.showIf.question) out.showIf = { [slug(q.showIf.question, "")]: q.showIf.answers.map((a) => (a === "yes" || a === "no" ? a : slug(a, a))) };

@@ -2,7 +2,7 @@
 // See docs/SURVEYS_SPEC.md section 8.
 
 export const TYPES = ["one", "many", "text", "number", "scale", "score", "consent"];
-export const ROLES = ["gender", "age", "place", "status"];
+export const ROLES = ["gender", "age", "place", "status"]; // built-in respondent details; forms can add their own
 const ID = /^[a-z][a-z0-9_]{0,39}$/;
 const FORM_ID = /^[a-z0-9][a-z0-9-]{2,63}$/;
 const LANG = /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/;
@@ -35,7 +35,9 @@ export function checkDefinition(def) {
     else if (seen.has(q.id)) err(`${where}: the short name "${q.id}" is used by another question too.`);
     if (!TYPES.includes(q.type)) err(`${where}: type must be one of ${TYPES.join(", ")}.`);
     text(q.text, where);
-    if (q.role && !ROLES.includes(q.role)) err(`${where}: role must be one of ${ROLES.join(", ")}.`);
+    // A respondent detail is one of the built-in ROLES, or a detail this form defines itself
+    // (any short name, usually the question's own).
+    if (q.role && !ID.test(String(q.role))) err(`${where}: the respondent detail needs a short name of lowercase letters, numbers and _.`);
     if (q.other && q.type !== "one" && q.type !== "many") err(`${where}: only one-answer and several-answer questions can have "Other".`);
     if (hasOptions(q)) {
       if (!Array.isArray(q.options) || q.options.length < 2) err(`${where}: give at least two answer options.`);

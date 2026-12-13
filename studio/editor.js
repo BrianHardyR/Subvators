@@ -331,6 +331,20 @@
     return card;
   }
 
+  function roleChoices(q) {
+    var out = Object.keys(ROLE_LABELS).map(function (k) { return [k, ROLE_LABELS[k]]; });
+    var seen = {};
+    st.def.questions.forEach(function (x, n) {
+      if (!x.role || ROLE_LABELS[x.role] !== undefined || seen[x.role]) return;
+      seen[x.role] = true;
+      var owner = st.def.questions.find(function (y) { return y.id === x.role; }) || x;
+      var text = (owner.text && owner.text[main()]) || x.role;
+      out.push([x.role, (text.length > 40 ? text.slice(0, 38) + "…" : text) + " (Q" + (st.def.questions.indexOf(owner) + 1) + ")"]);
+    });
+    if (!seen[q.id] && ROLE_LABELS[q.id] === undefined) out.push(["__self", "＋ Make this question a respondent detail"]);
+    return out;
+  }
+
   function questionCard(q, i) {
     var def = st.def;
     var editingOther = st.lang !== main();
@@ -371,9 +385,14 @@
       changed(); render();
     });
     var row = el("div", { class: "grid2" }, [field("Type of answer", type)]);
-    var role = el("select", {}, Object.keys(ROLE_LABELS).map(function (r) { return el("option", { value: r, text: ROLE_LABELS[r] }); }));
+    // The choices come from the form: the four built-in details, plus any question in this form that
+    // was made a respondent detail of its own (its role is its own short name).
+    var role = el("select", {}, roleChoices(q).map(function (r) { return el("option", { value: r[0], text: r[1] }); }));
     role.value = q.role || "";
-    role.addEventListener("change", function () { if (role.value) q.role = role.value; else delete q.role; changed(); });
+    role.addEventListener("change", function () {
+      if (role.value === "__self") q.role = q.id; else if (role.value) q.role = role.value; else delete q.role;
+      changed(); render();
+    });
     row.append(field("Standard respondent detail", role));
     card.append(row);
 
@@ -427,7 +446,7 @@
     var qid = el("input", { type: "text", value: q.id, autocapitalize: "none", spellcheck: "false" });
     qid.addEventListener("change", function () {
       var next = unique(slug(qid.value, q.id), def.questions.filter(function (x) { return x !== q; }).map(function (x) { return x.id; }));
-      def.questions.forEach(function (x) { if (x.showIf && x.showIf[q.id]) { x.showIf = { [next]: x.showIf[q.id] }; } });
+      def.questions.forEach(function (x) { if (x.showIf && x.showIf[q.id]) { x.showIf = { [next]: x.showIf[q.id] }; } if (x.role === q.id) x.role = next; });
       (st.notes || []).forEach(function (n) { if (n.question === q.id) n.question = next; });
       q.id = next; changed(); render();
     });

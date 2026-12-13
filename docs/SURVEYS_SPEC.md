@@ -321,7 +321,9 @@ p-values are approximate.
 
 Question types: `one`, `many`, `text`, `number`, `scale` (labelled points),
 `score` (0 to 10), `consent`, `location`. A role (`gender`, `age`, `place`,
-`status`) marks the questions that drive targets and breakdowns.
+`status`) marks the questions that drive targets and breakdowns. A form can also make any
+other question a respondent detail of its own (its role is the question's short name);
+the editor's "Standard respondent detail" list is the four built-ins plus those.
 
 **Answer record:**
 

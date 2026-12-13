@@ -61,6 +61,15 @@ test("form checks catch real mistakes", () => {
   assert.ok(warnings.length > 0, "missing Kiswahili text should warn");
 });
 
+test("a form can make any of its questions a respondent detail", () => {
+  const def = structuredClone(sample);
+  const q = def.questions.find((x) => x.type === "one" && !x.role);
+  q.role = q.id; // its own detail, beside the built-in gender, age, place and status
+  assert.deepEqual(checkDefinition(def).errors, []);
+  q.role = "Not A Name!";
+  assert.ok(checkDefinition(def).errors.some((e) => /respondent detail/.test(e)));
+});
+
 test("answers are cleaned against the form", () => {
   assert.ok(cleanAnswers(sample, { ...full, gender: "robot" }).error);
   const { clean } = cleanAnswers(sample, { ...full, q6b: "hidden question" });
