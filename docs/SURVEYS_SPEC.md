@@ -78,6 +78,16 @@ Vercel Blob is no longer needed.
   it again). "Show the guides again" on the Team tab replays them. The phone form shows
   a one-time "How this works" card on its start screen, worded for enumerators or for
   people filling it in themselves.
+- **Loading states** (`studio/busy.js`, shared with Insights). Screens show grey
+  placeholder shapes while they load (Home campaigns, form lists, a form's page, the
+  editor, the team, enumerators, the Insights dashboard). Buttons doing a job show a
+  spinner and what is happening ("Signing in…", "Saving…", "Publishing…", "Adding 300
+  answers…", "Asking the AI… about 20 seconds") and ignore repeat taps. A thin gold bar
+  at the top shows while any request takes longer than a moment. Switching version or
+  test answers in Insights dims the dashboard until the new numbers arrive. On phones,
+  checking an enumerator code shows "Checking the code…", and after an interview the
+  screen follows the sending live: "Sending it now…", then "Sent", or that it will go
+  when there is signal.
 - **Plain wording.** Nothing a person sees names the hosting, database or AI vendor,
   or setting names. The sign-in page explains the first sign-in under "Setting up
   Studio for the first time?"; the break-glass account is called the "setup account".

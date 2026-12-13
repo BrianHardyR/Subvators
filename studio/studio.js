@@ -4,7 +4,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var views = ["view-login", "view-reset", "view-home"];
-  var me = null, forms = [], members = [], formsFilter = null;
+  var me = null, forms = [], members = [], formsFilter = null, formsLoaded = false, homeLoaded = false;
 
   // Icons: fixed markup only, never built from user text.
   var ICONS = {
@@ -51,7 +51,7 @@
   }
 
   async function api(path, body) {
-    var res = await fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin" } : { credentials: "same-origin" });
+    var res = await window.SVBusy.track(fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin" } : { credentials: "same-origin" }));
     var data = {};
     try { data = await res.json(); } catch (e) { /* empty body */ }
     if (!res.ok) throw Object.assign(new Error(data.error || "Something went wrong. Try again."), { status: res.status, warnings: data.warnings, errors: data.errors });
@@ -59,7 +59,8 @@
   }
 
   function fail(id, err) { $(id).textContent = err.message; $(id).hidden = false; }
-  function busy(form, on) { form.querySelector("button[type=submit]").disabled = on; }
+  // A form's submit button shows a spinner and its data-busy label ("Signing in…") while it works.
+  function busy(form, on) { var b = form.querySelector("button[type=submit]"); window.SVBusy.button(b, on, b.dataset.busy); }
 
   function ago(iso) {
     if (!iso) return "";
@@ -165,7 +166,9 @@
   });
 
   $("signout").addEventListener("click", async function () {
+    var btn = this; window.SVBusy.button(btn, true, "Signing out…");
     try { await api("/api/auth/logout", {}); } catch (e) { /* signed out anyway */ }
+    window.SVBusy.button(btn, false);
     $("temp-panel").hidden = true; $("code-panel").hidden = true; closeSearch(); if (window.SVGuide) window.SVGuide.stop();
     window.SVEditor.reset(); editorHash = null; route(null);
   });
@@ -225,7 +228,9 @@
   // ---------- home ----------
   async function loadHome() {
     var data;
-    try { data = await api("/api/home?tz=" + new Date().getTimezoneOffset()); } catch (err) { return; }
+    if (!homeLoaded) window.SVBusy.skeleton($("recents"), "recents", 3, "Loading your campaigns…");
+    try { data = await api("/api/home?tz=" + new Date().getTimezoneOffset()); } catch (err) { if (!homeLoaded) $("recents").textContent = ""; return; }
+    homeLoaded = true; window.SVBusy.done($("recents"));
     renderRecents(data.recent);
     renderProgress(data.inProgress);
     renderAttention(data.attention);
@@ -323,9 +328,11 @@
   // ---------- forms ----------
   async function loadForms() {
     $("forms-error").hidden = true;
+    if (!formsLoaded) { window.SVBusy.skeleton($("forms"), "cards", 3, "Loading forms…"); window.SVBusy.skeleton($("insights-list"), "cards", 3, "Loading forms…"); }
     var data;
     try { data = await api("/api/forms"); } catch (err) { return fail("forms-error", err); }
-    forms = data.forms;
+    forms = data.forms; formsLoaded = true;
+    window.SVBusy.done($("forms")); window.SVBusy.done($("insights-list"));
     $("load-sample").hidden = forms.some(function (f) { return f.id === "ref-fmkk-sample"; });
     renderForms();
     renderInsightsList();
@@ -352,7 +359,16 @@
   function action(name, label, fn, opts) {
     opts = opts || {};
     var b = el(opts.href ? "a" : "button", "act" + (opts.danger ? " danger" : "") + (opts.primary ? " primary" : ""));
-    if (opts.href) { b.href = opts.href; if (opts.newTab) { b.target = "_blank"; b.rel = "noopener"; } } else { b.type = "button"; b.addEventListener("click", fn); }
+    if (opts.href) { b.href = opts.href; if (opts.newTab) { b.target = "_blank"; b.rel = "noopener"; } }
+    else {
+      b.type = "button";
+      // A job that returns a promise shows a spinner and opts.busy ("Publishing…") until it ends.
+      b.addEventListener("click", function (e) {
+        if (b.classList.contains("is-busy")) return;
+        var r = fn.call(b, e);
+        if (r && r.then) window.SVBusy.run(b, opts.busy || "Working…", r);
+      });
+    }
     b.append(el("span", "ic"), el("span", null, label));
     b.firstChild.append(icon(name));
     return b;
@@ -361,7 +377,8 @@
   function renderFormDetail(id) {
     var box = $("form-detail"); box.textContent = "";
     var f = forms.find(function (x) { return x.id === id; });
-    if (!f) { box.append(el("p", "hint", forms.length ? "This form wasn't found. It may have been deleted." : "Loading…")); return; }
+    if (!f) { if (formsLoaded) box.append(el("p", "hint", "This form wasn't found. It may have been deleted.")); else window.SVBusy.skeleton(box, "detail", 1, "Loading the form…"); return; }
+    window.SVBusy.done(box);
     var st = statusOf(f);
     var head = el("div", "fhead");
     head.append(el("span", "badge" + (st.live ? " live" : ""), st.text), el("h1", null, f.title),
@@ -371,29 +388,30 @@
     function oops(e) { err.textContent = e.message; err.hidden = false; err.scrollIntoView({ block: "center" }); }
 
     var grid = el("div", "actions");
-    if (f.published !== f.latest) grid.append(action("publish", "Publish version " + f.latest, function () { publish(f, false, oops); }, { primary: true }));
+    if (f.published !== f.latest) grid.append(action("publish", "Publish version " + f.latest, function () { return publish(f, false, oops); }, { primary: true, busy: "Publishing…" }));
     grid.append(action("edit", "Edit", function () { openEditor(f.id); }));
     grid.append(action("phone", "Test on this phone", null, { href: "/s/" + encodeURIComponent(f.id) + "?preview=" + f.latest, newTab: true }));
     if (f.published) grid.append(action("open", "Open live form", null, { href: "/s/" + encodeURIComponent(f.id), newTab: true }));
     if (f.published) grid.append(action("share", "Share link", function () { shareLink(f, this); }));
     grid.append(action("chart", "Insights", null, { href: "/insights/" + encodeURIComponent(f.id) }));
     grid.append(action("flask", "Add 300 made-up test answers", async function () {
-      try { var r = await api("/api/forms/sample-answers", { id: f.id, count: 300 }); location.href = "/insights/" + encodeURIComponent(f.id) + "?test=1&version=" + r.version; }
+      try { var r = await api("/api/forms/sample-answers", { id: f.id, count: 300 }); location.href = "/insights/" + encodeURIComponent(f.id) + "?test=1&version=" + r.version; await new Promise(function () {}); }
       catch (e) { oops(e); }
-    }));
+    }, { busy: "Adding 300 answers…" }));
     if (f.published && f.latest > f.published) grid.append(action("undo", "Discard draft version " + f.latest, async function () {
       if (!window.confirm("Discard draft version " + f.latest + " of “" + f.title + "”? The live version " + f.published + " stays as it is.")) return;
       try { await api("/api/forms/delete", { id: f.id, version: f.latest }); await refresh(); } catch (e) { oops(e); }
-    }, { danger: true }));
+    }, { danger: true, busy: "Discarding…" }));
     if (!f.responses) grid.append(action("trash", "Delete form", async function () {
       if (!window.confirm("Delete “" + f.title + "” completely? Its versions, enumerator codes and test answers are removed. This can't be undone.")) return;
-      try { await api("/api/forms/delete", { id: f.id }); location.hash = "#forms"; refresh(); } catch (e) { oops(e); }
-    }, { danger: true }));
+      try { await api("/api/forms/delete", { id: f.id }); location.hash = "#forms"; await refresh(); } catch (e) { oops(e); }
+    }, { danger: true, busy: "Deleting…" }));
     box.append(grid, err);
 
     if (f.mode === "interviewer" && f.published) {
       var sect = el("section", "panel enumerators");
       sect.append(el("h2", null, "Enumerators"));
+      var wait = el("div"); sect.append(wait); window.SVBusy.skeleton(wait, "rows", 2, "Loading enumerators…");
       box.append(sect);
       loadEnumerators(f, sect, oops);
     }
@@ -412,32 +430,35 @@
 
   async function loadEnumerators(f, box, oops) {
     var data;
-    try { data = await api("/api/forms/enumerators?form=" + encodeURIComponent(f.id)); } catch (err) { return oops(err); }
+    try { data = await api("/api/forms/enumerators?form=" + encodeURIComponent(f.id)); } catch (err) { while (box.childNodes.length > 1) box.lastChild.remove(); return oops(err); }
+    while (box.childNodes.length > 1) box.lastChild.remove(); // the placeholder
     var ul = el("ul", "plain");
     if (!data.enumerators.length) ul.append(el("li", "hint", "No codes issued yet."));
     data.enumerators.forEach(function (e) {
       var row = el("li");
       row.append(el("span", null, e.name + " · " + e.responses + " sent" + (e.active ? "" : " · withdrawn")));
       var b = el("button", "link", e.active ? "Withdraw code" : "Restore code"); b.type = "button";
-      b.addEventListener("click", async function () {
-        try { await api("/api/forms/enumerators", { form: f.id, id: e.id, active: !e.active }); reload(); } catch (err) { oops(err); }
+      b.addEventListener("click", function () {
+        window.SVBusy.run(b, e.active ? "Withdrawing…" : "Restoring…", api("/api/forms/enumerators", { form: f.id, id: e.id, active: !e.active }).then(reload, oops));
       });
       row.append(b); ul.append(row);
     });
     var form = el("form", "inline"); form.noValidate = true;
     var label = el("label", null, "Enumerator's name"); label.htmlFor = "enum-" + f.id;
     var input = el("input"); input.id = "enum-" + f.id; input.type = "text"; input.autocomplete = "off";
-    var goBtn = el("button", "button", "Issue a code"); goBtn.type = "submit";
+    var goBtn = el("button", "button", "Issue a code"); goBtn.type = "submit"; goBtn.dataset.busy = "Issuing…";
     form.append(label, input, goBtn);
     form.addEventListener("submit", async function (ev) {
       ev.preventDefault();
+      if (goBtn.classList.contains("is-busy")) return;
+      window.SVBusy.button(goBtn, true, "Issuing…");
       try {
         var r = await api("/api/forms/enumerators", { form: f.id, name: input.value });
         $("code-for").textContent = "For " + r.name + " (form link: " + formLink(f) + "):";
         $("code-value").textContent = r.code;
         $("code-panel").hidden = false; $("code-panel").scrollIntoView({ block: "center" });
         reload();
-      } catch (err) { oops(err); }
+      } catch (err) { oops(err); window.SVBusy.button(goBtn, false); }
     });
     function reload() { while (box.childNodes.length > 1) box.lastChild.remove(); loadEnumerators(f, box, oops); }
     box.append(ul, form);
@@ -456,11 +477,13 @@
 
   $("load-sample").addEventListener("click", async function () {
     $("forms-error").hidden = true;
+    var btn = this; window.SVBusy.button(btn, true, "Loading the sample…");
     try {
       var def = await (await fetch("/studio/samples/ref-fmkk-sample.json")).json();
       await api("/api/forms", { definition: def });
-      refresh();
+      await refresh();
     } catch (err) { fail("forms-error", err); }
+    window.SVBusy.button(btn, false);
   });
 
   // ---------- insights tab ----------
@@ -488,6 +511,7 @@
 
   // What is stored, so an admin can see at a glance that nothing went missing after an update.
   async function loadData() {
+    ["data-forms", "data-answers", "data-test", "data-last", "data-since"].forEach(function (id) { $(id).replaceChildren(window.SVBusy.spinner()); });
     try {
       var d = await api("/api/team/backup");
       var day = function (iso) { return iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "None yet"; };
@@ -498,6 +522,22 @@
       $("data-since").textContent = day(d.since);
     } catch (e) { $("data-forms").textContent = "Couldn't load"; }
   }
+
+  // The backup is built on the server first, which can take a few seconds with many answers.
+  $("data-download").addEventListener("click", function (e) {
+    e.preventDefault();
+    var a = this;
+    if (a.classList.contains("is-busy")) return;
+    window.SVBusy.run(a, "Preparing the backup…", window.SVBusy.track(fetch(a.href, { credentials: "same-origin" })).then(function (res) {
+      if (!res.ok) throw new Error("Couldn't make the backup. Try again.");
+      var name = (/filename="([^"]+)"/.exec(res.headers.get("content-disposition") || "") || [])[1] || "subvators-backup.json";
+      return res.blob().then(function (b) {
+        var u = URL.createObjectURL(b), link = document.createElement("a");
+        link.href = u; link.download = name; document.body.append(link); link.click(); link.remove();
+        setTimeout(function () { URL.revokeObjectURL(u); }, 1000);
+      });
+    }).catch(function (err) { window.alert(err.message); }));
+  });
 
   async function checkConnections() {
     try {
@@ -525,9 +565,10 @@
 
   async function loadTeam() {
     var data;
-    try { data = await api("/api/team"); } catch (err) { return; }
+    if (!members.length) window.SVBusy.skeleton($("members"), "rows", 2, "Loading the team…");
+    try { data = await api("/api/team"); } catch (err) { if (!members.length) $("members").textContent = ""; return; }
     members = data.members;
-    var list = $("members");
+    var list = $("members"); window.SVBusy.done(list);
     list.textContent = "";
     data.members.forEach(function (m) {
       var li = document.createElement("li");
@@ -543,11 +584,13 @@
       function act(label, actionName) {
         var b = el("button", "link", label); b.type = "button";
         b.addEventListener("click", async function () {
+          if (b.classList.contains("is-busy")) return;
+          window.SVBusy.button(b, true, { reset: "Resetting…", disable: "Disabling…", enable: "Enabling…" }[actionName] || "Saving…");
           try {
             var r = await api("/api/team/update", { email: m.email, action: actionName });
             if (r.temporaryPassword) showTemp(m.name, r.temporaryPassword);
-            loadTeam();
-          } catch (err) { alertInline(li, err.message); }
+            await loadTeam();
+          } catch (err) { alertInline(li, err.message); window.SVBusy.button(b, false); }
         });
         acts.append(b);
       }

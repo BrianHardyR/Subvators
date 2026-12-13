@@ -29,7 +29,7 @@
   function pct(v, base) { return base ? Math.round((v / base) * 100) + "%" : "0%"; }
   function fmtDate(iso) { return iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "never"; }
   function api(path, body) {
-    return fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin" } : { credentials: "same-origin" })
+    return window.SVBusy.track(fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin" } : { credentials: "same-origin" }))
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw Object.assign(new Error(d.error || "Something went wrong."), { status: r.status }); return d; }); });
   }
   var hasOptions = function (q) { return q.type === "one" || q.type === "many" || q.type === "scale"; };
@@ -58,7 +58,11 @@
   // ---------- load ----------
   function load() {
     var qs = "?form=" + encodeURIComponent(formId) + (params.get("version") ? "&version=" + encodeURIComponent(params.get("version")) : "") + (params.get("test") === "1" ? "&test=1" : "");
-    api("/api/insights/data" + qs).then(function (d) { D = d; render(); }).catch(function (err) {
+    // First visit: placeholder shapes. Switching version or test answers: the page dims until the new numbers arrive.
+    if (!D) window.SVBusy.skeleton(app, "dashboard", 1, "Loading the dashboard…");
+    else { app.classList.add("reloading"); app.setAttribute("aria-busy", "true"); }
+    api("/api/insights/data" + qs).then(function (d) { D = d; app.classList.remove("reloading"); window.SVBusy.done(app); render(); }).catch(function (err) {
+      app.classList.remove("reloading"); window.SVBusy.done(app);
       app.textContent = "";
       app.append(el("h1", { text: "Insights" }), el("p", { class: "error", text: err.message }));
       if (err.status === 401 || err.status === 403) app.append(el("p", {}, [el("a", { href: "/studio", text: "Sign in to Studio first" })]));
@@ -195,9 +199,9 @@
       err.hidden = true;
       var groups = {};
       groupsBox.querySelectorAll("input").forEach(function (i) { groups[i.dataset.group] = Math.round(Number(i.value) || 0); });
-      api("/api/insights/targets", { form: formId, targets: { total: Math.round(Number(total.value) || 0), by: by.value || null, groups: groups, calc: pop.value ? { population: Number(pop.value), margin: Number(margin.value), confidence: Number(conf.value) } : null } })
+      window.SVBusy.run(save, "Saving…", api("/api/insights/targets", { form: formId, targets: { total: Math.round(Number(total.value) || 0), by: by.value || null, groups: groups, calc: pop.value ? { population: Number(pop.value), margin: Number(margin.value), confidence: Number(conf.value) } : null } })
         .then(function (r) { D.targets = r.targets; render(); })
-        .catch(function (e) { err.textContent = e.message; err.hidden = false; });
+        .catch(function (e) { err.textContent = e.message; err.hidden = false; }));
     });
     return el("div", { class: "editor-box" }, [
       el("p", { class: "label", text: "Work it out (optional)" }),

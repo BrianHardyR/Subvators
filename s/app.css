@@ -57,3 +57,14 @@ textarea { min-height: 140px; resize: vertical; }
 .howto { border: 1px solid var(--line); border-left: 4px solid var(--gold); border-radius: var(--radius); padding: 14px 16px 6px; background: var(--white); }
 .howto h2 { font: 600 17px var(--sans); margin: 0 0 6px; }
 .howto ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--ink); }
+
+/* Loading and sending states */
+.spin { display: inline-block; flex: none; width: 1em; height: 1em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } }
+.loading-line { display: flex; align-items: center; gap: 10px; }
+.button[aria-busy] { display: inline-flex; align-items: center; justify-content: center; gap: 10px; cursor: progress; opacity: .85; }
+.sendnote { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--muted); }
+.sendnote.sending .spin { color: var(--forest); }
+.sendnote.sent { color: var(--forest); font-weight: 600; }
+.sendnote .tick { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--forest); color: var(--white); font-size: 13px; }

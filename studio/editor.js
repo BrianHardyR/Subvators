@@ -32,7 +32,7 @@
     return el("div", { class: "field" }, [el("label", { for: id, text: label }), hint ? el("p", { class: "hint", text: hint }) : null, input]);
   }
   async function api(path, body) {
-    var res = await fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin" } : { credentials: "same-origin" });
+    var res = await window.SVBusy.track(fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin" } : { credentials: "same-origin" }));
     var data = {};
     try { data = await res.json(); } catch (e) { /* empty */ }
     if (!res.ok) throw Object.assign(new Error(data.error || "Something went wrong. Try again."), { status: res.status, data: data });
@@ -56,11 +56,7 @@
     var s = root.querySelector("#ed-status");
     if (s) { s.textContent = text; s.className = "ed-status" + (kind ? " " + kind : ""); }
   }
-  var busyKids = new WeakMap(); // a button's own content while it shows "Saving…" etc.
-  function busy(button, on, label) {
-    if (on) { busyKids.set(button, Array.from(button.childNodes)); button.textContent = label; button.disabled = true; }
-    else { if (busyKids.has(button)) button.replaceChildren.apply(button, busyKids.get(button)); button.disabled = false; }
-  }
+  function busy(button, on, label) { window.SVBusy.button(button, on, label); }
 
   // A text input bound to one language of a translated text ({en: "...", sw: "..."}).
   function textInput(obj, key, opts) {
@@ -578,7 +574,7 @@
     reset: function () { st = null; if (root) root.textContent = ""; },
     create: function () { st = null; startScreen(); },
     open: async function (id) {
-      root.textContent = "Loading…";
+      window.SVBusy.skeleton(root, "editor", 1, "Opening the form…");
       try {
         var r = await api("/api/forms/get?id=" + encodeURIComponent(id));
         st = { def: r.definition, version: r.version, status: r.status, notes: [], lang: r.definition.languages[0], dirty: false, problems: { errors: r.errors || [], warnings: r.warnings || [] } };

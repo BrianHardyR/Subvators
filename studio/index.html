@@ -15,7 +15,7 @@
     </header>
 
     <main class="wrap">
-      <p class="status" id="loading">Loading…</p>
+      <p class="status loading-line" id="loading" role="status"><span class="spin" aria-hidden="true"></span>Opening Studio…</p>
 
       <!-- Sign in -->
       <section class="panel" id="view-login" hidden>
@@ -32,7 +32,7 @@
           <label for="login-password">Password</label>
           <input id="login-password" name="password" type="password" autocomplete="current-password" required>
           <p class="error" id="login-error" role="alert" hidden></p>
-          <button class="button" type="submit">Sign in</button>
+          <button class="button" type="submit" data-busy="Signing in…">Sign in</button>
         </form>
       </section>
 
@@ -48,7 +48,7 @@
           <label for="reset-again">New password again</label>
           <input id="reset-again" type="password" autocomplete="new-password" minlength="12" required>
           <p class="error" id="reset-error" role="alert" hidden></p>
-          <button class="button" type="submit">Save new password</button>
+          <button class="button" type="submit" data-busy="Saving…">Save new password</button>
           <button class="link" type="button" id="reset-cancel" hidden>Cancel</button>
         </form>
       </section>
@@ -138,14 +138,14 @@
               <input id="add-email" type="email" autocomplete="off" autocapitalize="none" spellcheck="false" required>
               <label class="check"><input id="add-admin" type="checkbox"> Admin (can manage the team)</label>
               <p class="error" id="add-error" role="alert" hidden></p>
-              <button class="button" type="submit">Add and create temporary password</button>
+              <button class="button" type="submit" data-busy="Adding…">Add and create temporary password</button>
             </form>
           </section>
           <section class="panel">
             <h2>Connections</h2>
             <ul class="checks">
-              <li><span>Saving answers and forms</span><strong id="check-db">Checking…</strong></li>
-              <li><span>AI help (drafting, translation, summaries)</span><strong id="check-ai">Checking…</strong></li>
+              <li><span>Saving answers and forms</span><strong id="check-db" class="loading-line"><span class="spin" aria-hidden="true"></span>Checking…</strong></li>
+              <li><span>AI help (drafting, translation, summaries)</span><strong id="check-ai" class="loading-line"><span class="spin" aria-hidden="true"></span>Checking…</strong></li>
             </ul>
           </section>
           <section class="panel" id="data-panel" hidden>
@@ -213,6 +213,7 @@
 
     </main>
 
+    <script src="/studio/busy.js"></script>
     <script src="/studio/guide.js"></script>
     <script src="/studio/editor.js"></script>
     <script src="/studio/studio.js"></script>

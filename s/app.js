@@ -61,11 +61,38 @@
   window.addEventListener("online", function () { setNet(); send(); });
   window.addEventListener("offline", setNet);
 
+  // What the phone is doing with saved interviews, shown on the start screen and after an interview.
+  var sendNote = null;
+  function sendState(kind, n) {
+    var box = queueBox && document.body.contains(queueBox) ? queueBox : null;
+    if (box) {
+      var btn = box.querySelector("button");
+      if (kind === "sending") { btn.replaceChildren(el("span", { class: "spin", "aria-hidden": "true" }), el("span", { text: "Sending…" })); btn.disabled = true; btn.setAttribute("aria-busy", "true"); }
+      else { btn.textContent = "Send now"; btn.removeAttribute("aria-busy"); }
+    }
+    if (sendNote && document.body.contains(sendNote)) {
+      sendNote.className = "sendnote " + kind;
+      sendNote.replaceChildren();
+      if (kind === "sending") sendNote.append(el("span", { class: "spin", "aria-hidden": "true" }), el("span", { text: n === 1 ? "Sending it now…" : "Sending " + n + " interviews now…" }));
+      else if (kind === "sent") sendNote.append(el("span", { class: "tick", "aria-hidden": "true", text: "✓" }), el("span", { text: "Sent. It's safely with the team." }));
+      else if (kind === "offline") sendNote.textContent = "No signal: it will be sent automatically when there is.";
+      else if (kind === "waiting") sendNote.textContent = "Couldn't send yet. It's safe on this phone and will try again in a minute.";
+    }
+  }
+  function settle() {
+    return queued().then(function (left) {
+      if (!left.length) sendState("sent");
+      else sendState(navigator.onLine ? "waiting" : "offline");
+    });
+  }
+
   function send() {
-    if (sending || !navigator.onLine || !form) return Promise.resolve();
+    if (sending || !form) return Promise.resolve();
+    if (!navigator.onLine) { settle(); return Promise.resolve(); }
     sending = true;
     return queued().then(function (items) {
       if (!items.length) return null;
+      sendState("sending", items.length);
       var headers = { "content-type": "application/json" };
       var token = load(tokenKey());
       if (token && token.token) headers.authorization = "Bearer " + token.token;
@@ -84,7 +111,7 @@
           });
         });
     }).catch(function () { /* stays saved; tried again when online */ })
-      .then(function () { sending = false; refreshQueue(); });
+      .then(function () { sending = false; refreshQueue(); return settle(); });
   }
   setInterval(function () { if (navigator.onLine) send(); }, 60000);
 
@@ -189,10 +216,14 @@
     ]);
     f.addEventListener("submit", function (e) {
       e.preventDefault(); err.hidden = true;
+      var btn = f.querySelector("button");
+      if (btn.getAttribute("aria-busy")) return;
+      btn.replaceChildren(el("span", { class: "spin", "aria-hidden": "true" }), el("span", { text: "Checking the code…" })); btn.disabled = true; btn.setAttribute("aria-busy", "true");
+      var reset = function () { btn.textContent = "Sign in this phone"; btn.disabled = false; btn.removeAttribute("aria-busy"); };
       fetch("/api/public/enumerator", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ form: formId, code: input.value }) })
         .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || "Could not sign in."); return d; }); })
         .then(function (d) { store(tokenKey(), { token: d.token, name: d.name }); home(); send(); })
-        .catch(function (x) { err.textContent = navigator.onLine ? x.message : "Signing in needs signal once. After that the phone works offline."; err.hidden = false; });
+        .catch(function (x) { reset(); err.textContent = navigator.onLine ? x.message : "Signing in needs signal once. After that the phone works offline."; err.hidden = false; });
     });
     screen(el("h1", { text: tr(form.title) }), el("p", { class: "muted", text: "Enter the code your supervisor gave you. You only need to do this once on this phone." }), f);
   }
@@ -311,7 +342,7 @@
       screen(
         el("div", { class: "done-mark", "aria-hidden": "true" }),
         el("h1", { text: "Saved on this phone" }),
-        el("p", { class: "muted", text: navigator.onLine ? "Sending it now." : "It will be sent automatically when there is signal." }),
+        (sendNote = el("p", { class: "sendnote", role: "status", "aria-live": "polite", text: navigator.onLine ? "Sending it now…" : "No signal: it will be sent automatically when there is." })),
         el("button", { type: "button", class: "button", text: form.mode === "interviewer" ? "Start the next interview" : "Done", on: { click: function () { if (form.mode === "interviewer") begin(); else home(); } } }),
         el("button", { type: "button", class: "link", text: "Back to the start screen", on: { click: home } })
       );

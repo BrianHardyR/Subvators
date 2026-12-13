@@ -156,3 +156,6 @@
   .modeltable td:first-child { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
   .modeltable td:nth-child(2) { grid-column: 1 / -1; }
 }
+
+/* Switching version or test answers: dim until the new numbers arrive */
+.ins.reloading { opacity: .5; pointer-events: none; transition: opacity .2s; }

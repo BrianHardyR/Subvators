@@ -313,7 +313,7 @@
       if (!m.name.trim()) { err.textContent = "Give the model a name first."; err.hidden = false; name.focus(); return; }
       var list = (X.D.models || []).slice();
       if (editing.index >= 0) list[editing.index] = m; else list.push(m);
-      saveModels(list, err);
+      window.SVBusy.run(save, "Saving…", saveModels(list, err));
     });
     var fresh = X.el("button", { type: "button", class: "link", text: "Start a new model" });
     fresh.addEventListener("click", function () { editing = null; lastModel = null; drawModels(); });
@@ -327,7 +327,7 @@
   }
 
   function saveModels(list, err) {
-    X.api("/api/insights/models", { form: X.D.form.id, models: list }).then(function (r) {
+    return X.api("/api/insights/models", { form: X.D.form.id, models: list }).then(function (r) {
       X.D.models = r.models; editing = null; drawModels();
     }).catch(function (e) { if (err) { err.textContent = e.message; err.hidden = false; } else window.alert(e.message); });
   }
@@ -394,14 +394,16 @@
     var explainBox = X.el("div", { class: "explain" });
     var ex = X.el("button", { type: "button", class: "button outline", text: "Explain these results in plain words (AI)" });
     ex.addEventListener("click", function () {
-      ex.disabled = true; ex.textContent = "Asking the AI…";
+      if (ex.classList.contains("is-busy")) return;
+      window.SVBusy.button(ex, true, "Asking the AI… about 20 seconds");
       X.api("/api/ai/explain", { model: lastModel }).then(function (r) {
         explainBox.textContent = "";
         explainBox.append(X.el("h3", { text: "In plain words" }), X.el("p", { text: r.summary }));
         var ul = X.el("ul"); r.points.forEach(function (p) { ul.append(X.el("li", { text: p })); }); explainBox.append(ul);
         if (r.cautions.length) { var cu = X.el("ul", { class: "cautions" }); r.cautions.forEach(function (p) { cu.append(X.el("li", { text: p })); }); explainBox.append(X.el("p", { class: "label", text: "Cautions" }), cu); }
         explainBox.append(X.el("p", { class: "hint", text: "Written by AI from the table above. Check it against the numbers before sharing." }));
-      }).catch(function (e) { ex.disabled = false; ex.textContent = "Explain these results in plain words (AI)"; explainBox.append(X.el("p", { class: "error", text: e.message })); });
+        window.SVBusy.button(ex, false);
+      }).catch(function (e) { window.SVBusy.button(ex, false); explainBox.append(X.el("p", { class: "error", text: e.message })); });
     });
     out.append(X.el("div", { class: "row" }, [ex]), X.el("p", { class: "hint", text: "Only this results table is sent to the AI, never anyone's answers." }), explainBox);
   }
@@ -412,10 +414,11 @@
     var b = X.el("button", { type: "button", class: "button outline small", text: "Group into themes (AI)" });
     var note = X.el("p", { class: "hint", text: "Sends these written answers (up to the latest 400) to the AI to group. No names are sent." });
     b.addEventListener("click", function () {
-      b.disabled = true; b.textContent = "Grouping…";
+      if (b.classList.contains("is-busy")) return;
+      window.SVBusy.button(b, true, "Grouping… about 20 seconds");
       X.api("/api/ai/themes", { form: X.D.form.id, question: q.id, version: X.D.allVersions ? "all" : X.D.version, test: X.D.test, other: other }).then(function (r) {
-        entry.themes = r; b.hidden = true; note.hidden = true; drawThemes(entry);
-      }).catch(function (e) { b.disabled = false; b.textContent = "Group into themes (AI)"; note.textContent = e.message; note.className = "error"; });
+        window.SVBusy.button(b, false); entry.themes = r; b.hidden = true; note.hidden = true; drawThemes(entry);
+      }).catch(function (e) { window.SVBusy.button(b, false); note.textContent = e.message; note.className = "error"; });
     });
     box.append(b, note, X.el("div", { class: "themelist" }));
     return box;
