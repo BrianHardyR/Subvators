@@ -317,26 +317,112 @@
     return { all: function () { var m = {}; group.all().forEach(function (g) { m[g.key] = g.value; }); return keys.map(function (k) { return { key: k, value: m[k] || 0 }; }); } };
   }
 
-  function registerTable(entry, c, labels, baseFn) {
-    // Beside a question's chart on a wide screen, the exact numbers are shown straight away.
-    var side = entry.card.classList.contains("qsec") && window.matchMedia("(min-width: 1001px)").matches;
-    entry.table = el("details", { class: "datatable", open: side ? "" : null }, [el("summary", { text: side ? "Numbers" : "Show as a table" })]);
-    if (side) entry.table.dataset.label = "Numbers";
-    entry.card.append(entry.table);
-    entry.chart = c; entry.labels = labels; entry.baseFn = baseFn;
-    entry.reset.addEventListener("click", function () { c.filterAll(); dc.redrawAll(); });
+  // Categorical colours for pie slices, in a fixed order by answer (never by rank), checked for
+  // colour-blind separation on white. Every slice also has its name and % in the list beside it.
+  var PALETTE = ["#2f7d4a", "#e0892f", "#2a6fb0", "#d4a72c", "#b0365f", "#33a596", "#6a55d6", "#c94a3d"];
+  var VIEW_ICONS = {
+    bars: '<path d="M4 6h12M4 12h16M4 18h8"/>',
+    pie: '<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/>',
+    table: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 10h17M3.5 15h17M10 4.5v15"/>',
+  };
+  var VIEW_NAMES = { bars: "Bars", pie: "Pie", table: "Table" };
+  function viewKey(entry) { return "sv-view-" + D.form.id + "-" + (entry.q ? entry.q.id : entry.title); }
+
+  // Each chart can be shown as bars, a pie (one-answer questions with up to 8 answers) or a table,
+  // switched in place. pie: { dim, group, order } when a pie makes sense.
+  function registerTable(entry, c, labels, baseFn, pie) {
+    entry.table = el("div", { class: "viewtable", hidden: "" });
+    entry.host.after(entry.table);
+    entry.chart = entry.barChart = c; entry.labels = labels; entry.baseFn = baseFn;
+    entry.reset.addEventListener("click", function () { entry.chart.filterAll(); dc.redrawAll(); });
+    entry.views = ["bars"].concat(pie ? ["pie"] : [], ["table"]);
+    entry.pieSpec = pie || null;
+    entry.view = "bars";
+    var seg = el("div", { class: "viewseg", role: "group", "aria-label": "Show as" });
+    entry.views.forEach(function (v) {
+      var b = el("button", { type: "button", "aria-pressed": String(v === "bars"), title: VIEW_NAMES[v], "data-view": v, on: { click: function () { setView(entry, v, true); } } });
+      b.innerHTML = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + VIEW_ICONS[v] + "</svg>";
+      b.append(el("span", { text: VIEW_NAMES[v] }));
+      seg.append(b);
+    });
+    entry.seg = seg;
+    entry.base.after(seg);
     charts.push(entry);
+    var saved = null; try { saved = localStorage.getItem(viewKey(entry)); } catch (e) {}
+    if (saved && saved !== "bars" && entry.views.indexOf(saved) >= 0) entry.startView = saved;
   }
 
-  function rowChart(entry, dim, group, labels, baseFn, order) {
-    var c = new dc.RowChart(entry.host).dimension(dim).group(group).elasticX(true).gap(6).fixedBarHeight(26).labelOffsetX(8)
-      .margins({ top: 0, right: 12, bottom: 22, left: 6 }).transitionDuration(200)
+  function setView(entry, v, user, quiet) {
+    if (v === entry.view) return;
+    var was = entry.chart;
+    if (v === "pie" && !entry.pieChart) makePie(entry);
+    entry.view = v;
+    // The filter moves with the view, so switching never adds or drops a filter.
+    var next = v === "pie" ? entry.pieChart : v === "bars" ? entry.barChart : was;
+    if (next !== was) {
+      var f = was.filters().slice();
+      was.filterAll(); next.filterAll();
+      f.forEach(function (k) { next.filter(k); });
+      entry.chart = next;
+    }
+    entry.host.hidden = v !== "bars";
+    if (entry.pieBox) entry.pieBox.hidden = v !== "pie";
+    entry.table.hidden = v !== "table";
+    entry.seg.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.view === v)); });
+    if (user) { try { localStorage.setItem(viewKey(entry), v); } catch (e) {} }
+    if (quiet) return; // size() renders everything next
+    sizeEntry(entry);
+    if (v !== "table") entry.chart.render();
+    dc.redrawAll(); sync();
+  }
+
+  function makePie(entry) {
+    var P = entry.pieSpec;
+    var host = el("div", { class: "chart piechart" });
+    var legend = el("ul", { class: "pielegend" });
+    entry.pieBox = el("div", { class: "piebox", hidden: "" }, [host, legend]);
+    entry.pieLegend = legend;
+    entry.host.after(entry.pieBox);
+    var colour = d3.scaleOrdinal().domain(P.order).range(PALETTE);
+    entry.pieColour = colour;
+    entry.pieChart = new dc.PieChart(host).dimension(P.dim).group(P.group)
+      .colors(colour).colorAccessor(function (d) { return d.key; })
+      .renderLabel(false).transitionDuration(200)
+      .title(function (d) { return (entry.labels[d.key] || d.key) + ": " + d.value + " of " + entry.baseFn() + " respondents (" + pct(d.value, entry.baseFn()) + ")"; });
+    entry.pieChart.ordering(function (d) { return P.order.indexOf(d.key); });
+    entry.pieChart.on("filtered.sync", sync);
+  }
+
+  // The list beside a pie: colour, answer, % and count; tapping filters like tapping a slice.
+  function drawPieLegend(entry, base) {
+    if (!entry.pieLegend || entry.view !== "pie") return;
+    var filters = entry.chart.filters();
+    entry.pieLegend.textContent = "";
+    entry.pieSpec.group.all().forEach(function (g) {
+      var on = filters.indexOf(g.key) >= 0, dim = filters.length && !on;
+      var b = el("button", { type: "button", class: "pieitem" + (dim ? " off" : ""), "aria-pressed": String(on), on: { click: function () { entry.chart.filter(g.key); dc.redrawAll(); } } }, [
+        el("span", { class: "sw", style: "background:" + entry.pieColour(g.key) }),
+        el("span", { class: "pl", text: entry.labels[g.key] != null ? entry.labels[g.key] : g.key }),
+        el("span", { class: "pv", text: pct(g.value, base) }),
+        el("span", { class: "pn", text: String(g.value) }),
+      ]);
+      entry.pieLegend.append(el("li", {}, [b]));
+    });
+  }
+
+  // Bars are drawn as the share of the base on a fixed 0-100% scale, so a bar's length is its %
+  // (drawing counts with an elastic axis made 1 of 2 people fill the whole width).
+  function rowChart(entry, dim, group, labels, baseFn, order, pie) {
+    var c = new dc.RowChart(entry.host).dimension(dim).group(group).gap(6).fixedBarHeight(26).labelOffsetX(8)
+      .valueAccessor(function (d) { var b = baseFn(); return b ? (100 * d.value) / b : 0; })
+      .x(d3.scaleLinear().domain([0, 100])).elasticX(false)
+      .margins({ top: 0, right: 22, bottom: 22, left: 12 }).transitionDuration(200)
       .keyAccessor(function (d) { return d.key; })
       .label(function (d) { return (labels[d.key] || d.key) + "  ·  " + pct(d.value, baseFn()); })
       .title(function (d) { return (labels[d.key] || d.key) + ": " + d.value + " of " + baseFn() + " respondents (" + pct(d.value, baseFn()) + ")"; });
     if (order) c.ordering(function (d) { return order.indexOf(d.key); }); else c.ordering(function (d) { return -d.value; });
-    c.xAxis().ticks(4);
-    registerTable(entry, c, labels, baseFn);
+    c.xAxis().tickValues([0, 25, 50, 75, 100]).tickFormat(function (v) { return v + "%"; });
+    registerTable(entry, c, labels, baseFn, pie ? { dim: dim, group: group, order: pie } : null);
     return c;
   }
 
@@ -345,7 +431,8 @@
     var base = dim.groupAll().reduceCount();
     var entry = card(grid, title, sub);
     entry.kind = "row"; entry.title = title;
-    rowChart(entry, dim, dim.group(), {}, function () { return base.value(); }, null);
+    var keys = dim.group().all().map(function (g) { return g.key; });
+    rowChart(entry, dim, dim.group(), {}, function () { return base.value(); }, null, keys.length >= 2 && keys.length <= 8 ? keys : null);
     return entry;
   }
 
@@ -360,7 +447,9 @@
     var sub = tag + " · " + (multi ? "several answers allowed; percentages can add up to more than 100%" : q.type === "scale" ? "scale" : q.type === "consent" ? "yes or no" : "one answer");
     var entry = card(grid, tr(q.text), sub, { wide: order.length > 7 });
     entry.title = tr(q.text); entry.q = q; entry.card.dataset.q = q.id; entry.card.id = "q-" + q.id;
-    rowChart(entry, dim, fixedGroup(dim.group(), order), labels, baseFn, keepsOrder(q) ? order : null);
+    // A pie only where the slices make a whole: one answer each, at most 8 answers.
+    var pie = !multi && order.length >= 2 && order.length <= 8 ? order : null;
+    rowChart(entry, dim, fixedGroup(dim.group(), order), labels, baseFn, keepsOrder(q) ? order : null, pie);
     if (q.other) addOtherList(entry, q);
   }
 
@@ -553,6 +642,7 @@
       var base = entry.baseFn();
       entry.base.textContent = "Base: " + base + " respondent" + (base === 1 ? "" : "s") + (entry.extra ? " · " + entry.extra() : "");
       drawTable(entry, base);
+      drawPieLegend(entry, base);
       if (entry.others) drawOthers(entry);
     });
     document.getElementById("clear").disabled = !any;
@@ -566,7 +656,7 @@
       { target: "#app .controls", title: "Which answers", text: "Pick a version of the form, or look at the test answers your team gave while trying it. Test answers are never mixed with real ones." },
       { target: "#app .filterbar", title: "Tap to filter", text: "Tap any bar, for example “Women”, and every chart updates to show only those people. Your filters appear here; the funnel button clears them and the arrow downloads what you see." },
       { target: "#app .segtabs", title: "Three ways to look", text: "Charts shows every question. What's related finds questions whose answers tend to go together. Models looks at several questions at once." },
-      { target: function () { return document.querySelector("#cards .qsec"); }, title: "One section per question", text: "Each question shows a question's answers with the numbers underneath. “Break down by” splits them by another question, such as age group or camp." },
+      { target: function () { return document.querySelector("#cards .qsec"); }, title: "One section per question", text: "Each question has its answers as bars; the switch above a chart shows them as a pie or a table instead. “Break down by” splits them by another question, such as age group or camp." },
     ], { label: "Insights tour", doneLabel: "Start exploring" });
   }
   // Round icon buttons keep the filter bar on one line; the name is the label and the tooltip.
@@ -580,19 +670,18 @@
 
   // The table view: the same numbers as the chart, and keyboard-friendly filtering.
   function drawTable(entry, base) {
-    var open = entry.table.open;
+    if (entry.view !== "table") return;
     var t = el("table", { class: "plaintable" }, [el("thead", {}, [el("tr", {}, [el("th", { text: "Answer" }), el("th", { text: "Respondents" }), el("th", { text: "%" })])])]);
     var tb = el("tbody");
     var filters = entry.chart.filters();
-    entry.chart.group().all().forEach(function (g) {
+    entry.barChart.group().all().forEach(function (g) {
       var on = filters.indexOf(g.key) >= 0;
       var b = el("button", { type: "button", class: "link", "aria-pressed": String(on), text: (entry.labels[g.key] != null ? entry.labels[g.key] : g.key), on: { click: function () { entry.chart.filter(g.key); dc.redrawAll(); } } });
       tb.append(el("tr", {}, [el("td", {}, [b]), el("td", { text: String(g.value) }), el("td", { text: pct(g.value, base) })]));
     });
     t.append(tb);
     entry.table.textContent = "";
-    entry.table.append(el("summary", { text: entry.table.dataset.label || "Show as a table" }), el("div", { class: "scroll" }, [t]));
-    entry.table.open = open;
+    entry.table.append(el("div", { class: "scroll" }, [t]));
   }
   function drawOthers(entry) {
     var O = entry.others, key = O.q.id + "_other";
@@ -604,14 +693,24 @@
     Object.values(counts).sort(function (a, b) { return b.n - a.n; }).slice(0, 40).forEach(function (c) { O.list.append(el("li", { text: c.text + (c.n > 1 ? " (" + c.n + ")" : "") })); });
   }
 
+  function sizeEntry(entry) {
+    if (!entry.chart || entry.view === "table") return;
+    if (entry.view === "pie") {
+      var pw = entry.pieBox.clientWidth, d = Math.max(140, Math.min(240, pw < 520 ? pw : pw * 0.45));
+      entry.pieChart.width(d).height(d).radius(d / 2 - 4).innerRadius(d * 0.28);
+      return;
+    }
+    var c = entry.barChart, w = entry.host.clientWidth;
+    // A fixed 0-100% scale isn't stretched to the width by dc itself, so set its range here.
+    if (c instanceof dc.RowChart) c.width(w).height(c.group().all().length * 32 + 26).x(d3.scaleLinear().domain([0, 100]).range([0, Math.max(0, w - 34)]));
+    else c.width(w).height(210);
+    // Thin out date labels so they never overlap: about one per 56px.
+    if (entry.days) { var every = Math.max(1, Math.ceil((entry.days.length * 56) / Math.max(1, w - 44))); c.xAxis().tickValues(entry.days.filter(function (d, i) { return i % every === 0; })); }
+  }
   function size() {
     charts.forEach(function (entry) {
-      if (!entry.chart) return;
-      var w = entry.host.clientWidth;
-      if (entry.chart instanceof dc.RowChart) entry.chart.width(w).height(entry.chart.group().all().length * 32 + 26);
-      else entry.chart.width(w).height(210);
-      // Thin out date labels so they never overlap: about one per 56px.
-      if (entry.days) { var every = Math.max(1, Math.ceil((entry.days.length * 56) / Math.max(1, w - 44))); entry.chart.xAxis().tickValues(entry.days.filter(function (d, i) { return i % every === 0; })); }
+      if (entry.startView) { var v = entry.startView; entry.startView = null; setView(entry, v, false, true); }
+      sizeEntry(entry);
     });
     dc.renderAll();
     if (map) map.invalidateSize();

@@ -247,8 +247,15 @@ For local work, `FAKE_AI=1 npm run dev` gives the AI buttons canned replies.
 (refusals are counted, never sent). Defaults to the newest version with answers;
 "all versions together" matches questions by id. Several-answer bases count
 each respondent once (crossfilter's own count is per answer, so a custom
-reducer is used). Every chart has a table view whose answers are buttons, so
-filtering also works from the keyboard. The page has two sections: "The
+reducer is used). Bars are the share of the base (who answered that
+question and match the other filters) on a fixed 0-100% scale, so a bar's length is
+its %. Each chart has one switch - Bars, Pie, Table - that changes the view in place
+and keeps its filter; the choice is remembered per question on that device. Pie is
+offered only where slices make a whole: one-answer questions (and fieldwork splits)
+with 2 to 8 answers, never "select all that apply". Slice colours follow the answer,
+not its rank, from a palette checked for colour-blind separation, and every slice is
+named with its % in the list beside it. The table's answers are buttons, so filtering
+also works from the keyboard. The page has two sections: "The
 collection" (counts, targets, interviews per day, map, enumerators, finished or
 stopped early, language) in a mixed-size grid, then "Questions", one
 full-width section per question in the order asked, with the exact numbers
