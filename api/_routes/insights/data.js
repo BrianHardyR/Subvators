@@ -39,6 +39,13 @@ export async function GET(request) {
     FROM enumerators e WHERE e.form_id = ? ORDER BY e.name`, args: [formId] })).rows;
   const names = new Map(enumerators.map((e) => [e.id, e.name]));
   const settings = (await c.execute({ sql: "SELECT targets, models FROM form_settings WHERE form_id = ?", args: [formId] })).rows[0];
+  // AI theme groupings saved for these answers (this version or "all", test or real), by question.
+  const scope = all ? "all" : String(version);
+  const themes = {};
+  for (const r of (await c.execute({ sql: "SELECT key, result FROM ai_cache WHERE kind = 'themes-saved' AND form_id = ?", args: [formId] })).rows) {
+    const [, , key, t, v] = String(r.key).split("|");
+    if (Number(t) === test && v === scope) { try { themes[key] = JSON.parse(r.result); } catch { /* skip a damaged row */ } }
+  }
 
   return json({
     form: { id: form.id, title: form.title, mode: form.mode, status: form.status },
@@ -53,5 +60,6 @@ export async function GET(request) {
     enumerators: enumerators.map((e) => ({ name: e.name, active: Boolean(Number(e.active)), responses: Number(e.n), last: e.last })),
     targets: settings && settings.targets ? JSON.parse(settings.targets) : null,
     models: settings && settings.models ? JSON.parse(settings.models) : [],
+    themes,
   }, 200, { "cache-control": "private, no-store" });
 }

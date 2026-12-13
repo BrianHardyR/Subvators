@@ -151,7 +151,7 @@
 
   function crossFor(entry, recs) {
     var host = entry.cross;
-    if (!host) { host = entry.cross = X.el("div", { class: "cross" }); entry.card.insertBefore(host, entry.table || null); }
+    if (!host) { host = entry.cross = X.el("div", { class: "cross" }); (entry.side || entry.card).prepend(host); }
     host.textContent = "";
     var bv = byId[breakdown], q = entry.q;
     if (!bv || !q || bv.q === q) { host.hidden = true; return; }
@@ -166,7 +166,9 @@
       ["Average", "Median"].forEach(function (what) {
         tb.append(X.el("tr", {}, [X.el("th", { text: what })].concat(groups.map(function (g) {
           var xs = recs.filter(function (r) { return inGroup(r, g) && typeof r.a[q.id] === "number"; }).map(function (r) { return r.a[q.id]; }).sort(function (a, b) { return a - b; });
-          var v = !xs.length ? "–" : what === "Average" ? avg(xs).toFixed(1) : String(xs[Math.floor((xs.length - 1) / 2)]);
+          // Median of an even count is the average of the two middle answers.
+          var mid = xs.length % 2 ? xs[(xs.length - 1) / 2] : (xs[xs.length / 2 - 1] + xs[xs.length / 2]) / 2;
+          var v = !xs.length ? "–" : what === "Average" ? avg(xs).toFixed(1) : (Number.isInteger(mid) ? String(mid) : mid.toFixed(1));
           return X.el("td", { text: v });
         }))));
       });
@@ -409,37 +411,75 @@
   }
 
   // ---------- AI themes for written answers ----------
+  // Saved on the server once made, and loaded with the page, so they stay until someone regenerates
+  // them. The list is built once; filters only update its counts, so open "Examples" stay open.
+  function themeKey(q, other) { return other ? q.id + "_other" : q.id; }
   function themesButton(entry, q, other) {
     var box = X.el("div", { class: "themes" });
-    var b = X.el("button", { type: "button", class: "button outline small", text: "Group into themes (AI)" });
+    var make = X.el("button", { type: "button", class: "button outline small", text: "Group into themes (AI)" });
     var note = X.el("p", { class: "hint", text: "Sends these written answers (up to the latest 400) to the AI to group. No names are sent." });
-    b.addEventListener("click", function () {
-      if (b.classList.contains("is-busy")) return;
-      window.SVBusy.button(b, true, "Grouping… about 20 seconds");
-      X.api("/api/ai/themes", { form: X.D.form.id, question: q.id, version: X.D.allVersions ? "all" : X.D.version, test: X.D.test, other: other }).then(function (r) {
-        window.SVBusy.button(b, false); entry.themes = r; b.hidden = true; note.hidden = true; drawThemes(entry);
-      }).catch(function (e) { window.SVBusy.button(b, false); note.textContent = e.message; note.className = "error"; });
-    });
-    box.append(b, note, X.el("div", { class: "themelist" }));
+    var list = X.el("div", { class: "themelist" });
+    function run(fresh) {
+      if (make.classList.contains("is-busy")) return;
+      window.SVBusy.button(make, true, "Grouping… about 20 seconds");
+      X.api("/api/ai/themes", { form: X.D.form.id, question: q.id, version: X.D.allVersions ? "all" : X.D.version, test: X.D.test, other: other, fresh: fresh }).then(function (r) {
+        window.SVBusy.button(make, false);
+        (X.D.themes = X.D.themes || {})[themeKey(q, other)] = r;
+        if (X.getThemeFilter() && entry.themes && entry.themes.themes.some(function (t, i) { return X.getThemeFilter().id === themeId(entry, i); })) X.setThemeFilter(null);
+        entry.themes = r; entry.themesBuilt = null; showMade(); drawThemes(entry);
+      }).catch(function (e) { window.SVBusy.button(make, false); note.textContent = e.message; note.className = "error"; note.hidden = false; });
+    }
+    function showMade() { make.hidden = true; note.hidden = true; }
+    make.addEventListener("click", function () { run(false); });
+    entry.regenerate = function () {
+      window.SVDialog.confirm({ title: "Regenerate the themes?", body: "The AI groups the answers again, including any that came in since. The current themes are replaced for everyone on the team.", ok: "Regenerate" })
+        .then(function (yes) { if (yes) { make.hidden = false; run(true); } });
+    };
+    box.append(make, note, list);
+    var saved = X.D.themes && X.D.themes[themeKey(q, other)];
+    if (saved) { entry.themes = saved; showMade(); setTimeout(function () { drawThemes(entry); }); }
     return box;
   }
+  function themeId(entry, i) { return (entry.q ? entry.q.id : "") + (entry.themesOther ? "_other" : "") + ":" + i; }
   function drawThemes(entry) {
     var r = entry.themes; if (!r) return;
     var list = entry.themesBox.querySelector(".themelist");
-    list.textContent = "";
-    var shown = {}; X.ndx.allFiltered().forEach(function (d) { shown[d.r.uid] = true; });
-    var total = 0, rowsOut = r.themes.map(function (t) { var n = t.uids.filter(function (u) { return shown[u]; }).length; total += n; return { t: t, n: n }; }).sort(function (a, b) { return b.n - a.n; });
-    var max = Math.max.apply(null, rowsOut.map(function (x) { return x.n; }).concat([1]));
-    var ul = X.el("ul", { class: "themerows" });
-    rowsOut.forEach(function (x) {
-      var bar = X.el("span", { class: "tbar" }); bar.style.width = Math.round(x.n / max * 100) + "%";
-      var li = X.el("li", {}, [X.el("div", { class: "thead" }, [X.el("strong", { text: x.t.name }), X.el("span", { text: String(x.n) })]), X.el("div", { class: "ttrack" }, [bar]), X.el("p", { class: "hint", text: x.t.description })]);
-      var ex = X.el("details", {}, [X.el("summary", { text: "Examples" })]);
-      var exl = X.el("ul", { class: "quotes small" }); x.t.examples.forEach(function (e) { exl.append(X.el("li", { text: e })); }); ex.append(exl);
-      li.append(ex); ul.append(li);
+    if (entry.themesBuilt !== r) {
+      // Build once per grouping.
+      list.textContent = "";
+      var ul = X.el("ul", { class: "themerows" });
+      entry.themeRows = r.themes.map(function (t, i) {
+        var id = themeId(entry, i);
+        var bar = X.el("span", { class: "tbar" });
+        var count = X.el("span", { class: "tcount" });
+        var pick = X.el("button", { type: "button", class: "tpick", "aria-pressed": "false", title: "Show only the people in this theme", on: { click: function () { X.setThemeFilter({ id: id, name: t.name, uids: t.uids }); } } },
+          [X.el("span", { class: "thead" }, [X.el("strong", { text: t.name }), count]), X.el("span", { class: "ttrack" }, [bar])]);
+        var ex = X.el("details", {}, [X.el("summary", { text: "Examples" })]);
+        var exl = X.el("ul", { class: "quotes small" }); t.examples.forEach(function (e) { exl.append(X.el("li", { text: e })); }); ex.append(exl);
+        var li = X.el("li", {}, [pick, X.el("p", { class: "hint", text: t.description }), ex]);
+        ul.append(li);
+        return { t: t, id: id, li: li, bar: bar, count: count, pick: pick };
+      });
+      // Information under the list, then the one control in its own row.
+      var info = X.el("p", { class: "hint themeinfo" });
+      var again = X.el("button", { type: "button", class: "button outline small", text: "Regenerate themes", on: { click: function () { entry.regenerate(); } } });
+      list.append(X.el("h3", { text: "Themes" }), ul, info, X.el("div", { class: "themetools" }, [again]));
+      entry.themeList = ul; entry.themeInfo = info;
+      entry.themesBuilt = r;
+    }
+    // Counts follow every filter except the theme filter itself.
+    var shown = {}; X.rowsFor("theme").forEach(function (rec) { shown[rec.uid] = true; });
+    var active = X.getThemeFilter();
+    entry.themeRows.forEach(function (x) { x.n = x.t.uids.filter(function (u) { return shown[u]; }).length; });
+    var max = Math.max.apply(null, entry.themeRows.map(function (x) { return x.n; }).concat([1]));
+    entry.themeRows.slice().sort(function (a, b) { return b.n - a.n; }).forEach(function (x) {
+      x.bar.style.width = Math.round((x.n / max) * 100) + "%";
+      x.count.textContent = String(x.n);
+      x.pick.setAttribute("aria-pressed", String(!!active && active.id === x.id));
+      entry.themeList.append(x.li); // moving a node keeps its open "Examples"
     });
-    list.append(X.el("h3", { text: "Themes" }), ul,
-      X.el("p", { class: "hint", text: "Grouped by AI from " + r.grouped + " of " + r.total + " written answers" + (r.cached ? " (saved result)" : "") + ". Counts follow your filters. Check the examples before quoting." + (r.note ? " AI note: " + r.note : "") }));
+    var since = r.savedAt ? " on " + new Date(r.savedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "";
+    entry.themeInfo.textContent = "Grouped by AI from " + r.grouped + " of " + r.total + " written answers" + since + ". Counts follow your filters; tap a theme to show only those people. Check the examples before quoting." + (r.note ? " AI note: " + r.note : "");
   }
 
   // ---------- public ----------
@@ -457,14 +497,15 @@
     },
     // Called by insights.js on every filter change.
     update: update,
-    attachThemes: function (entry, q, other) { entry.themesBox = themesButton(entry, q, other); return entry.themesBox; },
+    attachThemes: function (entry, q, other) { entry.themesOther = other; entry.themesBox = themesButton(entry, q, other); return entry.themesBox; },
   };
   function update() {
     if (!X) return;
-    var recs = rows();
+    // A question's breakdown uses the same respondents as its chart: every filter except its own
+    // (otherwise filtering a question to one answer showed that answer at 100% in every group).
     X.charts.forEach(function (c) {
       var entry = c.entry || c;
-      if (entry.q && entry.card) crossFor(entry, recs);
+      if (entry.q && entry.card && entry.barChart) crossFor(entry, X.rowsFor(entry));
       if (entry.themes) drawThemes(entry);
     });
     if (view === "related") { clearTimeout(relTimer); relTimer = setTimeout(drawRelated, 200); }

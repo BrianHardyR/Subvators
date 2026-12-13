@@ -7,6 +7,7 @@
   var formId = decodeURIComponent((location.pathname.split("/")[2] || "").trim());
   var params = new URLSearchParams(location.search);
   var D = null;          // data from /api/insights/data
+  var allRows = [], themeDim = null, themeFilter = null, checks = { runs: 0, failures: [] };
   var ndx, all, charts = [], map = null, mapLayer = null, mapDim = null, mapFitted = false;
   var Z = { 90: 1.645, 95: 1.96, 99: 2.576 };
 
@@ -78,7 +79,7 @@
 
   // ---------- page ----------
   function render() {
-    charts = []; map = null; mapFitted = false; clearMapArea = function () {}; dc.chartRegistry.clear();
+    charts = []; map = null; mapFitted = false; mapArea = null; clearMapArea = function () {}; dc.chartRegistry.clear();
     var def = D.definition;
     document.title = tr(def.title) + " - Insights";
     app.textContent = "";
@@ -88,12 +89,22 @@
     })));
     version.value = D.allVersions ? "all" : String(D.version);
     version.addEventListener("change", function () { setParam("version", version.value); });
+    var colours = el("select", { "aria-label": "Chart colours" }, Object.keys(PALETTES).map(function (id) { return el("option", { value: id, text: PALETTES[id].name }); }));
+    colours.value = paletteId;
+    colours.addEventListener("change", function () {
+      paletteId = colours.value;
+      try { localStorage.setItem("sv-palette", paletteId); } catch (e) {}
+      applyPalette();
+      charts.forEach(function (c) { if (c.pieChart) c.pieChart.redraw(); });
+      if (charts.length && document.getElementById("count")) sync();
+    });
+    var colourPick = el("label", { class: "colourpick" }, [el("span", { text: "Colours" }), colours]);
     var test = el("label", { class: "check" }, [el("input", { type: "checkbox", checked: D.test, on: { change: function (e) { setParam("test", e.target.checked ? "1" : null); } } }), el("span", { text: "Show test answers instead" })]);
 
     app.append.apply(app, [
       el("h1", { text: tr(def.title) }),
       el("p", { class: "lead", text: (D.form.mode === "interviewer" ? "Interviewer-led" : "Self-completed") + " · /s/" + D.form.id + (D.form.status === "published" ? "" : " · not published yet") }),
-      el("div", { class: "controls" }, [version, test]),
+      el("div", { class: "controls" }, [version, test, colourPick]),
       D.test ? el("p", { class: "note", text: "Showing test answers from team members trying the form. They are never mixed with real results." }) : null,
       D.allVersions ? el("p", { class: "note", text: "Answers from all versions are shown together, question by question, using version " + D.version + "'s wording. If a question's wording or answers changed between versions, look at versions separately." }) : null
 
@@ -230,11 +241,12 @@
     var rows = D.responses.map(function (r) {
       return { r: r, day: (r.started || r.received || "").slice(0, 10), e: r.e || "(no enumerator)", done: r.complete ? "Finished" : "Stopped early", lang: r.lang };
     });
-    ndx = crossfilter(rows); all = ndx.groupAll();
+    ndx = crossfilter(rows); all = ndx.groupAll(); allRows = rows;
+    themeDim = ndx.dimension(function (d) { return d.r.uid; }); themeFilter = null;
 
     var bar = el("div", { class: "filterbar", role: "region", "aria-label": "Filters" }, [
       el("span", { id: "count", "aria-live": "polite" }),
-      iconButton("clear", "Clear filters", '<path d="M3 5h13l-5 6.5V18l-3 2v-8.5z"/><path d="m17 10 4 4M21 10l-4 4"/>', function () { dc.filterAll(); if (mapDim) clearMapArea(); dc.redrawAll(); sync(); }),
+      iconButton("clear", "Clear filters", '<path d="M3 5h13l-5 6.5V18l-3 2v-8.5z"/><path d="m17 10 4 4M21 10l-4 4"/>', function () { dc.filterAll(); if (mapDim) clearMapArea(); themeFilter = null; if (themeDim) themeDim.filterAll(); dc.redrawAll(); sync(); }),
       iconButton("download", "Download the answers shown, as a spreadsheet (CSV)", '<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>', downloadCsv),
       el("div", { id: "chips", "aria-live": "polite" }),
       el("p", { class: "hint", text: "Click any bar, or an answer in a chart's table, to filter every chart. Percentages are of the respondents who answered that question and match your other filters." }),
@@ -258,7 +270,7 @@
       ])
     );
     app.append(bar, grid);
-    window.SVAnalysis.init({ D: D, ndx: ndx, el: el, tr: tr, api: api, answerLabels: answerLabels, answerOrder: answerOrder, bar: bar, grid: grid, charts: charts });
+    window.SVAnalysis.init({ rowsFor: function (entry) { return rowsExcept(entry).map(function (d) { return d.r; }); }, setThemeFilter: setThemeFilter, getThemeFilter: function () { return themeFilter; }, D: D, ndx: ndx, el: el, tr: tr, api: api, answerLabels: answerLabels, answerOrder: answerOrder, bar: bar, grid: grid, charts: charts });
 
     // The collection
     var hasDays = new Set(rows.map(function (x) { return x.day; })).size > 1;
@@ -267,7 +279,7 @@
     if (hasMap) addMap(meta);
     if (D.form.mode === "interviewer") {
       var en = addSimpleRow(meta, "e", "Interviews by enumerator", "Who sent them", function (d) { return d.e; });
-      if (D.enumerators.length) en.card.append(el("details", { class: "datatable" }, [el("summary", { text: "Codes and when each last sent" }), enumeratorTable()]));
+      if (D.enumerators.length) en.side.append(el("details", { class: "datatable" }, [el("summary", { text: "Codes and when each last sent" }), enumeratorTable()]));
     }
     addSimpleRow(meta, "done", "Finished or stopped early", "Interviews stopped early still count for the questions they reached", function (d) { return d.done; });
     if (def.languages.length > 1) addSimpleRow(meta, "lang", "Interview language", "", function (d) { return (def.languageNames && def.languageNames[d.lang]) || d.lang; });
@@ -284,23 +296,33 @@
     setTimeout(guide, 400);
 
     dc.chartRegistry.list().forEach(function (c) { c.on("filtered.sync", sync); });
-    var ro = new ResizeObserver(function () { clearTimeout(ro.t); ro.t = setTimeout(size, 120); });
+    // Re-render only when the width changes. Height changes (opening "Examples", a filter changing a
+    // list) used to re-render every chart, closing whatever was open and feeling like a reload.
+    var lastW = grid.clientWidth;
+    var ro = new ResizeObserver(function () { if (grid.clientWidth === lastW) return; lastW = grid.clientWidth; clearTimeout(ro.t); ro.t = setTimeout(size, 120); });
     ro.observe(grid);
     size();
   }
 
+  // Every card has the same order, so controls never sit among the figures:
+  //   header  - the question, what kind it is, the base (information only)
+  //   tools   - the view switch, Reset, map mode (controls only; hidden when there are none)
+  //   body    - the chart, pie, table or other view
+  //   side    - breakdown table, "Other" answers, AI themes (beside the chart on wide screens)
   function card(grid, title, sub, opts) {
     opts = opts || {};
     var host = el("div", { class: "chart" });
-    var reset = el("button", { type: "button", class: "link reset", text: "Reset", hidden: "" });
+    var reset = el("button", { type: "button", class: "button outline small reset", hidden: "", text: "Clear this filter" });
     var base = el("p", { class: "base" });
+    var warn = el("p", { class: "checkfail", role: "alert", hidden: "", text: "These figures didn't match a recount of the raw answers, so they may be wrong. Reload the page; if this stays, tell the team." });
+    var head = el("header", { class: "cardhead" }, [el("h3", { text: title }), sub ? el("p", { class: "sub", text: sub }) : null, base, warn]);
+    var tools = el("div", { class: "cardtools", role: "group", "aria-label": "Chart controls" }, [reset]);
+    var body = el("div", { class: "cardbody" }, [host]);
+    var side = el("div", { class: "cardside" });
     var isQ = grid.classList.contains("qlist");
-    var head = [reset, el("h3", { text: title }), sub ? el("p", { class: "sub", text: sub }) : null, base];
-    var c = isQ
-      ? el("article", { class: "card qsec" }, [el("div", { class: "qtop" }, head), host])
-      : el("article", { class: "card" + (opts.tile ? " " + opts.tile : "") }, head.concat([host]));
+    var c = el("article", { class: "card" + (isQ ? " qsec" : "") + (opts.tile ? " " + opts.tile : "") }, [head, tools, body, side]);
     grid.append(c);
-    return { host: host, reset: reset, base: base, card: c };
+    return { host: host, reset: reset, base: base, warn: warn, tools: tools, body: body, side: side, card: c };
   }
 
   // A reducer that counts each respondent once, even on several-answer questions, where crossfilter
@@ -319,34 +341,77 @@
 
   // Categorical colours for pie slices, in a fixed order by answer (never by rank), checked for
   // colour-blind separation on white. Every slice also has its name and % in the list beside it.
-  var PALETTE = ["#2f7d4a", "#e0892f", "#2a6fb0", "#d4a72c", "#b0365f", "#33a596", "#6a55d6", "#c94a3d"];
-  var VIEW_ICONS = {
-    bars: '<path d="M4 6h12M4 12h16M4 18h8"/>',
-    pie: '<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/>',
-    table: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 10h17M3.5 15h17M10 4.5v15"/>',
+  // Presets the viewer can pick (saved on this device). Each categorical list passed the
+  // colour-blind and lightness checks on white; Colour-blind safe also keeps a pair apart for
+  // people with no colour vision by relying on the names and % always shown beside each colour.
+  //   cat: answers in fixed order   main/soft/sel: bars, the bar track, picked bars   ramp: ordered answers
+  var PALETTES = {
+    brand: { name: "Subvators (default)", cat: ["#2f7d4a", "#e0892f", "#2a6fb0", "#d4a72c", "#b0365f", "#33a596", "#6a55d6", "#c94a3d"], main: "#1b4e21", soft: "#cfdfd2", sel: "#701011", ramp: ["#86b894", "#0b3d22"] },
+    bright: { name: "Bright", cat: ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"], main: "#1f63b4", soft: "#d3e3f7", sel: "#c2410c", ramp: ["#9cc4f0", "#0d3f7a"] },
+    ocean: { name: "Ocean", cat: ["#1f5f9e", "#e07b39", "#2a9d8f", "#c9a227", "#8e5ea2", "#d1495b", "#3b86d1", "#6c8d3a"], main: "#1f5f9e", soft: "#cddbea", sel: "#b8323f", ramp: ["#9cc3e6", "#0f3a66"] },
+    cvd: { name: "Colour-blind safe", cat: ["#0072b2", "#e69f00", "#009e73", "#cc79a7", "#56b4e9", "#d55e00", "#b8a200", "#6b4c9a"], main: "#0072b2", soft: "#cce3f0", sel: "#d55e00", ramp: ["#a6cfe8", "#08406b"] },
   };
-  var VIEW_NAMES = { bars: "Bars", pie: "Pie", table: "Table" };
+  var paletteId = "brand";
+  try { var savedPal = localStorage.getItem("sv-palette"); if (PALETTES[savedPal]) paletteId = savedPal; } catch (e) {}
+  function palette() { return PALETTES[paletteId]; }
+  function applyPalette() {
+    var P = palette(), r = document.documentElement.style;
+    r.setProperty("--viz-main", P.main); r.setProperty("--viz-soft", P.soft); r.setProperty("--viz-sel", P.sel);
+  }
+  applyPalette();
+  var VIEWS = {
+    bars: { name: "Bars", icon: '<path d="M4 6h12M4 12h16M4 18h8"/>' },
+    pie: { name: "Pie", icon: '<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/>' },
+    stack: { name: "Stacked", icon: '<rect x="3" y="8" width="18" height="8" rx="2"/><path d="M10 8v8M15 8v8"/>' },
+    groups: { name: "Groups", icon: '<path d="M4 7h7M4 12h11M4 17h5"/><path d="M18 5v14"/>' },
+    summary: { name: "Summary", icon: '<path d="M4 12h3M17 12h3"/><rect x="7" y="8" width="10" height="8" rx="1.5"/><path d="M12 8v8"/>' },
+    total: { name: "Running total", icon: '<path d="M4 19 9 13l4 3 7-9"/><path d="M4 19h16"/>' },
+    table: { name: "Table", icon: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 10h17M3.5 15h17M10 4.5v15"/>' },
+  };
   function viewKey(entry) { return "sv-view-" + D.form.id + "-" + (entry.q ? entry.q.id : entry.title); }
 
-  // Each chart can be shown as bars, a pie (one-answer questions with up to 8 answers) or a table,
-  // switched in place. pie: { dim, group, order } when a pie makes sense.
-  function registerTable(entry, c, labels, baseFn, pie) {
-    entry.table = el("div", { class: "viewtable", hidden: "" });
-    entry.host.after(entry.table);
+  // Each chart can be switched in place between the views that suit it:
+  //   one-answer questions with 2-8 answers: Bars, Pie, Stacked, Table
+  //   several-answer questions: Bars, Table (a pie or stack would add up to more than 100%)
+  //   0-10 scores: Bars, Groups (0-6, 7-8, 9-10), Table      numbers: Bars, Summary, Table
+  //   interviews per day: Bars, Running total, Table
+  // opts: { pie: order, stack: { order, ordinal }, extra: [view ids], dim, group }
+  function registerTable(entry, c, labels, baseFn, opts) {
+    opts = opts || {};
     entry.chart = entry.barChart = c; entry.labels = labels; entry.baseFn = baseFn;
     entry.reset.addEventListener("click", function () { entry.chart.filterAll(); dc.redrawAll(); });
-    entry.views = ["bars"].concat(pie ? ["pie"] : [], ["table"]);
-    entry.pieSpec = pie || null;
+    entry.views = ["bars"].concat(opts.pie ? ["pie"] : [], opts.stack ? ["stack"] : [], opts.extra || [], ["table"]);
+    entry.pieSpec = opts.pie ? { dim: opts.dim, group: opts.group, order: opts.pie } : null;
+    entry.stackSpec = opts.stack || null;
+    if (opts.pie || opts.stack) {
+      var order = opts.pie || opts.stack.order;
+      // Colours follow the answer, never its rank. Ordered answers (scales, age) get one hue, light to dark.
+      // Read the preset on every call, so changing it repaints without rebuilding the charts.
+      var ordinal = !!(opts.stack && opts.stack.ordinal);
+      entry.colourOf = function (k) {
+        var P = palette(), i = order.indexOf(k);
+        if (i < 0) return "#9aa39c";
+        if (ordinal) return d3.quantize(d3.interpolateRgb(P.ramp[0], P.ramp[1]), Math.max(2, order.length))[i];
+        return P.cat[i % P.cat.length];
+      };
+    }
     entry.view = "bars";
+    entry.boxes = {};
+    entry.views.forEach(function (v) {
+      if (v === "bars" || v === "pie") return;
+      entry.boxes[v] = el("div", { class: "viewbox view-" + v, hidden: "" });
+      entry.body.append(entry.boxes[v]);
+    });
+    entry.table = entry.boxes.table;
     var seg = el("div", { class: "viewseg", role: "group", "aria-label": "Show as" });
     entry.views.forEach(function (v) {
-      var b = el("button", { type: "button", "aria-pressed": String(v === "bars"), title: VIEW_NAMES[v], "data-view": v, on: { click: function () { setView(entry, v, true); } } });
-      b.innerHTML = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + VIEW_ICONS[v] + "</svg>";
-      b.append(el("span", { text: VIEW_NAMES[v] }));
+      var b = el("button", { type: "button", "aria-pressed": String(v === "bars"), title: VIEWS[v].name, "data-view": v, on: { click: function () { setView(entry, v, true); } } });
+      b.innerHTML = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + VIEWS[v].icon + "</svg>";
+      b.append(el("span", { text: VIEWS[v].name }));
       seg.append(b);
     });
     entry.seg = seg;
-    entry.base.after(seg);
+    entry.tools.prepend(seg);
     charts.push(entry);
     var saved = null; try { saved = localStorage.getItem(viewKey(entry)); } catch (e) {}
     if (saved && saved !== "bars" && entry.views.indexOf(saved) >= 0) entry.startView = saved;
@@ -357,8 +422,9 @@
     var was = entry.chart;
     if (v === "pie" && !entry.pieChart) makePie(entry);
     entry.view = v;
-    // The filter moves with the view, so switching never adds or drops a filter.
-    var next = v === "pie" ? entry.pieChart : v === "bars" ? entry.barChart : was;
+    // Pie has its own chart object; every other view filters through the bar chart. The filter moves
+    // with the view, so switching never adds or drops a filter.
+    var next = v === "pie" ? entry.pieChart : entry.barChart;
     if (next !== was) {
       var f = was.filters().slice();
       was.filterAll(); next.filterAll();
@@ -367,12 +433,12 @@
     }
     entry.host.hidden = v !== "bars";
     if (entry.pieBox) entry.pieBox.hidden = v !== "pie";
-    entry.table.hidden = v !== "table";
+    Object.keys(entry.boxes).forEach(function (k) { entry.boxes[k].hidden = k !== v; });
     entry.seg.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.view === v)); });
     if (user) { try { localStorage.setItem(viewKey(entry), v); } catch (e) {} }
     if (quiet) return; // size() renders everything next
     sizeEntry(entry);
-    if (v !== "table") entry.chart.render();
+    if (v === "bars" || v === "pie") entry.chart.render();
     dc.redrawAll(); sync();
   }
 
@@ -383,36 +449,127 @@
     entry.pieBox = el("div", { class: "piebox", hidden: "" }, [host, legend]);
     entry.pieLegend = legend;
     entry.host.after(entry.pieBox);
-    var colour = d3.scaleOrdinal().domain(P.order).range(PALETTE);
-    entry.pieColour = colour;
     entry.pieChart = new dc.PieChart(host).dimension(P.dim).group(P.group)
-      .colors(colour).colorAccessor(function (d) { return d.key; })
+      .colors(entry.colourOf).colorAccessor(function (d) { return d.key; })
       .renderLabel(false).transitionDuration(200)
       .title(function (d) { return (entry.labels[d.key] || d.key) + ": " + d.value + " of " + entry.baseFn() + " respondents (" + pct(d.value, entry.baseFn()) + ")"; });
     entry.pieChart.ordering(function (d) { return P.order.indexOf(d.key); });
     entry.pieChart.on("filtered.sync", sync);
   }
 
-  // The list beside a pie: colour, answer, % and count; tapping filters like tapping a slice.
-  function drawPieLegend(entry, base) {
-    if (!entry.pieLegend || entry.view !== "pie") return;
+  // The list beside a pie or stacked bar: colour, answer, % and count; tapping filters like a bar.
+  function legendList(entry, ul, items, base) {
     var filters = entry.chart.filters();
-    entry.pieLegend.textContent = "";
-    entry.pieSpec.group.all().forEach(function (g) {
+    ul.textContent = "";
+    items.forEach(function (g) {
       var on = filters.indexOf(g.key) >= 0, dim = filters.length && !on;
-      var b = el("button", { type: "button", class: "pieitem" + (dim ? " off" : ""), "aria-pressed": String(on), on: { click: function () { entry.chart.filter(g.key); dc.redrawAll(); } } }, [
-        el("span", { class: "sw", style: "background:" + entry.pieColour(g.key) }),
-        el("span", { class: "pl", text: entry.labels[g.key] != null ? entry.labels[g.key] : g.key }),
+      ul.append(el("li", {}, [el("button", { type: "button", class: "pieitem" + (dim ? " off" : ""), "aria-pressed": String(on), on: { click: function () { entry.chart.filter(g.key); dc.redrawAll(); } } }, [
+        el("span", { class: "sw", style: "background:" + entry.colourOf(g.key) }),
+        el("span", { class: "pl", text: entry.labels[g.key] != null ? entry.labels[g.key] : String(g.key) }),
         el("span", { class: "pv", text: pct(g.value, base) }),
         el("span", { class: "pn", text: String(g.value) }),
-      ]);
-      entry.pieLegend.append(el("li", {}, [b]));
+      ])]));
     });
+  }
+  function drawPieLegend(entry, base) { legendList(entry, entry.pieLegend, entry.pieSpec.group.all(), base); }
+
+  // Stacked: one bar split into the answers, adding up to 100% of those who answered.
+  function drawStack(entry, base) {
+    var box = entry.boxes.stack, order = entry.stackSpec.order;
+    var m = {}; entry.barChart.group().all().forEach(function (g) { m[g.key] = g.value; });
+    var items = order.map(function (k) { return { key: k, value: m[k] || 0 }; });
+    var filters = entry.chart.filters();
+    var bar = el("div", { class: "stackbar", role: "img", "aria-label": items.map(function (g) { return (entry.labels[g.key] || g.key) + " " + pct(g.value, base); }).join(", ") });
+    items.forEach(function (g) {
+      if (!g.value) return;
+      var share = base ? (100 * g.value) / base : 0, colour = entry.colourOf(g.key);
+      var c = d3.rgb(colour), light = (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255 > 0.55;
+      var seg = el("button", { type: "button", class: "stackseg" + (filters.length && filters.indexOf(g.key) < 0 ? " off" : ""), title: (entry.labels[g.key] || g.key) + ": " + g.value + " of " + base + " (" + pct(g.value, base) + ")", tabindex: "-1",
+        style: "flex-basis:" + share + "%;background:" + colour + ";color:" + (light ? "#111611" : "#fff"), on: { click: function () { entry.chart.filter(g.key); dc.redrawAll(); } } },
+        share >= 9 ? [el("span", { text: pct(g.value, base) })] : []);
+      bar.append(seg);
+    });
+    var ul = el("ul", { class: "pielegend" });
+    box.textContent = "";
+    box.append(bar, ul);
+    legendList(entry, ul, items, base);
+    return items.reduce(function (s, g) { return s + g.value; }, 0);
+  }
+
+  // Groups for 0-10 scores: low (0-6), middle (7-8), high (9-10), and the high share minus the low share.
+  function drawGroups(entry, base) {
+    var vals = rowsExcept(entry).filter(entry.answeredRow).map(entry.valueOf);
+    var defs = [{ name: "0 to 6", keys: [0, 1, 2, 3, 4, 5, 6] }, { name: "7 or 8", keys: [7, 8] }, { name: "9 or 10", keys: [9, 10] }];
+    var filters = entry.chart.filters().slice().sort(function (a, b) { return a - b; });
+    var box = entry.boxes.groups; box.textContent = "";
+    var list = el("ul", { class: "grouprows" });
+    defs.forEach(function (g) {
+      g.n = vals.filter(function (v) { return g.keys.indexOf(v) >= 0; }).length;
+      var on = filters.length === g.keys.length && g.keys.every(function (k, i) { return filters[i] === k; });
+      var share = vals.length ? (100 * g.n) / vals.length : 0;
+      var b = el("button", { type: "button", class: "grouprow", "aria-pressed": String(on), on: { click: function () {
+        entry.chart.filterAll(); if (!on) g.keys.forEach(function (k) { entry.chart.filter(k); }); dc.redrawAll();
+      } } }, [el("span", { class: "gname", text: g.name }), el("span", { class: "gtrack" }, [el("span", { class: "gbar", style: "width:" + share + "%" })]), el("span", { class: "pv", text: pct(g.n, vals.length) }), el("span", { class: "pn", text: String(g.n) })]);
+      list.append(el("li", {}, [b]));
+    });
+    var net = vals.length ? Math.round((100 * defs[2].n) / vals.length) - Math.round((100 * defs[0].n) / vals.length) : 0;
+    box.append(list, el("p", { class: "statline" }, [el("strong", { text: (net > 0 ? "+" : "") + net }), document.createTextNode(" = the share who gave 9 or 10 minus the share who gave 0 to 6 (from −100 to +100). Tap a group to filter.")]));
+    return vals.length;
+  }
+
+  // Summary for numbers: the middle (median), the middle half, the range and the average, with a box plot.
+  function drawSummary(entry, base) {
+    var vals = rowsExcept(entry).filter(entry.answeredRow).map(entry.valueOf).sort(d3.ascending);
+    var box = entry.boxes.summary; box.textContent = "";
+    if (!vals.length) { box.append(el("p", { class: "hint", text: "No answers match these filters." })); return 0; }
+    var st = { n: vals.length, min: vals[0], q1: d3.quantile(vals, 0.25), med: d3.quantile(vals, 0.5), q3: d3.quantile(vals, 0.75), max: vals[vals.length - 1], mean: d3.mean(vals) };
+    var f = function (v) { return Number.isInteger(v) ? String(v) : v.toFixed(1); };
+    var w = Math.max(240, box.clientWidth || entry.body.clientWidth || 320), h = 64, pad = 16;
+    var x = d3.scaleLinear().domain(st.min === st.max ? [st.min - 1, st.max + 1] : [st.min, st.max]).range([pad, w - pad]);
+    var svg = d3.create("svg").attr("width", w).attr("height", h + 22).attr("class", "boxplot").attr("role", "img")
+      .attr("aria-label", "Lowest " + f(st.min) + ", middle half " + f(st.q1) + " to " + f(st.q3) + ", median " + f(st.med) + ", highest " + f(st.max));
+    svg.append("line").attr("class", "whisker").attr("x1", x(st.min)).attr("x2", x(st.max)).attr("y1", h / 2).attr("y2", h / 2);
+    svg.append("rect").attr("class", "iqr").attr("x", x(st.q1)).attr("width", Math.max(2, x(st.q3) - x(st.q1))).attr("y", h / 2 - 16).attr("height", 32).attr("rx", 4);
+    svg.append("line").attr("class", "median").attr("x1", x(st.med)).attr("x2", x(st.med)).attr("y1", h / 2 - 16).attr("y2", h / 2 + 16);
+    svg.append("circle").attr("class", "mean").attr("cx", x(st.mean)).attr("cy", h / 2).attr("r", 4).append("title").text("Average " + f(st.mean));
+    svg.append("g").attr("class", "axis").attr("transform", "translate(0," + (h + 2) + ")").call(d3.axisBottom(x).ticks(Math.max(2, Math.floor(w / 80))).tickSizeOuter(0));
+    var stats = el("dl", { class: "stats-dl" });
+    [["Answers", st.n], ["Median (middle)", f(st.med)], ["Middle half", f(st.q1) + " to " + f(st.q3)], ["Average", f(st.mean)], ["Lowest", f(st.min)], ["Highest", f(st.max)]].forEach(function (r) { stats.append(el("div", {}, [el("dt", { text: r[0] }), el("dd", { text: String(r[1]) })])); });
+    box.append(svg.node(), stats, el("p", { class: "hint", text: "The box is the middle half of the answers, the line in it the median, the dot the average." }));
+    return st.n;
+  }
+
+  // Running total of interviews, day by day (follows every filter except the day filter itself).
+  function drawTotal(entry, base) {
+    var days = entry.days, per = {};
+    rowsExcept(entry).forEach(function (d) { per[d.day] = (per[d.day] || 0) + 1; });
+    var run = 0, pts = days.map(function (k) { run += per[k] || 0; return { k: k, n: per[k] || 0, total: run }; });
+    var box = entry.boxes.total; box.textContent = "";
+    var w = Math.max(240, box.clientWidth || entry.body.clientWidth || 320), h = 210, m = { t: 12, r: 12, b: 28, l: 40 };
+    var x = d3.scalePoint().domain(days).range([m.l, w - m.r]), y = d3.scaleLinear().domain([0, Math.max(1, run)]).nice().range([h - m.b, m.t]);
+    var svg = d3.create("svg").attr("width", w).attr("height", h).attr("class", "runtotal").attr("role", "img").attr("aria-label", run + " interviews by " + entry.labels[days[days.length - 1]]);
+    var every = Math.max(1, Math.ceil((days.length * 56) / Math.max(1, w - 52)));
+    svg.append("g").attr("class", "axis").attr("transform", "translate(0," + (h - m.b) + ")").call(d3.axisBottom(x).tickValues(days.filter(function (d, i) { return i % every === 0; })).tickFormat(function (k) { return entry.labels[k]; }).tickSizeOuter(0));
+    svg.append("g").attr("class", "axis").attr("transform", "translate(" + m.l + ",0)").call(d3.axisLeft(y).ticks(4).tickSizeOuter(0));
+    svg.append("path").attr("class", "runline").attr("d", d3.line().x(function (p) { return x(p.k); }).y(function (p) { return y(p.total); })(pts));
+    svg.selectAll("circle").data(pts).join("circle").attr("cx", function (p) { return x(p.k); }).attr("cy", function (p) { return y(p.total); }).attr("r", 4)
+      .append("title").text(function (p) { return entry.labels[p.k] + ": " + p.total + " so far (" + p.n + " that day)"; });
+    box.append(svg.node());
+    return run;
+  }
+
+  function drawView(entry, base) {
+    var v = entry.view;
+    if (v === "table") return drawTable(entry, base);
+    if (v === "pie") return drawPieLegend(entry, base);
+    var n = v === "stack" ? drawStack(entry, base) : v === "groups" ? drawGroups(entry, base) : v === "summary" ? drawSummary(entry, base) : v === "total" ? drawTotal(entry, base) : null;
+    // Each of these views counts from the raw answers; it must come to the same base as the chart.
+    if (n != null && n !== base) entry.viewMismatch = VIEWS[v].name + " counted " + n + ", base is " + base;
   }
 
   // Bars are drawn as the share of the base on a fixed 0-100% scale, so a bar's length is its %
   // (drawing counts with an elastic axis made 1 of 2 people fill the whole width).
-  function rowChart(entry, dim, group, labels, baseFn, order, pie) {
+  function rowChart(entry, dim, group, labels, baseFn, order, opts) {
     var c = new dc.RowChart(entry.host).dimension(dim).group(group).gap(6).fixedBarHeight(26).labelOffsetX(8)
       .valueAccessor(function (d) { var b = baseFn(); return b ? (100 * d.value) / b : 0; })
       .x(d3.scaleLinear().domain([0, 100])).elasticX(false)
@@ -422,7 +579,8 @@
       .title(function (d) { return (labels[d.key] || d.key) + ": " + d.value + " of " + baseFn() + " respondents (" + pct(d.value, baseFn()) + ")"; });
     if (order) c.ordering(function (d) { return order.indexOf(d.key); }); else c.ordering(function (d) { return -d.value; });
     c.xAxis().tickValues([0, 25, 50, 75, 100]).tickFormat(function (v) { return v + "%"; });
-    registerTable(entry, c, labels, baseFn, pie ? { dim: dim, group: group, order: pie } : null);
+    if (opts) { opts.dim = dim; opts.group = group; }
+    registerTable(entry, c, labels, baseFn, opts);
     return c;
   }
 
@@ -431,8 +589,10 @@
     var base = dim.groupAll().reduceCount();
     var entry = card(grid, title, sub);
     entry.kind = "row"; entry.title = title;
+    entry.keysOf = fn; entry.answeredRow = function () { return true; };
     var keys = dim.group().all().map(function (g) { return g.key; });
-    rowChart(entry, dim, dim.group(), {}, function () { return base.value(); }, null, keys.length >= 2 && keys.length <= 8 ? keys : null);
+    var whole = keys.length >= 2 && keys.length <= 8 ? keys : null;
+    rowChart(entry, dim, dim.group(), {}, function () { return base.value(); }, null, whole ? { pie: whole, stack: { order: whole } } : null);
     return entry;
   }
 
@@ -447,9 +607,12 @@
     var sub = tag + " · " + (multi ? "several answers allowed; percentages can add up to more than 100%" : q.type === "scale" ? "scale" : q.type === "consent" ? "yes or no" : "one answer");
     var entry = card(grid, tr(q.text), sub, { wide: order.length > 7 });
     entry.title = tr(q.text); entry.q = q; entry.card.dataset.q = q.id; entry.card.id = "q-" + q.id;
-    // A pie only where the slices make a whole: one answer each, at most 8 answers.
-    var pie = !multi && order.length >= 2 && order.length <= 8 ? order : null;
-    rowChart(entry, dim, fixedGroup(dim.group(), order), labels, baseFn, keepsOrder(q) ? order : null, pie);
+    entry.keysOf = function (d) { var a = d.r.a[q.id]; return multi ? (Array.isArray(a) ? a : []) : (a == null || a === "" ? "__none" : a); };
+    entry.answeredRow = answered;
+    // A pie or a stacked bar only where the parts make a whole: one answer each, at most 8 answers.
+    var whole = !multi && order.length >= 2 && order.length <= 8;
+    rowChart(entry, dim, fixedGroup(dim.group(), order), labels, baseFn, keepsOrder(q) ? order : null,
+      whole ? { pie: order, stack: { order: order, ordinal: q.type === "scale" || q.role === "age" } } : null);
     if (q.other) addOtherList(entry, q);
   }
 
@@ -457,7 +620,7 @@
     var box = el("details", { class: "others" }, [el("summary", { text: "“Other” answers" })]);
     var list = el("ul", { class: "quotes small" });
     box.append(list);
-    entry.card.append(box);
+    entry.side.append(box);
     entry.others = { q: q, list: list, summary: box.querySelector("summary") };
     box.append(window.SVAnalysis.attachThemes(entry, q, true));
   }
@@ -477,7 +640,11 @@
     c.yAxis().ticks(4);
     c.ordering(function (d) { return d.key; });
     entry.extra = function () { var m = mean.value(); return m.n ? "Average " + (m.s / m.n).toFixed(1) + " out of 10" : ""; };
-    registerTable(entry, c, labels, function () { return base.value(); });
+    entry.keysOf = function (d) { var a = d.r.a[q.id]; return typeof a === "number" ? a : -1; };
+    entry.answeredRow = function (d) { return typeof d.r.a[q.id] === "number"; };
+    entry.valueOf = function (d) { return d.r.a[q.id]; };
+    entry.meanCheck = function () { return mean.value(); };
+    registerTable(entry, c, labels, function () { return base.value(); }, { extra: ["groups"] });
   }
 
   function addNumber(grid, q, tag) {
@@ -491,7 +658,10 @@
     var binOf = function (v) { for (var i = bins.length - 1; i >= 0; i--) if (v >= bins[i].x0) return bins[i].x0; return bins[0].x0; };
     var dim = ndx.dimension(function (d) { var a = d.r.a[q.id]; return typeof a === "number" ? binOf(a) : -Infinity; });
     var base = dim.groupAll().reduceSum(function (d) { return typeof d.r.a[q.id] === "number" ? 1 : 0; });
-    rowChart(entry, dim, fixedGroup(dim.group(), keys), labels, function () { return base.value(); }, keys);
+    entry.keysOf = function (d) { var a = d.r.a[q.id]; return typeof a === "number" ? binOf(a) : -Infinity; };
+    entry.answeredRow = function (d) { return typeof d.r.a[q.id] === "number"; };
+    entry.valueOf = function (d) { return d.r.a[q.id]; };
+    rowChart(entry, dim, fixedGroup(dim.group(), keys), labels, function () { return base.value(); }, keys, { extra: ["summary"] });
   }
 
   function addDayChart(grid) {
@@ -511,19 +681,21 @@
     c.xAxis().tickFormat(function (k) { return labels[k]; });
     entry.days = days;
     c.ordering(function (d) { return d.key; });
-    registerTable(entry, c, labels, function () { return base.value(); });
+    entry.keysOf = function (d) { return d.day; };
+    entry.answeredRow = function () { return true; };
+    registerTable(entry, c, labels, function () { return base.value(); }, { extra: ["total"] });
   }
 
   // Drag on the map to draw a box; only interviews inside it are shown everywhere. "Move map" switches
   // the drag back to panning. The zoom buttons work in both modes.
-  var clearMapArea = function () {};
+  var clearMapArea = function () {}, mapArea = null;
   function addMap(grid) {
     var entry = card(grid, "Where interviews took place", "Locations rounded to about 100 m. Drag across the map to show only the interviews in that area.", { tile: "t-map" });
     entry.host.classList.add("map", "selecting");
     mapDim = ndx.dimension(function (d) { return d.r.lat == null ? [999, 999] : [d.r.lat, d.r.lng]; });
     var box = null, selecting = true;
     clearMapArea = function () {
-      mapDim.filterAll();
+      mapDim.filterAll(); mapArea = null;
       if (box && map) map.removeLayer(box);
       box = null; entry.reset.hidden = true;
     };
@@ -536,7 +708,8 @@
       if (map) { if (selecting) map.dragging.disable(); else map.dragging.enable(); }
     });
     entry.reset.addEventListener("click", function () { clearMapArea(); dc.redrawAll(); sync(); });
-    entry.card.append(el("div", { class: "maptools" }, [modeBtn]));
+    modeBtn.className = "button outline small";
+    entry.tools.prepend(modeBtn);
     setTimeout(function () {
       map = L.map(entry.host, { scrollWheelZoom: false, boxZoom: false, dragging: false });
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "© OpenStreetMap contributors" }).addTo(map);
@@ -563,6 +736,7 @@
         if (box) map.removeLayer(box);
         box = drawn; drawn = null;
         mapDim.filterFunction(function (p) { return p[0] !== 999 && bounds.contains(p); });
+        mapArea = bounds;
         entry.reset.hidden = false;
         dc.redrawAll(); sync();
       };
@@ -603,7 +777,7 @@
     var more = el("button", { type: "button", class: "link", text: "Show more" });
     entry.host.append(list, more);
     entry.quotes = { q: q, list: list, more: more, shown: 8 };
-    entry.card.append(window.SVAnalysis.attachThemes(entry, q, false));
+    entry.side.append(window.SVAnalysis.attachThemes(entry, q, false));
     more.addEventListener("click", function () { entry.quotes.shown += 12; drawQuotes(entry); });
     charts.push({ kind: "quotes", entry: entry });
   }
@@ -641,12 +815,74 @@
       });
       var base = entry.baseFn();
       entry.base.textContent = "Base: " + base + " respondent" + (base === 1 ? "" : "s") + (entry.extra ? " · " + entry.extra() : "");
-      drawTable(entry, base);
-      drawPieLegend(entry, base);
+      entry.viewMismatch = null;
+      drawView(entry, base);
       if (entry.others) drawOthers(entry);
     });
+    if (themeFilter) { any = true; chips.append(chip("Theme: " + short(themeFilter.name), function () { setThemeFilter(null); })); }
     document.getElementById("clear").disabled = !any;
     window.SVAnalysis.update();
+    checkAll();
+  }
+
+  // ---------- checking the figures while in use ----------
+  // After every change, each chart's numbers are recounted straight from the raw answers, by a route
+  // that doesn't use crossfilter: which rows pass every filter except the chart's own, then which
+  // answers they gave. A chart that disagrees says so on the card (and in the console).
+  function keyPass(e, d) {
+    var f = e.chart.filters(); if (!f.length) return true;
+    var k = e.keysOf(d);
+    return Array.isArray(k) ? k.some(function (x) { return f.indexOf(x) >= 0; }) : f.indexOf(k) >= 0;
+  }
+  function rowsExcept(skip) {
+    var active = charts.filter(function (e) { return e !== skip && e.keysOf && e.chart && e.chart.filters().length; });
+    return allRows.filter(function (d) {
+      if (mapArea && !(d.r.lat != null && mapArea.contains([d.r.lat, d.r.lng]))) return false;
+      if (themeFilter && skip !== "theme" && !themeFilter.uids.has(d.r.uid)) return false;
+      return active.every(function (e) { return keyPass(e, d); });
+    });
+  }
+  function checkEntry(entry) {
+    var rows = rowsExcept(entry).filter(entry.answeredRow);
+    var want = {};
+    rows.forEach(function (d) { var k = entry.keysOf(d); (Array.isArray(k) ? k : [k]).forEach(function (x) { want[x] = (want[x] || 0) + 1; }); });
+    var problems = [];
+    if (rows.length !== entry.baseFn()) problems.push("base " + entry.baseFn() + ", recount " + rows.length);
+    var seen = {};
+    entry.barChart.group().all().forEach(function (g) {
+      seen[g.key] = true;
+      if ((want[g.key] || 0) !== g.value) problems.push((entry.labels[g.key] || g.key) + ": shown " + g.value + ", recount " + (want[g.key] || 0));
+    });
+    // (object keys are strings either way, so numbers and text answers compare alike)
+    Object.keys(want).forEach(function (k) { if (!seen[k]) problems.push((entry.labels[k] || k) + ": " + want[k] + " answers not shown"); });
+    if (entry.meanCheck) {
+      var m = entry.meanCheck(), vals = rows.map(entry.valueOf);
+      var mean = vals.length ? d3.mean(vals) : 0, shownMean = m.n ? m.s / m.n : 0;
+      if (Math.abs(mean - shownMean) > 1e-9 || m.n !== vals.length) problems.push("average shown " + shownMean.toFixed(2) + ", recount " + mean.toFixed(2));
+    }
+    if (entry.viewMismatch) problems.push(entry.viewMismatch);
+    return problems;
+  }
+  function checkAll() {
+    checks.runs++; checks.failures = [];
+    var total = rowsExcept(null).length;
+    if (total !== all.value()) checks.failures.push({ chart: "Respondent count", problems: ["shown " + all.value() + ", recount " + total] });
+    if (map && mapLayer) { var pts = rowsExcept(null).filter(function (d) { return d.r.lat != null; }).length, drawn = mapLayer.getLayers().length; if (pts !== drawn) checks.failures.push({ chart: "Map", problems: ["points " + drawn + ", recount " + pts] }); }
+    charts.forEach(function (entry) {
+      if (!entry.keysOf || !entry.barChart) return;
+      var problems = checkEntry(entry);
+      entry.warn.hidden = !problems.length;
+      if (problems.length) checks.failures.push({ chart: entry.title, problems: problems });
+    });
+    if (checks.failures.length) console.error("Insights figures didn't match a recount:", checks.failures);
+    window.SVChecks = { runs: checks.runs, charts: charts.filter(function (e) { return e.keysOf; }).length, failures: checks.failures };
+  }
+
+  // A theme from the AI grouping can filter the whole page to the respondents it holds.
+  function setThemeFilter(t) {
+    if (!t || (themeFilter && themeFilter.id === t.id)) { themeFilter = null; themeDim.filterAll(); }
+    else { themeFilter = { id: t.id, name: t.name, uids: new Set(t.uids) }; themeDim.filterFunction(function (u) { return themeFilter.uids.has(u); }); }
+    dc.redrawAll(); sync();
   }
   // First visit: a short tour (studio/guide.js), shown once per browser.
   function guide() {
@@ -685,7 +921,7 @@
   }
   function drawOthers(entry) {
     var O = entry.others, key = O.q.id + "_other";
-    var items = ndx.allFiltered().map(function (d) { return d.r.a[key]; }).filter(function (v) { return typeof v === "string" && v.trim(); });
+    var items = rowsExcept(entry).map(function (d) { return d.r.a[key]; }).filter(function (v) { return typeof v === "string" && v.trim(); });
     O.summary.textContent = "“Other” answers (" + items.length + ")";
     O.list.textContent = "";
     var counts = {};
@@ -694,7 +930,7 @@
   }
 
   function sizeEntry(entry) {
-    if (!entry.chart || entry.view === "table") return;
+    if (!entry.chart || (entry.view !== "bars" && entry.view !== "pie")) return;
     if (entry.view === "pie") {
       var pw = entry.pieBox.clientWidth, d = Math.max(140, Math.min(240, pw < 520 ? pw : pw * 0.45));
       entry.pieChart.width(d).height(d).radius(d / 2 - 4).innerRadius(d * 0.28);

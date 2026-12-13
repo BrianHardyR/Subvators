@@ -80,6 +80,17 @@ test("themes: answers are read on the server, grouped, mapped back to interviews
   const again = await (await post("ai/themes", { form: sample.id, question: textQ.id, version: 1, test: true })).json();
   assert.equal(again.cached, true); assert.equal(sent.length, calls, "no second AI call");
   assert.equal((await post("ai/themes", { form: sample.id, question: "gender", version: 1, test: true })).status, 400);
+  // Saved: the Insights data brings the grouping back (same version, test answers), and only there.
+  const d = await (await get("insights/data?form=" + sample.id + "&test=1&version=1")).json();
+  assert.equal(d.themes[textQ.id].themes.length, 2);
+  assert.ok(d.themes[textQ.id].savedAt);
+  assert.deepEqual((await (await get("insights/data?form=" + sample.id + "&version=1")).json()).themes, {}, "real answers don't show test themes");
+  assert.deepEqual((await (await get("insights/data?form=" + sample.id + "&test=1&version=all")).json()).themes, {}, "all versions is its own grouping");
+  // Regenerate: asks the AI again even though the answers haven't changed, and replaces the saved one.
+  reply = { themes: [{ name: "Music", description: "Music shows", items: [0, 1] }], note: null };
+  const fresh = await (await post("ai/themes", { form: sample.id, question: textQ.id, version: 1, test: true, fresh: true })).json();
+  assert.equal(fresh.cached, false); assert.equal(sent.length, calls + 1);
+  assert.equal((await (await get("insights/data?form=" + sample.id + "&test=1&version=1")).json()).themes[textQ.id].themes[0].name, "Music");
 });
 
 test("explain: only the results table is sent", async () => {

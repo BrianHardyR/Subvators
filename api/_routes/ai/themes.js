@@ -1,6 +1,8 @@
 // POST /api/ai/themes {form, question, version, test, other} - Claude groups written answers into themes.
 // The server reads the answers itself (consented answers only). other=true groups a choice question's
 // "Other, please specify" answers. Replies are cached, so asking again for the same answers is instant.
+// The latest grouping for each question (and version / test choice) is also saved under savedKey and sent
+// with the Insights data, so it stays on the page until someone regenerates it (fresh: true).
 import { createHash } from "node:crypto";
 import { aiRoute } from "../../_lib/ai-route.js";
 import { groupThemes } from "../../_lib/ai.js";
@@ -33,7 +35,7 @@ export async function POST(request) {
     const otherOf = other ? (q.options || []).map((o) => (o.label && o.label[main]) || o.id).join("; ") : null;
     const question = (q.text && q.text[main]) || qid;
     const cacheKey = createHash("sha256").update(JSON.stringify(["themes", question, otherOf, used.map((r) => r.t)])).digest("hex");
-    const cached = (await c.execute({ sql: "SELECT result FROM ai_cache WHERE key = ?", args: [cacheKey] })).rows[0];
+    const cached = body.fresh ? null : (await c.execute({ sql: "SELECT result FROM ai_cache WHERE key = ?", args: [cacheKey] })).rows[0];
     let result;
     if (cached) result = JSON.parse(cached.result);
     else {
@@ -42,9 +44,14 @@ export async function POST(request) {
       await c.execute({ sql: "INSERT OR REPLACE INTO ai_cache (key, kind, result, form_id) VALUES (?, 'themes', ?, ?)", args: [cacheKey, JSON.stringify(result), String(body.form || "") || null] });
       await log("AI grouped answers into themes", usage, { form, question: qid, answers: used.length });
     }
-    return json({
-      question: qid, other, total: rows.length, grouped: used.length, cached: Boolean(cached), note: result.note,
+    const out = {
+      question: qid, other, total: rows.length, grouped: used.length, cached: Boolean(cached), note: result.note, savedAt: new Date().toISOString(),
       themes: result.themes.map((t) => ({ name: t.name, description: t.description, uids: t.items.map((i) => used[i].uid), examples: t.items.slice(0, 3).map((i) => used[i].t) })),
-    });
+    };
+    await c.execute({ sql: "INSERT OR REPLACE INTO ai_cache (key, kind, result, form_id) VALUES (?, 'themes-saved', ?, ?)", args: [savedKey(form, key, test, all ? "all" : version), JSON.stringify(out), form] });
+    return json(out);
   });
 }
+
+// One saved grouping per form, question ("q3" or "q3_other"), test answers or real, and version (or "all").
+export const savedKey = (form, key, test, version) => ["themes-saved", form, key, test ? 1 : 0, version].join("|");
