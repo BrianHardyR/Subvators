@@ -14,7 +14,7 @@ export async function POST(request) {
   const action = String(body.action || "");
   const row = (await c.execute({ sql: "SELECT * FROM team_users WHERE email = ?", args: [email] })).rows[0];
   if (!row) return error(404, "No team member with that email.");
-  if (email === BREAKGLASS && action !== "disable" && action !== "enable") return error(400, "The break-glass admin is recovered from Vercel, not from here.");
+  if (email === BREAKGLASS && action !== "disable" && action !== "enable") return error(400, "The setup account can only be switched on or off here. Its password is changed in the website's settings.");
   if (email === user.email && action !== "reset") return error(400, "You can't change your own access. Ask another admin.");
   const stamp = "updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
   let temp = null;

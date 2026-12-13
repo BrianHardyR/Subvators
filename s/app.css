@@ -52,3 +52,8 @@ textarea { min-height: 140px; resize: vertical; }
 .langs { display: flex; flex-wrap: wrap; gap: 8px; }
 .langs .choice { width: auto; min-height: 44px; }
 @media (min-width: 420px) { .scores { grid-template-columns: repeat(11, minmax(0, 1fr)); } .scores .choice { min-height: 48px; font-size: 15px; } }
+
+/* First-visit "how this works" card on the start screen */
+.howto { border: 1px solid var(--line); border-left: 4px solid var(--gold); border-radius: var(--radius); padding: 14px 16px 6px; background: var(--white); }
+.howto h2 { font: 600 17px var(--sans); margin: 0 0 6px; }
+.howto ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--ink); }

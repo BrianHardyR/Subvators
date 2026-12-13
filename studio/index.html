@@ -20,7 +20,12 @@
       <!-- Sign in -->
       <section class="panel" id="view-login" hidden>
         <h1>Sign in</h1>
-        <p class="lead">For the Subvators team. First time here? Use the name <strong>breakglass</strong> and the break-glass password set in Vercel.</p>
+        <p class="lead">For the Subvators team. Sign in with your email and the password your admin gave you.</p>
+        <details class="firsttime">
+          <summary>Setting up Studio for the first time?</summary>
+          <p>Type <strong>breakglass</strong> in the Email box and use the setup password chosen when the website was put online. You'll pick your own password straight away, then you can add your team from the Team tab.</p>
+          <p>Forgot your password? Ask an admin on your team to give you a new temporary one.</p>
+        </details>
         <form id="form-login" novalidate>
           <label for="login-email">Email</label>
           <input id="login-email" name="email" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
@@ -120,6 +125,7 @@
               <button class="button outline" type="button" id="change-password">Change your password</button>
               <button class="button outline" type="button" id="signout">Sign out</button>
             </div>
+            <button class="link guidebtn" type="button" id="replay-guides">Show the guides again</button>
           </section>
           <section class="panel" id="team-panel" hidden>
             <h2>Team</h2>
@@ -138,8 +144,8 @@
           <section class="panel">
             <h2>Connections</h2>
             <ul class="checks">
-              <li><span>Database</span><strong id="check-db">Checking…</strong></li>
-              <li><span>AI drafting (Claude)</span><strong id="check-ai">Checking…</strong></li>
+              <li><span>Saving answers and forms</span><strong id="check-db">Checking…</strong></li>
+              <li><span>AI help (drafting, translation, summaries)</span><strong id="check-ai">Checking…</strong></li>
             </ul>
           </section>
           </div>
@@ -193,6 +199,7 @@
 
     </main>
 
+    <script src="/studio/guide.js"></script>
     <script src="/studio/editor.js"></script>
     <script src="/studio/studio.js"></script>
   </body>

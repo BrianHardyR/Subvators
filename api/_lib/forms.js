@@ -14,7 +14,7 @@ export function checkDefinition(def) {
   const warnings = [];
   const err = (m) => errors.push(m);
   if (!def || typeof def !== "object") return { errors: ["The form is empty."], warnings };
-  if (!FORM_ID.test(def.id || "")) err("Form id must be 3 to 64 lowercase letters, numbers or hyphens.");
+  if (!FORM_ID.test(def.id || "")) err("The link name must be 3 to 64 lowercase letters, numbers or hyphens.");
   if (def.mode !== "interviewer" && def.mode !== "self") err('Mode must be "interviewer" or "self".');
   const langs = Array.isArray(def.languages) && def.languages.length ? def.languages : null;
   if (!langs) err("List at least one language; the first is the default.");
@@ -31,8 +31,8 @@ export function checkDefinition(def) {
   def.questions.forEach((q, i) => {
     const where = `Question ${i + 1}${q && q.id ? ` (${q.id})` : ""}`;
     if (!q || typeof q !== "object") return err(`${where} is empty.`);
-    if (!ID.test(q.id || "")) err(`${where}: id must start with a letter and use only lowercase letters, numbers and _.`);
-    else if (seen.has(q.id)) err(`${where}: id "${q.id}" is used twice.`);
+    if (!ID.test(q.id || "")) err(`${where}: the short name must start with a letter and use only lowercase letters, numbers and _.`);
+    else if (seen.has(q.id)) err(`${where}: the short name "${q.id}" is used by another question too.`);
     if (!TYPES.includes(q.type)) err(`${where}: type must be one of ${TYPES.join(", ")}.`);
     text(q.text, where);
     if (q.role && !ROLES.includes(q.role)) err(`${where}: role must be one of ${ROLES.join(", ")}.`);
@@ -42,8 +42,8 @@ export function checkDefinition(def) {
       else {
         const ids = new Set();
         q.options.forEach((o, j) => {
-          if (!o || !ID.test(o.id || "")) err(`${where}, option ${j + 1}: id must start with a letter and use lowercase letters, numbers and _.`);
-          else if (ids.has(o.id)) err(`${where}: option id "${o.id}" is used twice.`);
+          if (!o || !ID.test(o.id || "")) err(`${where}, option ${j + 1}: its short name must start with a letter and use lowercase letters, numbers and _.`);
+          else if (ids.has(o.id)) err(`${where}: two answer options share the short name "${o.id}".`);
           else ids.add(o.id);
           text(o && o.label, `${where}, option ${j + 1}`);
         });

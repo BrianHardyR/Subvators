@@ -126,7 +126,7 @@
     root.append(
       el("h1", { text: "New form" }),
       el("section", { class: "panel" }, [
-        field("Form id", id, "Short and permanent; it becomes the form's link."),
+        field("Link name", id, "Short and can't be changed later. It becomes the end of the form's web address."),
         field("Who fills it in", mode),
         field("What is the survey?", brief, "A short description, or the full questionnaire pasted in. AI keeps existing questions and flags problems rather than rewriting them."),
         field("Or attach the questionnaire as a PDF", pdf),
@@ -135,6 +135,12 @@
       ])
     );
     id.focus();
+    if (window.SVGuide) window.SVGuide.run("new-form", [
+      { target: id.parentNode, title: "Name the link", text: "A short name like “radio-listeners-2027”. It becomes the end of the form's web address, so it can't be changed later." },
+      { target: mode.parentNode, title: "Who fills it in", text: "Interviewer-led forms are read out by enumerators who sign in with a code. Self-completed forms are filled in by people on their own phones." },
+      { target: brief.parentNode, title: "Let AI do the first draft", text: "Describe the survey or paste your questionnaire. AI drafts the questions and leaves short comments where it made a choice. You check and edit everything before anyone sees it." },
+      { target: blank, title: "Or start blank", text: "Prefer to write it yourself? Start blank and add questions one by one." },
+    ], { label: "New form guide" });
   }
 
   function readBase64(file) {
@@ -154,7 +160,7 @@
     // Header and status
     root.append(
       el("h1", { text: (def.title && def.title[main()]) || def.id }),
-      el("p", { class: "lead", text: "/s/" + def.id + (st.version ? " · version " + st.version + (st.status === "published" ? " (live; saving makes a new draft version)" : " (draft)") : " · not saved yet") })
+      el("p", { class: "lead", text: location.host + "/s/" + def.id + (st.version ? " · version " + st.version + (st.status === "published" ? " (live; saving makes a new draft version)" : " (draft)") : " · not saved yet") })
     );
 
     // AI comments: a short summary here; the comments sit beside their questions.
@@ -198,6 +204,7 @@
       if (st.status !== "published") bar.append(el("button", { type: "button", class: "button outline", "aria-label": "Publish version " + st.version, on: { click: function (e) { publish(e.currentTarget, false); } } }, [el("span", {}, [document.createTextNode("Publish "), el("span", { class: "long", text: "version " }), el("span", { class: "short", text: "v" }), document.createTextNode(String(st.version))])]));
     }
     bar.append(el("p", { id: "ed-status", class: "ed-status", role: "status" }));
+    setTimeout(editorGuide, 0);
     root.append(bar);
   }
 
@@ -407,7 +414,7 @@
       card.append(el("div", { class: "grid2" }, [field("Lowest allowed", min), field("Highest allowed", max)]));
     }
 
-    var more = el("details", { class: "more" }, [el("summary", { text: "More: note, conditions, id" })]);
+    var more = el("details", { class: "more" }, [el("summary", { text: "More: note, when to show it, short name" })]);
     more.append(field("Note for the enumerator (optional)", textInput(q, "note", { optional: true, create: true })));
     more.append(showIfField(q, i));
     if (q.type === "consent" || q.type === "one" || q.type === "scale") {
@@ -428,7 +435,7 @@
       (st.notes || []).forEach(function (n) { if (n.question === q.id) n.question = next; });
       q.id = next; changed(); render();
     });
-    more.append(field("Question id", qid, "Used in results and downloads. Change it before answers come in."));
+    more.append(field("Short name", qid, "Labels this question in results and downloads, for example “age_group”. Change it before answers come in."));
     if (q.showIf || q.note || q.endIf) more.open = q.type !== "consent";
     card.append(more);
     return card;
@@ -510,7 +517,7 @@
       changed(); render();
       var cards = root.querySelectorAll(".qcard"); cards[cards.length - 1].querySelector("textarea").focus();
     } } });
-    return el("section", { class: "panel" }, [el("h2", { text: "Add a question" }), field("Add a question about…", ask), err, el("div", { class: "row" }, [ai, blank])]);
+    return el("section", { class: "panel addq" }, [el("h2", { text: "Add a question" }), field("Add a question about…", ask), err, el("div", { class: "row" }, [ai, blank])]);
   }
 
   // ---------- saving and publishing ----------
@@ -536,7 +543,7 @@
     try {
       await api("/api/forms/publish", { id: st.def.id, version: st.version, override: override });
       st.status = "published"; render();
-      status("Published. The form is live at /s/" + st.def.id + ".", "ok");
+      status("Published. The form is live at " + location.host + "/s/" + st.def.id + ".", "ok");
     } catch (e) {
       busy(button, false);
       if (e.status === 409 && !override) {
@@ -553,6 +560,16 @@
     onClose(id);
   }
   window.addEventListener("beforeunload", function (e) { if (st && st.dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+  function editorGuide() {
+    if (!window.SVGuide || !root || !root.isConnected || root.closest("[hidden]")) return;
+    window.SVGuide.run("editor", [
+      { target: function () { return root.querySelector(".cbar"); }, title: "AI comments", text: "Where AI made a choice or spotted a problem, it leaves a short comment beside that question. Resolve each one once you've read it." },
+      { target: function () { return root.querySelector(".questions .qcard"); }, title: "Questions", text: "Change the wording, answer options and whether a question is required. Use the arrows to reorder. Under “More” you can show a question only to people it applies to." },
+      { target: function () { return root.querySelector(".addq"); }, title: "Add a question", text: "Pick a type, or describe the question in a few words and let AI write it." },
+      { target: function () { return root.querySelector(".bar"); }, title: "Save, test, publish", text: "Save your work as a draft, try it on your own phone, then publish when it's ready. Changing a live form saves a new version, so answers already collected stay matched to the questions people saw." },
+    ], { label: "Editor guide" });
+  }
 
   window.SVEditor = {
     init: function (el_, hooks) { root = el_; onClose = hooks.close; onSaved = hooks.saved; },

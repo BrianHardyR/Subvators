@@ -147,6 +147,7 @@
       form.intro ? el("p", { class: "muted", text: tr(form.intro) }) : null,
       who && who.name ? el("p", { class: "muted", text: "Enumerator: " + who.name }) : null,
       langPicker(),
+      firstTime(),
       el("button", { type: "button", class: "button", text: state ? "Continue the interview" : (form.mode === "interviewer" ? "Start an interview" : "Start"), on: { click: begin } }),
       state ? el("button", { type: "button", class: "link", text: "Discard it and start again", on: { click: function () { state = null; store(draftKey()); begin(); } } }) : null,
       queueBox,
@@ -154,6 +155,20 @@
       who && who.name ? el("button", { type: "button", class: "link", text: "Not " + who.name + "? Sign out this phone", on: { click: function () { store(tokenKey()); home(); } } }) : null
     );
     refreshQueue();
+  }
+
+  // A short "how this works" card the first time this phone opens any form. "Got it" hides it for good.
+  function firstTime() {
+    if (load("sv-howto")) return null;
+    var steps = form.mode === "interviewer"
+      ? ["Choose the language, then tap “Start an interview”.", "Read each question aloud and tap the answer given. “Back” fixes a mistake.", "Answers are saved on this phone and sent by themselves when there is signal, so you can keep working offline."]
+      : ["It takes a few minutes. Tap an answer, then “Next”.", "“Back” lets you change an answer, and you can stop at any time.", "If you're interrupted, your answers stay on this phone until you come back."];
+    var box = el("section", { class: "howto", "aria-label": "How this works" }, [
+      el("h2", { text: "How this works" }),
+      el("ol", {}, steps.map(function (t) { return el("li", { text: t }); })),
+      el("button", { type: "button", class: "link", text: "Got it", on: { click: function () { store("sv-howto", 1); box.remove(); } } }),
+    ]);
+    return box;
   }
 
   // Safari can delete a website's saved data after about 7 days without a visit, which could include

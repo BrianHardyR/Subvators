@@ -87,19 +87,45 @@
     $("hello").textContent = "Hello, " + user.name.split(" ")[0];
     var initials = user.name.split(/\s+/).map(function (w) { return w[0] || ""; }).join("").slice(0, 2).toUpperCase();
     $("avatar").textContent = initials || "?";
-    $("you").textContent = user.name + (user.email === "breakglass" ? " · recovery account" : " · " + user.email) + (user.role === "admin" ? " · admin" : "");
+    $("you").textContent = user.name + (user.email === "breakglass" ? " · setup account" : " · " + user.email) + (user.role === "admin" ? " · admin" : "");
     show("view-home");
     $("team-panel").hidden = user.role !== "admin";
     if (user.role === "admin") loadTeam();
     checkConnections();
-    refresh();
+    refresh().then(homeGuide);
     openTab(location.hash);
+  }
+
+  // ---------- first-time guides (studio/guide.js) ----------
+  function homeGuide(force) {
+    if (!window.SVGuide || $("view-home").hidden || $("pane-home").hidden) return;
+    var setup = me && me.email === "breakglass";
+    var steps = [
+      { title: "Welcome to Studio", text: "This is where the team makes survey forms, sends them out and sees the results. This short tour shows you around; it takes under a minute." },
+      { target: "#open-search", title: "Search everything", text: "Find a form, a question, a team member, or what people wrote in their answers. It understands meaning, so searching “radio reception” also finds “signal problems”." },
+      { target: ".a-recent", title: "Your campaigns", text: "The forms worked on most recently. Tap one to see how many answers came in, share its link or give enumerators their codes." },
+      { target: ".a-tiles", title: "Make and run", text: "Start a form from scratch, let AI draft one from your notes or a PDF, look after enumerators, or open the results." },
+      { target: '.tabbar a[data-tab="forms"]', title: "Forms", text: "Every form in one list, with its status: draft, live or closed." },
+      { target: '.tabbar a[data-tab="insights"]', title: "Insights", text: "Charts for each form. Tap any chart to filter all the others, for example to see only women in Kakuma." },
+      setup
+        ? { target: '.tabbar a[data-tab="team"]', title: "Add your team first", text: "You're using the setup account. Open Team to add each person with their own email; they get a temporary password and choose their own when they first sign in." }
+        : { target: '.tabbar a[data-tab="team"]', title: "Team and settings", text: "Your account and password. Admins add and manage the team here. You can replay these guides from here too." },
+    ];
+    window.SVGuide.run("home", steps, { force: force, label: "Studio tour", doneLabel: "Start using Studio" });
+  }
+  function formGuide(f) {
+    if (!window.SVGuide) return;
+    window.SVGuide.run("form-page", [
+      { target: ".fhead", title: "This form's page", text: "Its status and how many answers have come in. Everything to do with this one form starts here." },
+      { target: "#form-detail .actions", title: "What you can do", text: "Edit the questions, try the form on your own phone (answers you give while trying it are kept apart from real results), publish it, share the link and open its Insights." },
+      { target: "#form-detail .enumerators", title: "Enumerators", text: "Give each interviewer a code. They type it once on their phone, and can then work offline. You can withdraw a code at any time." },
+    ], { label: "Form page guide" });
   }
 
   async function showSetupProblems() {
     try {
       var h = await (await fetch("/api/health")).json();
-      if (h.problems && h.problems.length) { $("login-error").textContent = "Setup needed: " + h.problems.join(" "); $("login-error").hidden = false; }
+      if (h.problems && h.problems.length) { $("login-error").textContent = "Studio isn't fully set up yet, so signing in may not work. Ask whoever manages the website to check its settings (details are on the Team tab once someone can sign in)."; $("login-error").hidden = false; }
     } catch (e) { /* offline */ }
   }
 
@@ -126,6 +152,7 @@
   }
   $("reset-cancel").addEventListener("click", function () { $("form-reset").reset(); $("reset-error").hidden = true; show("view-home"); });
   $("change-password").addEventListener("click", function () { showReset(true); });
+  $("replay-guides").addEventListener("click", function () { window.SVGuide.resetAll(); go("#home"); setTimeout(function () { homeGuide(true); }, 300); });
 
   $("form-reset").addEventListener("submit", async function (e) {
     e.preventDefault(); $("reset-error").hidden = true;
@@ -138,7 +165,7 @@
 
   $("signout").addEventListener("click", async function () {
     try { await api("/api/auth/logout", {}); } catch (e) { /* signed out anyway */ }
-    $("temp-panel").hidden = true; $("code-panel").hidden = true; closeSearch();
+    $("temp-panel").hidden = true; $("code-panel").hidden = true; closeSearch(); if (window.SVGuide) window.SVGuide.stop();
     window.SVEditor.reset(); editorHash = null; route(null);
   });
 
@@ -153,6 +180,7 @@
       window.SVEditor.reset(); editorHash = null;
     }
     if (h !== "forms") formsFilter = null;
+    if (window.SVGuide) window.SVGuide.stop();
     document.querySelectorAll("#view-home .pane").forEach(function (p) { p.hidden = p.id !== pane; });
     var tab = $(pane).dataset.tab;
     document.querySelectorAll(".tabbar a").forEach(function (a) {
@@ -368,6 +396,7 @@
       box.append(sect);
       loadEnumerators(f, sect, oops);
     }
+    setTimeout(function () { if (!$("pane-form").hidden) formGuide(f); }, 0);
   }
 
   async function publish(f, override, oops) {
@@ -449,15 +478,20 @@
   }
 
   // ---------- team ----------
-  function mark(id, ok, text) { $(id).textContent = text; $(id).className = ok ? "ok" : "bad"; }
+  // Plain status for everyone; the technical reason sits behind "Details" for whoever manages the website.
+  function mark(id, ok, text, detail) {
+    var n = $(id); n.textContent = text; n.className = ok ? "ok" : "bad";
+    var li = n.parentNode, old = li.querySelector("details"); if (old) old.remove();
+    if (detail) li.append(el("details", { class: "techdetail" }, [el("summary", null, "Details for the website manager"), el("p", null, detail)]));
+  }
 
   async function checkConnections() {
     try {
       var h = await (await fetch("/api/health")).json();
-      mark("check-db", h.ok, h.ok ? "Connected" : (h.problems || []).join(" ") || "Not reachable");
-    } catch (e) { mark("check-db", false, "Not reachable"); }
-    try { var a = await api("/api/ai/status"); mark("check-ai", a.ok, a.ok ? "Connected" : a.reason); }
-    catch (e) { mark("check-ai", false, e.message); }
+      mark("check-db", h.ok, h.ok ? "Working" : "Not working", h.ok ? "" : (h.problems || []).join(" "));
+    } catch (e) { mark("check-db", false, "Can't check while offline"); }
+    try { var a = await api("/api/ai/status"); mark("check-ai", a.ok, a.ok ? "Working" : "Not working", a.ok ? "" : a.reason); }
+    catch (e) { mark("check-ai", false, "Not working", e.message); }
   }
 
   function showTemp(name, value) {
@@ -483,7 +517,7 @@
       var li = document.createElement("li");
       li.id = "member-" + m.email.replace(/[^a-z0-9]/gi, "-");
       var who = el("div", "who");
-      who.append(el("strong", null, m.name), el("span", null, m.breakglass ? "Recovery account" : m.email));
+      who.append(el("strong", null, m.name), el("span", null, m.breakglass ? "Setup account (for getting back in)" : m.email));
       var tags = [];
       if (m.role === "admin") tags.push("Admin");
       if (m.mustReset) tags.push("Must set password");
@@ -564,7 +598,7 @@
       items.push({ kind: "forms", icon: f.mode === "interviewer" ? "team" : "forms", title: f.title, sub: "Form · " + st.text + " · " + plural(f.responses, "answer", "answers"), words: f.title + " " + f.id + " " + f.mode + " form survey", run: function () { closeSearch(); go("#form/" + encodeURIComponent(f.id)); } });
     });
     members.forEach(function (m) {
-      items.push({ kind: "team", icon: "person", title: m.name, sub: "Team · " + (m.role === "admin" ? "admin" : "member") + (m.disabled ? " · disabled" : ""), words: m.name + " " + (m.breakglass ? "recovery" : m.email) + " team member person", run: function () { closeSearch(); go("#team"); setTimeout(function () { var n = $("member-" + m.email.replace(/[^a-z0-9]/gi, "-")); if (n) n.scrollIntoView({ block: "center" }); }, 50); } });
+      items.push({ kind: "team", icon: "person", title: m.name, sub: "Team · " + (m.role === "admin" ? "admin" : "member") + (m.disabled ? " · disabled" : ""), words: m.name + " " + (m.breakglass ? "setup account breakglass" : m.email) + " team member person", run: function () { closeSearch(); go("#team"); setTimeout(function () { var n = $("member-" + m.email.replace(/[^a-z0-9]/gi, "-")); if (n) n.scrollIntoView({ block: "center" }); }, 50); } });
     });
     items = items.concat(commands());
     return items.map(function (it) {

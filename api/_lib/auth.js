@@ -78,7 +78,7 @@ export function passwordProblem(next, { current, email } = {}) {
   if (/^(.)\1+$/.test(p) || COMMON.some((w) => p.toLowerCase().replace(/[^a-z0-9]/g, "").startsWith(w))) return "That password is too easy to guess. A short sentence works well.";
   if (current && p === current) return "Choose a password different from the current one.";
   if (email && p.toLowerCase().includes(String(email).toLowerCase().split("@")[0])) return "Don't include your name or email in the password.";
-  if (process.env.BREAKGLASS_PASSWORD && p === process.env.BREAKGLASS_PASSWORD) return "Don't reuse the break-glass password from Vercel.";
+  if (process.env.BREAKGLASS_PASSWORD && p === process.env.BREAKGLASS_PASSWORD) return "Choose a password that's different from the setup password.";
   return null;
 }
 

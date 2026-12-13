@@ -86,7 +86,7 @@
       el("p", { class: "lead", text: (D.form.mode === "interviewer" ? "Interviewer-led" : "Self-completed") + " · /s/" + D.form.id + (D.form.status === "published" ? "" : " · not published yet") }),
       el("div", { class: "controls" }, [version, test]),
       D.test ? el("p", { class: "note", text: "Showing test answers from team members trying the form. They are never mixed with real results." }) : null,
-      D.allVersions ? el("p", { class: "note", text: "Answers from all versions are shown together, matched by question id, using version " + D.version + "'s wording. If a question's wording or answers changed between versions, look at versions separately." }) : null
+      D.allVersions ? el("p", { class: "note", text: "Answers from all versions are shown together, question by question, using version " + D.version + "'s wording. If a question's wording or answers changed between versions, look at versions separately." }) : null
 
     ].filter(Boolean));
     app.append(progressPanel());
@@ -248,6 +248,7 @@
       if (q.type === "score") return addScore(grid, q, tag);
       addAnswers(grid, q, tag);
     });
+    setTimeout(guide, 400);
 
     dc.chartRegistry.list().forEach(function (c) { c.on("filtered.sync", sync); });
     var ro = new ResizeObserver(function () { clearTimeout(ro.t); ro.t = setTimeout(size, 120); });
@@ -477,6 +478,17 @@
     });
     document.getElementById("clear").disabled = !any;
     window.SVAnalysis.update();
+  }
+  // First visit: a short tour (studio/guide.js), shown once per browser.
+  function guide() {
+    if (!window.SVGuide) return;
+    window.SVGuide.run("insights", [
+      { title: "Welcome to Insights", text: "This page turns a form's answers into charts. Nothing here changes the answers, so explore freely." },
+      { target: "#app .controls", title: "Which answers", text: "Pick a version of the form, or look at the test answers your team gave while trying it. Test answers are never mixed with real ones." },
+      { target: "#app .filterbar", title: "Tap to filter", text: "Tap any bar, for example “Women”, and every chart updates to show only those people. Your filters appear here; “Clear filters” starts over." },
+      { target: "#app .segtabs", title: "Three ways to look", text: "Charts shows every question. What's related finds questions whose answers tend to go together. Models looks at several questions at once." },
+      { target: function () { var b = document.querySelector("#cards .card .bd"); return b ? b.closest(".card") : document.querySelector("#cards .card"); }, title: "One card per question", text: "Each card shows a question's answers with the numbers underneath. “Break down by” splits them by another question, such as age group or camp." },
+    ], { label: "Insights tour", doneLabel: "Start exploring" });
   }
   function short(s) { s = String(s || ""); return s.length > 32 ? s.slice(0, 30) + "…" : s; }
   function chip(text, onRemove) { return el("button", { type: "button", class: "fchip", "aria-label": "Remove filter " + text, on: { click: onRemove } }, [el("span", { text: text }), el("span", { "aria-hidden": "true", text: " ✕" })]); }

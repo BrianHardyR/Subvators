@@ -392,7 +392,7 @@
     var explainBox = X.el("div", { class: "explain" });
     var ex = X.el("button", { type: "button", class: "button outline", text: "Explain these results in plain words (AI)" });
     ex.addEventListener("click", function () {
-      ex.disabled = true; ex.textContent = "Asking Claude…";
+      ex.disabled = true; ex.textContent = "Asking the AI…";
       X.api("/api/ai/explain", { model: lastModel }).then(function (r) {
         explainBox.textContent = "";
         explainBox.append(X.el("h3", { text: "In plain words" }), X.el("p", { text: r.summary }));
@@ -401,14 +401,14 @@
         explainBox.append(X.el("p", { class: "hint", text: "Written by AI from the table above. Check it against the numbers before sharing." }));
       }).catch(function (e) { ex.disabled = false; ex.textContent = "Explain these results in plain words (AI)"; explainBox.append(X.el("p", { class: "error", text: e.message })); });
     });
-    out.append(X.el("div", { class: "row" }, [ex]), X.el("p", { class: "hint", text: "Only this results table is sent to Claude, never the answers." }), explainBox);
+    out.append(X.el("div", { class: "row" }, [ex]), X.el("p", { class: "hint", text: "Only this results table is sent to the AI, never anyone's answers." }), explainBox);
   }
 
   // ---------- AI themes for written answers ----------
   function themesButton(entry, q, other) {
     var box = X.el("div", { class: "themes" });
     var b = X.el("button", { type: "button", class: "button outline small", text: "Group into themes (AI)" });
-    var note = X.el("p", { class: "hint", text: "Sends these written answers (up to the latest 400) to Claude to group. No names are sent." });
+    var note = X.el("p", { class: "hint", text: "Sends these written answers (up to the latest 400) to the AI to group. No names are sent." });
     b.addEventListener("click", function () {
       b.disabled = true; b.textContent = "Grouping…";
       X.api("/api/ai/themes", { form: X.D.form.id, question: q.id, version: X.D.allVersions ? "all" : X.D.version, test: X.D.test, other: other }).then(function (r) {

@@ -16,7 +16,9 @@ const dummyHash = () => (dummy ||= hashPassword(randomBytes(18).toString("base64
 export async function POST(request) {
   try { return await signIn(request); } catch (err) {
     console.error("sign-in failed", err);
-    return error(500, explainCrash(err));
+    // The technical reason goes to the logs and /api/health; people signing in get plain words.
+    console.error("setup:", explainCrash(err));
+    return error(500, "Studio couldn't sign you in just now. Try again in a minute. If it keeps happening, ask whoever manages the website to check its settings.");
   }
 }
 

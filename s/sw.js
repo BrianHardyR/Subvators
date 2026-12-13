@@ -1,5 +1,5 @@
 // Keeps the form usable without signal: the app files are cached, and so is each form once opened.
-const CACHE = "sv-forms-v3";
+const CACHE = "sv-forms-v4";
 const SHELL = ["/s", "/s/app.css", "/s/app.js", "/s/manifest.webmanifest", "/fonts/fonts.css", "/images/logo.PNG", "/favicon.ico"];
 
 self.addEventListener("install", (e) => {

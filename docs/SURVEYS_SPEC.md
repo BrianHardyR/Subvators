@@ -71,6 +71,19 @@ Vercel Blob is no longer needed.
   the Studio brand. On pages below a tab (a form, the editor, a dashboard) the brand
   is replaced by a round back button with the parent's name ("‹ Forms", "‹ Form",
   "‹ Insights"). The account button is always on the right.
+- **First-time guides** (`studio/guide.js`). A short tour, one step at a time, points at
+  each part of the page the first time someone sees it: Studio Home (with an "add your
+  team first" step for the setup account), a form's page, New form, the editor and
+  Insights. Each shows once per browser (kept in localStorage; a private window shows
+  it again). "Show the guides again" on the Team tab replays them. The phone form shows
+  a one-time "How this works" card on its start screen, worded for enumerators or for
+  people filling it in themselves.
+- **Plain wording.** Nothing a person sees names the hosting, database or AI vendor,
+  or setting names. The sign-in page explains the first sign-in under "Setting up
+  Studio for the first time?"; the break-glass account is called the "setup account".
+  Technical reasons (missing settings and the like) appear only behind "Details for
+  the website manager" on the Team tab, in the server logs and at `/api/health`.
+  Ids are "link name" (forms) and "short name" (questions and answers).
 - **Editor** (`#new`, `#edit/<id>`) opens inside the app, so the tab bar stays. Save,
   Test and Publish sit in a floating card just above the tab bar. Leaving with
   unsaved changes, by any route, asks first.
