@@ -33,6 +33,17 @@ export function databaseId(env = process.env) {
   return createHash("sha256").update("db:" + where).digest("hex").slice(0, 8);
 }
 
+// Where the database is: the region in its Turso address ("aws-eu-west-1" is Ireland). Only the region
+// part is returned, never the address or token. Older Turso addresses carry no region.
+export function databaseRegion(env = process.env) {
+  const t = tursoSettings(env);
+  if (!t) return "local file";
+  let host = "";
+  try { host = new URL(t.url).host; } catch { return "unknown"; }
+  const m = host.match(/\.((?:aws|gcp|azure)-[a-z0-9-]+)\.turso\.io$/);
+  return m ? m[1] : "not in the address";
+}
+
 // The live site's database. The Turso integration can hand each deployment a new, empty database;
 // production refuses any database other than this one (at build time and on every request), so an
 // update can never point the site at an empty database. To move the site to another database on
