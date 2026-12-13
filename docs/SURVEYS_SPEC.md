@@ -78,6 +78,10 @@ Vercel Blob is no longer needed.
   it again). "Show the guides again" on the Team tab replays them. The phone form shows
   a one-time "How this works" card on its start screen, worded for enumerators or for
   people filling it in themselves.
+- **Search in the nav bar.** The nav bar (bottom on phones, side rail on laptops) has
+  Search as its fifth item on every Studio screen, so it is one tap away; "/" opens it
+  too. In Insights the same item (and "/") opens Studio with the search sheet on top
+  (`/studio#search`).
 - **Modals, never browser pop-ups** (`studio/dialog.js`, shared with Insights). Every
   confirm, question and error notice opens in a page-styled modal (`<dialog>`, so focus
   stays inside and Escape or a tap outside cancels). Destructive ones are burgundy and

@@ -49,6 +49,10 @@
   function keepsOrder(q) { return q.type === "scale" || q.type === "consent" || q.role === "age" || q.role === "place" || (q.options || []).length <= 4; }
 
   // A thin line under the app bar once the page has scrolled.
+  // "/" opens search, as in Studio (search lives there).
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "/" && !e.ctrlKey && !e.metaKey && !/input|textarea|select/i.test(document.activeElement.tagName) && !document.querySelector("dialog[open]")) { e.preventDefault(); location.href = "/studio#search"; }
+  });
   window.addEventListener("scroll", function () { document.body.classList.toggle("scrolled", window.scrollY > 4); }, { passive: true });
   // Initials in the app header, as in Studio.
   api("/api/auth/me").then(function (u) {

@@ -112,3 +112,13 @@ test("Studio, Insights and the phone form ask with our own modals, never the bro
     assert.match(html, /\/studio\/dialog\.js/, page + " loads the modal helper");
   }
 });
+
+test("Search is in the nav bar on every Studio and Insights screen", () => {
+  const studio = readFileSync(new URL("../studio/index.html", import.meta.url), "utf8");
+  const nav = (html) => (/<nav class="tabbar"[\s\S]*?<\/nav>/.exec(html) || [""])[0];
+  assert.match(nav(studio), /id="nav-search"/);
+  assert.match(nav(readFileSync(new URL("../insights/index.html", import.meta.url), "utf8")), /href="\/studio#search"/);
+  const js = readFileSync(new URL("../studio/studio.js", import.meta.url), "utf8");
+  assert.match(js, /\$\("nav-search"\)\.addEventListener\("click"/);
+  assert.match(js, /location\.hash === "#search"/);
+});

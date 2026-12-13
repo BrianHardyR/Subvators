@@ -101,7 +101,9 @@
     }
     checkConnections();
     homeReady.then(function () { homeGuide(); });
-    openTab(location.hash);
+    // Insights' Search button links to /studio#search: open Home with the search sheet on top.
+    if (location.hash === "#search") { history.replaceState(null, "", location.pathname + location.search + "#home"); openTab("#home"); openSearch(""); }
+    else openTab(location.hash);
   }
 
   // ---------- first-time guides (studio/guide.js) ----------
@@ -869,6 +871,7 @@
     if (lastFocus && lastFocus.focus) lastFocus.focus();
   }
   $("open-search").addEventListener("click", function () { openSearch(""); });
+  $("nav-search").addEventListener("click", function () { openSearch(""); }); // in the nav bar, so search is one tap away on every screen
   $("search-close").addEventListener("click", closeSearch);
   $("search").addEventListener("keydown", function (e) { if (e.key === "Escape") closeSearch(); });
   $("search").addEventListener("click", function (e) { if (e.target === this) closeSearch(); });
@@ -883,7 +886,7 @@
   });
   // "/" opens search on a laptop, as in most apps.
   document.addEventListener("keydown", function (e) {
-    if (e.key === "/" && !$("view-home").hidden && $("search").hidden && !/input|textarea|select/i.test(document.activeElement.tagName)) { e.preventDefault(); openSearch(""); }
+    if (e.key === "/" && !$("view-home").hidden && $("search").hidden && !document.querySelector("dialog[open]") && !/input|textarea|select/i.test(document.activeElement.tagName)) { e.preventDefault(); openSearch(""); }
   });
 
   renderRecentSearches();
