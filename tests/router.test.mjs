@@ -2,7 +2,7 @@
 // folders starting with "_" is one function. Everything goes through api/router.js.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 process.env.SESSION_SECRET ||= "test-secret-that-is-long-enough-1234567890";
@@ -86,4 +86,17 @@ test("production refuses any database but the live one, so an update can't point
   assert.match(LIVE_DATABASE_ID, /^[0-9a-f]{8}$/);
   const pkg = JSON.parse((await import("node:fs")).readFileSync(new URL("../package.json", import.meta.url)));
   assert.equal(pkg.scripts["vercel-build"], "node api/_lib/deploy-guard.mjs", "Vercel runs the database check before every deployment");
+});
+
+test("TanStack Query is the one data layer: vendored, loaded before the code that uses it, and kept offline", () => {
+  const lib = readFileSync("vendor/tanstack-query-core.min.js", "utf8");
+  assert.match(lib, /^\/\*! @tanstack\/query-core 5\.108\.7 \| MIT/);
+  assert.ok(existsSync("vendor/tanstack-query-core.LICENSE"));
+  for (const [page, user] of [["studio/index.html", "/studio/data.js"], ["insights/index.html", "/studio/data.js"], ["s/index.html", "/s/app.js"]]) {
+    const html = readFileSync(page, "utf8");
+    const at = html.indexOf('src="/vendor/tanstack-query-core.min.js"');
+    assert.ok(at > 0 && at < html.indexOf(`src="${user}"`), `${page} loads TanStack before ${user}`);
+  }
+  assert.match(readFileSync("s/sw.js", "utf8"), /"\/vendor\/tanstack-query-core\.min\.js"/, "the phone keeps the library for offline use");
+  for (const f of ["studio/studio.js", "studio/editor.js", "insights/insights.js"]) assert.ok(!/fetch\(\s*path/.test(readFileSync(f, "utf8")), `${f} goes through studio/data.js`);
 });

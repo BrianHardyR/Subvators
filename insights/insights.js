@@ -28,9 +28,10 @@
   function tr(t) { return t ? t[main()] || "" : ""; }
   function pct(v, base) { return base ? Math.round((v / base) * 100) + "%" : "0%"; }
   function fmtDate(iso) { return iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "never"; }
+  // Through the shared data layer (studio/data.js). AI requests change nothing stored, so they leave the cache alone.
   function api(path, body) {
-    return window.SVBusy.track(fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin" } : { credentials: "same-origin" }))
-      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw Object.assign(new Error(d.error || "Something went wrong."), { status: r.status }); return d; }); });
+    if (!body) return window.SVData.get(path);
+    return window.SVData.send(path, body, { invalidate: !/^\/api\/ai\//.test(path) });
   }
   var hasOptions = function (q) { return q.type === "one" || q.type === "many" || q.type === "scale"; };
   function answerLabels(q) {

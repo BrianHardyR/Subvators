@@ -31,12 +31,10 @@
     input.id = id;
     return el("div", { class: "field" }, [el("label", { for: id, text: label }), hint ? el("p", { class: "hint", text: hint }) : null, input]);
   }
-  async function api(path, body) {
-    var res = await window.SVBusy.track(fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin" } : { credentials: "same-origin" }));
-    var data = {};
-    try { data = await res.json(); } catch (e) { /* empty */ }
-    if (!res.ok) throw Object.assign(new Error(data.error || "Something went wrong. Try again."), { status: res.status, data: data });
-    return data;
+  // Through the shared data layer (studio/data.js). AI requests change nothing stored, so they leave the cache alone.
+  function api(path, body) {
+    if (!body) return window.SVData.get(path, { fresh: true });
+    return window.SVData.send(path, body, { invalidate: !/^\/api\/ai\//.test(path) });
   }
   function slug(s, fallback) {
     var out = String(s || "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);

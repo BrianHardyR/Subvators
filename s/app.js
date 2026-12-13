@@ -9,7 +9,6 @@
   var form = null;
   var lang = null;
   var state = null; // the interview in progress
-  var sending = false;
 
   // ---------- small helpers ----------
   function el(tag, attrs, kids) {
@@ -30,12 +29,67 @@
   var tokenKey = function () { return "sv-token:" + formId; };
   var draftKey = function () { return "sv-draft:" + formId + (preview ? ":preview" : ""); };
 
-  // ---------- saved interviews (IndexedDB) ----------
+  // ---------- data: TanStack Query (vendor/tanstack-query-core.min.js) ----------
+  // The form is a query and each finished interview is a mutation, all in one TanStack cache. After every
+  // change the cache is written to this phone's storage (IndexedDB), and an interview only counts as saved
+  // once that write has finished. When the form opens again (after a restart, with or without signal) the
+  // saved cache is restored, and interviews still waiting carry on sending as soon as there is signal.
+  var T = window.TanStackQueryCore;
+  var qc = new T.QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity, networkMode: "always" } } });
+  qc.mount(); // follows the phone going on and offline
+  var noop = function () {};
+
+  // Signal problems, overloaded or busy servers: keep trying. A refusal (withdrawn code, sign in again): stop and say so.
+  function sendable(err) { return !err || !err.status || err.status === 429 || err.status >= 500; }
+  qc.setMutationDefaults(["submit"], {
+    mutationFn: submitOne,
+    networkMode: "online", // waits, paused, while there is no signal
+    retry: function (count, err) { return sendable(err); },
+    retryDelay: function (n) { return Math.min(60000, 2000 * Math.pow(2, n)); },
+    scope: { id: "submit" }, // one at a time, oldest first
+    gcTime: Infinity,
+  });
+
+  function postJSON(path, body, headers) {
+    return fetch(path, { method: "POST", headers: Object.assign({ "content-type": "application/json" }, headers || {}), credentials: "same-origin", body: JSON.stringify(body) })
+      .then(function (res) { return res.json().catch(function () { return {}; }).then(function (data) {
+        if (!res.ok) throw Object.assign(new Error(data.error || "Something went wrong."), { status: res.status });
+        return data;
+      }); });
+  }
+  function getJSON(path) {
+    return fetch(path, { credentials: "same-origin" }).then(function (res) { return res.json().catch(function () { return {}; }).then(function (data) {
+      if (!res.ok) throw Object.assign(new Error(data.error || "This form isn't available."), { status: res.status });
+      return data;
+    }); });
+  }
+
+  // Sends one saved interview (each has its own id, so sending twice is harmless).
+  function submitOne(item) {
+    var token = load("sv-token:" + item.form);
+    var auth = !item.test && token && token.token ? { authorization: "Bearer " + token.token } : {};
+    return postJSON("/api/public/submit", { form: item.form, test: Boolean(item.test), responses: [item.payload] }, auth)
+      .then(function (data) {
+        var no = (data.rejected || []).find(function (r) { return r.uid === item.uid; });
+        return no ? { refused: no.reason || "refused" } : { sent: true };
+      }, function (err) {
+        if (err.status === 401 && !item.test) store("sv-token:" + item.form); // ask for the code again
+        throw err;
+      });
+  }
+
+  // ----- the copy on this phone -----
   var dbp = null;
   function idb() {
     if (!dbp) dbp = new Promise(function (resolve, reject) {
-      var r = indexedDB.open("sv-forms", 1);
-      r.onupgradeneeded = function () { r.result.createObjectStore("queue", { keyPath: "uid" }); r.result.createObjectStore("refused", { keyPath: "uid" }); };
+      var r = indexedDB.open("sv-forms", 2);
+      r.onupgradeneeded = function () {
+        var d = r.result;
+        // "queue" and "refused" held interviews before TanStack; kept only to move them across.
+        if (!d.objectStoreNames.contains("queue")) d.createObjectStore("queue", { keyPath: "uid" });
+        if (!d.objectStoreNames.contains("refused")) d.createObjectStore("refused", { keyPath: "uid" });
+        if (!d.objectStoreNames.contains("cache")) d.createObjectStore("cache");
+      };
       r.onsuccess = function () { resolve(r.result); };
       r.onerror = function () { reject(r.error); };
     });
@@ -47,10 +101,78 @@
         var t = db.transaction(storeName, mode); var s = t.objectStore(storeName); var out = fn(s);
         t.oncomplete = function () { resolve(out && out.result !== undefined ? out.result : out); };
         t.onerror = function () { reject(t.error); };
+        t.onabort = function () { reject(t.error); };
       });
     });
   }
-  function queued() { return tx("queue", "readonly", function (s) { return s.getAll(); }).then(function (all) { return all.filter(function (r) { return r.form === formId && Boolean(r.test) === Boolean(preview); }); }); }
+  function isSubmit(m) { return Boolean(m.options.mutationKey && m.options.mutationKey[0] === "submit"); }
+  function refusedM(m) { return m.state.status === "success" && m.state.data && m.state.data.refused; }
+  // Kept on the phone: interviews not yet accepted, ones the server refused (for the supervisor), and forms.
+  function snapshot() {
+    var saved = T.dehydrate(qc, {
+      shouldDehydrateMutation: function (m) { return isSubmit(m) && (m.state.status !== "success" || refusedM(m)); },
+      shouldDehydrateQuery: function (q) { return q.queryKey[0] === "form" && !q.queryKey[2] && q.state.data !== undefined; },
+    });
+    return JSON.parse(JSON.stringify(saved)); // plain data only
+  }
+  var writing = Promise.resolve();
+  function persist() {
+    var w = writing.then(function () { var snap = snapshot(); return tx("cache", "readwrite", function (s) { s.put(snap, "state"); }); });
+    writing = w.catch(noop);
+    return w;
+  }
+  // Brings back the saved cache. Interviews that hadn't been accepted wait to be sent again.
+  function restore() {
+    return tx("cache", "readonly", function (s) { return s.get("state"); }).then(function (saved) {
+      if (saved) {
+        (saved.mutations || []).forEach(function (m) {
+          if (m.state.status !== "success") Object.assign(m.state, { status: "pending", isPaused: true, error: null, failureReason: null });
+        });
+        T.hydrate(qc, saved);
+      }
+      return moveOldQueue();
+    }).catch(noop);
+  }
+  function have(id) { return qc.getMutationCache().getAll().some(function (m) { return m.state.variables && m.state.variables.uid === id; }); }
+  // Interviews saved by the version of this app before TanStack: move them into the cache, then clear the old stores.
+  function moveOldQueue() {
+    return Promise.all([tx("queue", "readonly", function (s) { return s.getAll(); }), tx("refused", "readonly", function (s) { return s.getAll(); })]).then(function (r) {
+      var waitingOld = r[0] || [], refusedOld = r[1] || [];
+      if (!waitingOld.length && !refusedOld.length) return null;
+      waitingOld.forEach(function (item) { if (!have(item.uid)) start(item); });
+      var gone = refusedOld.filter(function (i) { return !have(i.uid); }).map(function (i) {
+        var item = { uid: i.uid, form: i.form, test: i.test, payload: i.payload, savedAt: i.savedAt };
+        return { mutationKey: ["submit"], scope: { id: "submit" }, state: { context: undefined, data: { refused: i.reason || "refused" }, error: null, failureCount: 0, failureReason: null, isPaused: false, status: "success", variables: item, submittedAt: Date.parse(i.savedAt) || Date.now() } };
+      });
+      if (gone.length) T.hydrate(qc, { mutations: gone, queries: [] });
+      return persist().then(function () { return tx("queue", "readwrite", function (s) { s.clear(); }); }).then(function () { return tx("refused", "readwrite", function (s) { s.clear(); }); });
+    });
+  }
+
+  // ----- interviews waiting to send -----
+  function start(item) { var m = qc.getMutationCache().build(qc, { mutationKey: ["submit"] }); m.execute(item).catch(noop); return m; }
+  // Saves a finished interview: resolves once it is stored on this phone (and it starts sending if it can).
+  function enqueue(item) { start(item); return persist(); }
+  // "Send now", coming back online, signing in again: retry the ones that were refused for a fixable reason too.
+  function sendAll() {
+    var cache = qc.getMutationCache();
+    cache.getAll().filter(function (m) { return isSubmit(m) && m.state.status === "error"; }).forEach(function (m) { var v = m.state.variables; cache.remove(m); start(v); });
+    return qc.resumePausedMutations().catch(noop);
+  }
+  function mine(m) { var v = m.state.variables; return isSubmit(m) && v && v.form === formId && Boolean(v.test) === Boolean(preview); }
+  function waitingHere() { return qc.getMutationCache().getAll().filter(function (m) { return mine(m) && m.state.status !== "success"; }); }
+
+  qc.getMutationCache().subscribe(function (ev) {
+    var m = ev.mutation;
+    if (!m || !isSubmit(m)) return;
+    if (ev.type === "updated" && m.state.status === "success" && !refusedM(m)) qc.getMutationCache().remove(m); // accepted: nothing left to keep
+    if (ev.type === "updated" || ev.type === "removed") persist().catch(noop);
+    show();
+  });
+  qc.getQueryCache().subscribe(function (ev) { if (ev.type === "updated" && ev.query.queryKey[0] === "form") persist().catch(noop); });
+  window.addEventListener("online", function () { setNet(); sendAll(); });
+  window.addEventListener("offline", function () { setNet(); show(); });
+  setInterval(function () { if (navigator.onLine) sendAll(); }, 60000);
 
   // ---------- network ----------
   function setNet() {
@@ -58,97 +180,64 @@
     n.textContent = navigator.onLine ? "Online" : "Offline: saving on phone";
     n.className = "net" + (navigator.onLine ? "" : " off");
   }
-  window.addEventListener("online", function () { setNet(); send(); });
-  window.addEventListener("offline", setNet);
 
-  // What the phone is doing with saved interviews, shown on the start screen and after an interview.
-  var sendNote = null, problem = null;
-  function sendState(kind, n) {
-    var box = queueBox && document.body.contains(queueBox) ? queueBox : null;
-    if (box) {
-      var btn = box.querySelector("button");
-      if (kind === "sending") { btn.replaceChildren(el("span", { class: "spin", "aria-hidden": "true" }), el("span", { text: "Sending…" })); btn.disabled = true; btn.setAttribute("aria-busy", "true"); }
-      else { btn.textContent = "Send now"; btn.removeAttribute("aria-busy"); }
-    }
-    if (sendNote && document.body.contains(sendNote)) {
-      sendNote.className = "sendnote " + kind;
-      sendNote.replaceChildren();
-      if (kind === "sending") sendNote.append(el("span", { class: "spin", "aria-hidden": "true" }), el("span", { text: n === 1 ? "Sending it now…" : "Sending " + n + " interviews now…" }));
-      else if (kind === "sent") sendNote.append(el("span", { class: "tick", "aria-hidden": "true", text: "✓" }), el("span", { text: "Sent. It's safely with the team." }));
-      else if (kind === "offline") sendNote.textContent = "No signal: it will be sent automatically when there is.";
-      else if (kind === "waiting") sendNote.textContent = "Couldn't send yet. It's safe on this phone and will try again in a minute.";
-      else if (kind === "problem") { sendNote.className = "sendnote problem error"; sendNote.textContent = n; }
-    }
-    if (queueMsg && document.body.contains(queueMsg)) { queueMsg.hidden = kind !== "problem"; queueMsg.textContent = kind === "problem" ? n : ""; }
+  // What the phone is doing with saved interviews: the note after an interview (about that interview)
+  // and the box on the start screen (about all of them).
+  var sendNote = null, lastUid = null;
+  function problemFor(err) {
+    if (err && err.status === 401 && !preview) return "Not sent: this phone needs signing in again. Go back to the start screen and enter your code. The interviews stay saved on this phone.";
+    return "Not sent: " + ((err && err.message) || "the server refused it.") + " The interviews stay saved on this phone.";
   }
-  function settle() {
-    return queued().then(function (left) {
-      if (problem && navigator.onLine) sendState("problem", problem);
-      else if (!left.length) sendState("sent");
-      else sendState(navigator.onLine ? "waiting" : "offline");
-    });
+  function refusedText(n) { return (n === 1 ? "1 interview" : n + " interviews") + " couldn't be accepted by the server. Show this message to your supervisor."; }
+  function show() {
+    refreshQueue();
+    if (!sendNote || !document.body.contains(sendNote)) return;
+    var m = qc.getMutationCache().getAll().find(function (x) { return x.state.variables && x.state.variables.uid === lastUid; });
+    var kind = !m ? "sent" : refusedM(m) ? "problem" : m.state.status === "error" ? "problem" : m.state.isPaused || !navigator.onLine ? "offline" : m.state.failureCount ? "waiting" : "sending";
+    sendNote.className = "sendnote " + kind + (kind === "problem" ? " error" : "");
+    sendNote.replaceChildren();
+    if (kind === "sending") sendNote.append(el("span", { class: "spin", "aria-hidden": "true" }), el("span", { text: "Sending it now…" }));
+    else if (kind === "sent") sendNote.append(el("span", { class: "tick", "aria-hidden": "true", text: "✓" }), el("span", { text: "Sent. It's safely with the team." }));
+    else if (kind === "offline") sendNote.textContent = "No signal: it will be sent automatically when there is.";
+    else if (kind === "waiting") sendNote.textContent = "Couldn't send yet. It's safe on this phone and will keep trying.";
+    else sendNote.textContent = refusedM(m) ? refusedText(1) : problemFor(m.state.error);
   }
-
-  function send() {
-    if (sending || !form) return Promise.resolve();
-    if (!navigator.onLine) { settle(); return Promise.resolve(); }
-    sending = true; problem = null;
-    return queued().then(function (items) {
-      if (!items.length) return null;
-      sendState("sending", items.length);
-      var headers = { "content-type": "application/json" };
-      var token = load(tokenKey());
-      if (token && token.token) headers.authorization = "Bearer " + token.token;
-      return fetch("/api/public/submit", { method: "POST", headers: headers, credentials: "same-origin", body: JSON.stringify({ form: formId, test: Boolean(preview), responses: items.slice(0, 200).map(function (i) { return i.payload; }) }) })
-        .then(function (res) {
-          return res.json().catch(function () { return {}; }).then(function (data) {
-            if (res.status === 401 && !preview) { store(tokenKey()); problem = "Not sent: this phone needs signing in again. Go back to the start screen and enter your code. The interviews stay saved on this phone."; return null; }
-            // A refusal the phone can't fix by waiting (e.g. a withdrawn code): say so instead of "trying again".
-            if (!res.ok && res.status !== 429 && res.status < 500) problem = "Not sent: " + (data.error || "the server refused them.") + " The interviews stay saved on this phone.";
-            if (!res.ok) throw new Error(data.error || "Could not send.");
-            var done = (data.accepted || []).concat((data.rejected || []).map(function (r) { return r.uid; }));
-            var refused = data.rejected || [];
-            return tx("queue", "readwrite", function (s) { done.forEach(function (u) { s.delete(u); }); })
-              .then(function () {
-                if (!refused.length) return null;
-                problem = (refused.length === 1 ? "1 interview" : refused.length + " interviews") + " couldn't be accepted by the server. Show this message to your supervisor.";
-                return tx("refused", "readwrite", function (s) { refused.forEach(function (r) { var item = items.find(function (i) { return i.uid === r.uid; }); if (item) s.put(Object.assign({}, item, { reason: r.reason })); }); });
-              });
-          });
-        });
-    }).catch(function () { /* stays saved; tried again when online */ })
-      .then(function () { sending = false; refreshQueue(); return settle(); });
-  }
-  setInterval(function () { if (navigator.onLine) send(); }, 60000);
 
   // ---------- start ----------
   function boot() {
     setNet();
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/s/sw.js").catch(function () {});
-    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/s/sw.js").catch(noop);
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(noop);
     if (!formId) return screen(el("h1", { text: "Form not found" }), el("p", { class: "muted", text: "Check the link you were given." }));
     var url = "/api/public/form?id=" + encodeURIComponent(formId) + (preview ? "&preview=" + preview : "");
-    fetch(url, { credentials: "same-origin" }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
-      .then(function (x) {
-        if (!x.ok) throw new Error(x.d.error === "offline" ? "This form hasn't been opened on this phone with signal yet. Open it once with signal, then it works offline." : (x.d.error || "This form isn't available."));
-        form = x.d.form;
-        // Save it for offline use now. The offline helper only starts saving forms once it's running, which on
-        // a phone's first visit is after this fetch; without this a phone that never reloads couldn't open it offline.
-        if (window.caches && !preview) caches.open("sv-saved-forms").then(function (c) { return c.put(url, new Response(JSON.stringify(x.d), { headers: { "content-type": "application/json" } })); }).catch(function () {});
-        document.getElementById("form-title").textContent = form.title[form.languages[0]];
-        document.title = form.title[form.languages[0]] + " - Subvators";
-        lang = load("sv-lang:" + formId) || form.languages[0];
-        if (form.languages.indexOf(lang) < 0) lang = form.languages[0];
-        state = load(draftKey());
-        if (state && state.version !== form.version) {
-          // The form was updated mid-interview: send what was answered against the version it was started on.
-          var old = state; state = null; store(draftKey());
-          if (Object.keys(old.answers || {}).length) { keptOld = true; tx("queue", "readwrite", function (s) { s.put(queueItem(old, false, old.answers)); }).catch(function () {}); }
-        }
-        home();
-        send();
-      })
-      .catch(function (err) { screen(el("h1", { text: "Can't open the form" }), el("p", { class: "muted", text: err.message })); });
+    var key = ["form", formId, preview || 0];
+    restore().then(function () {
+      var saved = qc.getQueryData(key);
+      return qc.fetchQuery({ queryKey: key, queryFn: function () { return getJSON(url); }, staleTime: 0 }).catch(function (err) {
+        if (err.status) throw err; // the server answered (e.g. the form is closed): say what it said
+        if (saved) return saved; // no signal: the copy on this phone
+        return olderCopy(url).then(function (d) { if (!d) throw new Error("This form hasn't been opened on this phone with signal yet. Open it once with signal, then it works offline."); qc.setQueryData(key, d); return d; });
+      });
+    }).then(function (d) {
+      form = d.form;
+      document.getElementById("form-title").textContent = form.title[form.languages[0]];
+      document.title = form.title[form.languages[0]] + " - Subvators";
+      lang = load("sv-lang:" + formId) || form.languages[0];
+      if (form.languages.indexOf(lang) < 0) lang = form.languages[0];
+      state = load(draftKey());
+      if (state && state.version !== form.version) {
+        // The form was updated mid-interview: send what was answered against the version it was started on.
+        var old = state; state = null; store(draftKey());
+        if (Object.keys(old.answers || {}).length) { keptOld = true; enqueue(queueItem(old, false, old.answers)).catch(noop); }
+      }
+      home();
+      sendAll();
+    }).catch(function (err) { screen(el("h1", { text: "Can't open the form" }), el("p", { class: "muted", text: err.message })); });
+  }
+  // A form saved for offline use by the app's previous version (the offline helper kept a copy).
+  function olderCopy(url) {
+    if (!window.caches) return Promise.resolve(null);
+    return caches.match(url).then(function (r) { return r && r.ok ? r.json() : null; }).catch(function () { return null; });
   }
 
   // ---------- home ----------
@@ -165,14 +254,21 @@
 
   var queueBox = null, queueMsg = null, keptOld = false;
   function refreshQueue() {
-    if (!queueBox || !document.body.contains(queueBox)) return;
-    queued().then(function (items) {
-      queueBox.querySelector("strong").textContent = String(items.length);
-      var self = form.mode === "self";
-      queueBox.querySelector("span").textContent = self ? (items.length === 1 ? "answer waiting to send" : "sets of answers waiting to send") : (items.length === 1 ? "interview waiting to send" : "interviews waiting to send");
-      queueBox.hidden = self && !items.length;
-      queueBox.querySelector("button").disabled = !items.length || !navigator.onLine;
-    });
+    if (!form || !queueBox || !document.body.contains(queueBox)) return;
+    var items = waitingHere(), n = items.length, self = form.mode === "self";
+    queueBox.querySelector("strong").textContent = String(n);
+    queueBox.querySelector("span").textContent = self ? (n === 1 ? "answer waiting to send" : "sets of answers waiting to send") : (n === 1 ? "interview waiting to send" : "interviews waiting to send");
+    queueBox.hidden = self && !n;
+    var btn = queueBox.querySelector("button");
+    var busyNow = navigator.onLine && items.some(function (m) { return m.state.status === "pending" && !m.state.isPaused && !m.state.failureCount; });
+    if (busyNow) { btn.replaceChildren(el("span", { class: "spin", "aria-hidden": "true" }), el("span", { text: "Sending…" })); btn.setAttribute("aria-busy", "true"); }
+    else { btn.textContent = "Send now"; btn.removeAttribute("aria-busy"); }
+    btn.disabled = busyNow || !n || !navigator.onLine;
+    // Problems waiting can't fix, said plainly: a refusal (withdrawn code, sign in again) or answers the server rejected.
+    var failed = items.find(function (m) { return m.state.status === "error"; });
+    var rejected = qc.getMutationCache().getAll().filter(function (m) { return mine(m) && refusedM(m); }).length;
+    var msg = failed ? problemFor(failed.state.error) : rejected ? refusedText(rejected) : "";
+    queueMsg.hidden = !msg; queueMsg.textContent = msg;
   }
 
   function home() {
@@ -181,7 +277,7 @@
     var who = load(tokenKey());
     queueBox = el("div", { class: "queue", hidden: form.mode === "self" ? "" : null }, [
       el("div", {}, [el("strong", { text: "0" }), el("br"), el("span", { class: "muted", text: "interviews waiting to send" })]),
-      el("button", { type: "button", class: "button outline", text: "Send now", on: { click: send } }),
+      el("button", { type: "button", class: "button outline", text: "Send now", on: { click: sendAll } }),
     ]);
     screen(
       preview ? el("p", { class: "note", text: "Test mode: answers are kept apart from real results." }) : null,
@@ -237,9 +333,8 @@
       if (btn.getAttribute("aria-busy")) return;
       btn.replaceChildren(el("span", { class: "spin", "aria-hidden": "true" }), el("span", { text: "Checking the code…" })); btn.disabled = true; btn.setAttribute("aria-busy", "true");
       var reset = function () { btn.textContent = "Sign in this phone"; btn.disabled = false; btn.removeAttribute("aria-busy"); };
-      fetch("/api/public/enumerator", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ form: formId, code: input.value }) })
-        .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || "Could not sign in."); return d; }); })
-        .then(function (d) { store(tokenKey(), { token: d.token, name: d.name }); home(); send(); })
+      new T.MutationObserver(qc, { networkMode: "always", mutationFn: function () { return postJSON("/api/public/enumerator", { form: formId, code: input.value }); } }).mutate()
+        .then(function (d) { store(tokenKey(), { token: d.token, name: d.name }); home(); sendAll(); })
         .catch(function (x) { reset(); err.textContent = navigator.onLine ? x.message : "Signing in needs signal once. After that the phone works offline."; err.hidden = false; });
     });
     screen(el("h1", { text: tr(form.title) }), el("p", { class: "muted", text: "Enter the code your supervisor gave you. You only need to do this once on this phone." }), f);
@@ -369,16 +464,17 @@
     var clean = {};
     shown.forEach(function (q) { if (state.answers[q.id] !== undefined) clean[q.id] = state.answers[q.id]; if (state.answers[q.id + "_other"]) clean[q.id + "_other"] = state.answers[q.id + "_other"]; });
     var item = queueItem(state, complete, clean);
-    tx("queue", "readwrite", function (s) { s.put(item); }).then(function () {
+    enqueue(item).then(function () {
+      lastUid = item.uid;
       state = null; store(draftKey());
       screen(
         el("div", { class: "done-mark", "aria-hidden": "true" }),
         el("h1", { text: form.mode === "self" ? "Thank you" : "Saved on this phone" }),
-        (sendNote = el("p", { class: "sendnote", role: "status", "aria-live": "polite", text: navigator.onLine ? "Sending it now…" : "No signal: it will be sent automatically when there is." })),
+        (sendNote = el("p", { class: "sendnote", role: "status", "aria-live": "polite" })),
         el("button", { type: "button", class: "button", text: form.mode === "interviewer" ? "Start the next interview" : "Done", on: { click: function () { if (form.mode === "interviewer") begin(); else home(); } } }),
         el("button", { type: "button", class: "link", text: "Back to the start screen", on: { click: home } })
       );
-      send();
+      show();
     }).catch(function () {
       screen(el("h1", { text: "Couldn't save" }), el("p", { class: "error", text: "This phone wouldn't store the interview. Keep this screen open and contact your supervisor." }));
     });

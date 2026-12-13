@@ -325,6 +325,14 @@ Question types: `one`, `many`, `text`, `number`, `scale` (labelled points),
 other question a respondent detail of its own (its role is the question's short name);
 the editor's "Standard respondent detail" list is the four built-ins plus those.
 
+**Data layer:** all data goes through TanStack Query. Studio and Insights share one cache
+(`studio/data.js`): screens follow the server, and every change marks the cache out of date, so
+the screens on show fetch again. On the phone the form is a query and each finished interview is a
+mutation, one at a time, paused with no signal and retried through network trouble. The whole
+cache is written to IndexedDB after each change, and an interview counts as saved only once that
+write is done. Reopening the form restores the cache and carries on sending. Interviews saved by
+the app before TanStack are moved across on first open.
+
 **Phone safeguards (field use):** the phone saves a form for offline use the moment it first
 opens, so an enumerator who never reloads can still reopen it with no signal. Number answers are
 checked against their limits before "Next". If sending is refused for a reason waiting won't fix
@@ -427,6 +435,7 @@ SQLite host.
 
 | Part | Licence | Use |
 | --- | --- | --- |
+| @tanstack/query-core 5.108.7 | MIT | The one data layer: Studio, Insights and the phone form (`vendor/`) |
 | dc.js 4.2.7 | Apache-2.0 | Linked dashboard charts |
 | crossfilter2 1.5.4 | Apache-2.0 | Filtering engine |
 | D3 7.9.2 | ISC | Chart drawing |
@@ -441,7 +450,7 @@ SQLite host.
 | bge-reranker-base (Xenova 8-bit build) | MIT | Search reranking |
 | Besley, Figtree | SIL Open Font License | Brand fonts, served from the site so forms work offline |
 
-Libraries are copied into the repository at pinned versions (`insights/vendor/`,
+Libraries are copied into the repository at pinned versions (`insights/vendor/`, `vendor/`,
 checked against cdnjs's published SHA-512 hashes; fonts in `fonts/`), so the
 site never depends on another site at run time. dc.js is looking for new maintainers; it
 is stable, and the pinned copy can be maintained here if needed.

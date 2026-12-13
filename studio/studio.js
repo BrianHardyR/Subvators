@@ -5,6 +5,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var views = ["view-login", "view-reset", "view-home"];
   var me = null, forms = [], members = [], formsFilter = null, formsLoaded = false, homeLoaded = false;
+  var watching = []; // screens kept in step with the server while signed in (studio/data.js)
 
   // Icons: fixed markup only, never built from user text.
   var ICONS = {
@@ -50,13 +51,8 @@
     if (first) first.focus();
   }
 
-  async function api(path, body) {
-    var res = await window.SVBusy.track(fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin" } : { credentials: "same-origin" }));
-    var data = {};
-    try { data = await res.json(); } catch (e) { /* empty body */ }
-    if (!res.ok) throw Object.assign(new Error(data.error || "Something went wrong. Try again."), { status: res.status, warnings: data.warnings, errors: data.errors });
-    return data;
-  }
+  // Reads come from the shared cache; changes are sent and then refresh whatever is on screen.
+  function api(path, body, opts) { return body ? window.SVData.send(path, body, opts) : window.SVData.get(path, opts); }
 
   function fail(id, err) { $(id).textContent = err.message; $(id).hidden = false; }
   // A form's submit button shows a spinner and its data-busy label ("Signing in…") while it works.
@@ -91,10 +87,18 @@
     $("you").textContent = user.name + (user.email === "breakglass" ? " · setup account" : " · " + user.email) + (user.role === "admin" ? " · admin" : "");
     show("view-home");
     $("team-panel").hidden = user.role !== "admin";
-    if (user.role === "admin") { loadTeam(); loadData(); }
     $("data-panel").hidden = user.role !== "admin";
+    stopWatching();
+    var homeReady = new Promise(function (done) {
+      watching.push(window.SVData.watch("/api/forms", function (d) { showForms(d); }, formsState));
+      watching.push(window.SVData.watch("/api/home?tz=" + new Date().getTimezoneOffset(), function (d) { showHome(d); done(); }, homeState));
+    });
+    if (user.role === "admin") {
+      watching.push(window.SVData.watch("/api/team", showTeam, teamState));
+      watching.push(window.SVData.watch("/api/team/backup", showData, dataState));
+    }
     checkConnections();
-    refresh().then(homeGuide);
+    homeReady.then(function () { homeGuide(); });
     openTab(location.hash);
   }
 
@@ -124,15 +128,17 @@
     ], { label: "Form page guide" });
   }
 
+  function stopWatching() { watching.forEach(function (w) { w.stop(); }); watching = []; }
+
   async function showSetupProblems() {
     try {
-      var h = await (await fetch("/api/health")).json();
+      var h = await window.SVData.get("/api/health", { anyStatus: true, fresh: true });
       if (h.problems && h.problems.length) { $("login-error").textContent = "Studio isn't fully set up yet, so signing in may not work. Ask whoever manages the website to check its settings (details are on the Team tab once someone can sign in)."; $("login-error").hidden = false; }
     } catch (e) { /* offline */ }
   }
 
   async function start() {
-    try { route(await api("/api/auth/me")); }
+    try { route(await api("/api/auth/me", null, { fresh: true, retry: false })); }
     catch (e) { route(null); }
   }
 
@@ -170,7 +176,7 @@
     try { await api("/api/auth/logout", {}); } catch (e) { /* signed out anyway */ }
     window.SVBusy.button(btn, false);
     $("temp-panel").hidden = true; $("code-panel").hidden = true; closeSearch(); if (window.SVGuide) window.SVGuide.stop();
-    window.SVEditor.reset(); editorHash = null; route(null);
+    window.SVEditor.reset(); editorHash = null; stopWatching(); window.SVData.clear(); members = []; forms = []; formsLoaded = homeLoaded = false; route(null);
   });
 
   // ---------- tabs ----------
@@ -220,16 +226,15 @@
   function go(hash) { if (location.hash === hash) openTab(hash); else location.hash = hash; }
   $("avatar").addEventListener("click", function () { go("#team"); });
 
-  async function refresh() {
-    await Promise.all([loadForms(), loadHome()]);
-    if (!$("pane-form").hidden) openTab(location.hash);
-  }
+  // Fetch again whatever is on screen (changes sent with api() already do this).
+  function refresh() { return window.SVData.invalidate(); }
 
   // ---------- home ----------
-  async function loadHome() {
-    var data;
-    if (!homeLoaded) window.SVBusy.skeleton($("recents"), "recents", 3, "Loading your campaigns…");
-    try { data = await api("/api/home?tz=" + new Date().getTimezoneOffset()); } catch (err) { if (!homeLoaded) $("recents").textContent = ""; return; }
+  function homeState(s) {
+    if (s.loading && !homeLoaded) window.SVBusy.skeleton($("recents"), "recents", 3, "Loading your campaigns…");
+    if (s.error && !homeLoaded) { window.SVBusy.done($("recents")); $("recents").textContent = ""; }
+  }
+  function showHome(data) {
     homeLoaded = true; window.SVBusy.done($("recents"));
     renderRecents(data.recent);
     renderProgress(data.inProgress);
@@ -326,16 +331,19 @@
   $("tile-insights").addEventListener("click", function () { go("#insights"); });
 
   // ---------- forms ----------
-  async function loadForms() {
+  function formsState(s) {
+    if (s.loading && !formsLoaded) { window.SVBusy.skeleton($("forms"), "cards", 3, "Loading forms…"); window.SVBusy.skeleton($("insights-list"), "cards", 3, "Loading forms…"); }
+    if (s.error) { window.SVBusy.done($("forms")); window.SVBusy.done($("insights-list")); fail("forms-error", s.error); }
+  }
+  // The form list changed (first load, or after any change): redraw the list and an open form's page.
+  function showForms(data) {
     $("forms-error").hidden = true;
-    if (!formsLoaded) { window.SVBusy.skeleton($("forms"), "cards", 3, "Loading forms…"); window.SVBusy.skeleton($("insights-list"), "cards", 3, "Loading forms…"); }
-    var data;
-    try { data = await api("/api/forms"); } catch (err) { return fail("forms-error", err); }
     forms = data.forms; formsLoaded = true;
     window.SVBusy.done($("forms")); window.SVBusy.done($("insights-list"));
     $("load-sample").hidden = forms.some(function (f) { return f.id === "ref-fmkk-sample"; });
     renderForms();
     renderInsightsList();
+    if (!$("pane-form").hidden) { var m = /^#form\/(.+)$/.exec(location.hash); if (m) renderFormDetail(decodeURIComponent(m[1])); }
   }
 
   function renderForms() {
@@ -400,11 +408,11 @@
     }, { busy: "Adding 300 answers…" }));
     if (f.published && f.latest > f.published) grid.append(action("undo", "Discard draft version " + f.latest, async function () {
       if (!window.confirm("Discard draft version " + f.latest + " of “" + f.title + "”? The live version " + f.published + " stays as it is.")) return;
-      try { await api("/api/forms/delete", { id: f.id, version: f.latest }); await refresh(); } catch (e) { oops(e); }
+      try { await api("/api/forms/delete", { id: f.id, version: f.latest }); } catch (e) { oops(e); }
     }, { danger: true, busy: "Discarding…" }));
     if (!f.responses) grid.append(action("trash", "Delete form", async function () {
       if (!window.confirm("Delete “" + f.title + "” completely? Its versions, enumerator codes and test answers are removed. This can't be undone.")) return;
-      try { await api("/api/forms/delete", { id: f.id }); location.hash = "#forms"; await refresh(); } catch (e) { oops(e); }
+      try { await api("/api/forms/delete", { id: f.id }); location.hash = "#forms"; } catch (e) { oops(e); }
     }, { danger: true, busy: "Deleting…" }));
     box.append(grid, err);
 
@@ -421,7 +429,6 @@
   async function publish(f, override, oops) {
     try {
       await api("/api/forms/publish", { id: f.id, version: f.latest, override: override });
-      await refresh();
     } catch (err) {
       if (err.status === 409 && !override && window.confirm(err.message + "\n\n" + (err.warnings || []).join("\n"))) return publish(f, true, oops);
       oops(err);
@@ -479,9 +486,8 @@
     $("forms-error").hidden = true;
     var btn = this; window.SVBusy.button(btn, true, "Loading the sample…");
     try {
-      var def = await (await fetch("/studio/samples/ref-fmkk-sample.json")).json();
+      var def = await window.SVData.get("/studio/samples/ref-fmkk-sample.json");
       await api("/api/forms", { definition: def });
-      await refresh();
     } catch (err) { fail("forms-error", err); }
     window.SVBusy.button(btn, false);
   });
@@ -510,17 +516,19 @@
   }
 
   // What is stored, so an admin can see at a glance that nothing went missing after an update.
-  async function loadData() {
-    ["data-forms", "data-answers", "data-test", "data-last", "data-since"].forEach(function (id) { $(id).replaceChildren(window.SVBusy.spinner()); });
-    try {
-      var d = await api("/api/team/backup");
+  function dataState(s) {
+    if (s.loading) ["data-forms", "data-answers", "data-test", "data-last", "data-since"].forEach(function (id) { $(id).replaceChildren(window.SVBusy.spinner()); });
+    if (s.error) $("data-forms").textContent = "Couldn't load";
+  }
+  function showData(d) {
+    {
       var day = function (iso) { return iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "None yet"; };
       $("data-forms").textContent = String(d.forms);
       $("data-answers").textContent = String(d.answers);
       $("data-test").textContent = String(d.testAnswers);
       $("data-last").textContent = d.lastAnswer ? day(d.lastAnswer) : "None yet";
       $("data-since").textContent = day(d.since);
-    } catch (e) { $("data-forms").textContent = "Couldn't load"; }
+    }
   }
 
   // The backup is built on the server first, which can take a few seconds with many answers.
@@ -541,7 +549,7 @@
 
   async function checkConnections() {
     try {
-      var h = await (await fetch("/api/health")).json();
+      var h = await window.SVData.get("/api/health", { anyStatus: true, fresh: true });
       var warn = (h.warnings || []).join(" ");
       mark("check-db", h.ok && !warn, !h.ok ? "Not working" : warn ? "Needs attention" : "Working", !h.ok ? (h.problems || []).join(" ") : warn);
       $("data-warning").hidden = !warn;
@@ -563,10 +571,11 @@
     p.className = "error"; p.textContent = message; li.append(p);
   }
 
-  async function loadTeam() {
-    var data;
-    if (!members.length) window.SVBusy.skeleton($("members"), "rows", 2, "Loading the team…");
-    try { data = await api("/api/team"); } catch (err) { if (!members.length) $("members").textContent = ""; return; }
+  function teamState(s) {
+    if (s.loading && !members.length) window.SVBusy.skeleton($("members"), "rows", 2, "Loading the team…");
+    if (s.error && !members.length) { window.SVBusy.done($("members")); $("members").textContent = ""; }
+  }
+  function showTeam(data) {
     members = data.members;
     var list = $("members"); window.SVBusy.done(list);
     list.textContent = "";
@@ -589,7 +598,6 @@
           try {
             var r = await api("/api/team/update", { email: m.email, action: actionName });
             if (r.temporaryPassword) showTemp(m.name, r.temporaryPassword);
-            await loadTeam();
           } catch (err) { alertInline(li, err.message); window.SVBusy.button(b, false); }
         });
         acts.append(b);
@@ -608,7 +616,7 @@
     e.preventDefault(); $("add-error").hidden = true; busy(this, true);
     try {
       var r = await api("/api/team", { name: $("add-name").value, email: $("add-email").value, role: $("add-admin").checked ? "admin" : "member" });
-      $("form-add").reset(); showTemp(r.name, r.temporaryPassword); loadTeam(); loadHome();
+      $("form-add").reset(); showTemp(r.name, r.temporaryPassword);
     } catch (err) { fail("add-error", err); }
     busy(this, false);
   });
@@ -722,13 +730,16 @@
     // The first search after a quiet spell loads the models (up to a minute); say so instead of looking stuck.
     var slow = setTimeout(function () { if (seq === searchSeq) renderResults(q, local, null, "loading", "warming up, the first search can take up to a minute"); }, 4000);
     try {
-      var res = await fetch("/api/search?q=" + encodeURIComponent(q) + "&scope=" + scope, { credentials: "same-origin" });
+      var data;
+      try { data = await window.SVData.get("/api/search?q=" + encodeURIComponent(q) + "&scope=" + scope, { retry: false }); }
+      catch (err) {
+        clearTimeout(slow);
+        if (seq !== searchSeq) return;
+        if (!err.status) throw err;
+        renderResults(q, local, null, null, err.status === 404 ? null : (err.data && err.data.error) || "search by meaning isn't available right now"); return;
+      }
       clearTimeout(slow);
       if (seq !== searchSeq) return;
-      var data = {};
-      try { data = await res.json(); } catch (e) { /* not JSON */ }
-      if (seq !== searchSeq) return;
-      if (!res.ok) { renderResults(q, local, null, null, res.status === 404 ? null : data.error || "search by meaning isn't available right now"); return; }
       var remote = (data.results || []).map(function (r) {
         var isAnswer = r.kind === "answer";
         return {
