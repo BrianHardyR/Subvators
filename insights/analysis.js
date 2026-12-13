@@ -61,7 +61,6 @@
     if (a.kind === "category" && b.kind === "category") {
       if (a.ordinal && b.ordinal) {
         t = S.spearman(pairs.map(function (p) { return a.order.indexOf(p[0]); }), pairs.map(function (p) { return b.order.indexOf(p[1]); }));
-        if (t) detail = { trend: trendOf(a, b, pairs.map(function (p) { return [p[0], b.order.indexOf(p[1])]; })) };
       } else {
         var la = uniq(pairs.map(function (p) { return p[0]; })), lb = uniq(pairs.map(function (p) { return p[1]; }));
         var table = la.map(function () { return lb.map(function () { return 0; }); });
@@ -71,14 +70,9 @@
       }
     } else if (a.kind === "number" && b.kind === "number") {
       t = S.spearman(pairs.map(function (p) { return p[0]; }), pairs.map(function (p) { return p[1]; }));
-      if (t) detail = { trend: trendOf(a, b, pairs) };
     } else {
       var cat = a.kind === "category" ? a : b, num = cat === a ? b : a, ci = cat === a ? 0 : 1;
-      if (cat.ordinal) {
-        t = S.spearman(pairs.map(function (p) { return cat.order.indexOf(p[ci]); }), pairs.map(function (p) { return p[1 - ci]; }));
-        // Draw the trend along the ordered question (x), averaging the other one (y). describe() uses a then b.
-        if (t) detail = { trend: trendOf(cat, num, pairs.map(function (p) { return [p[ci], p[1 - ci]]; })), flip: cat !== a };
-      }
+      if (cat.ordinal) t = S.spearman(pairs.map(function (p) { return cat.order.indexOf(p[ci]); }), pairs.map(function (p) { return p[1 - ci]; }));
       else {
         var groups = {};
         pairs.forEach(function (p) { (groups[p[ci]] = groups[p[ci]] || []).push(p[1 - ci]); });
@@ -86,32 +80,13 @@
         t = S.kruskal(keys.map(function (k) { return groups[k]; }));
         if (t) {
           var means = keys.map(function (k) { return { k: k, m: avg(groups[k]), n: groups[k].length }; }).sort(function (x, y) { return y.m - x.m; });
-          var allNums = pairs.map(function (p) { return p[1 - ci]; });
-          detail = { high: means[0], low: means[means.length - 1], cat: cat, num: num, means: means, min: Math.min.apply(null, allNums), max: Math.max.apply(null, allNums) };
+          detail = { high: means[0], low: means[means.length - 1], cat: cat, num: num };
         }
       }
     }
     if (!t || isNaN(t.p)) return null;
     t.a = a; t.b = b; t.detail = detail;
     return t;
-  }
-  // The average of y at each level of x (ordered answers), or in five equal-sized groups of x (numbers).
-  // y is a number, or the position of an ordered answer (b.order), so a rising line means "higher goes with higher".
-  function trendOf(xv, yv, xy) {
-    var pts = [];
-    if (xv.kind === "category") {
-      xv.order.forEach(function (k) { var ys = xy.filter(function (p) { return p[0] === k; }).map(function (p) { return p[1]; }); if (ys.length >= 3) pts.push({ label: labelOf(xv, k), m: avg(ys), n: ys.length }); });
-    } else {
-      var sorted = xy.slice().sort(function (p, q) { return p[0] - q[0]; }), bins = Math.min(5, new Set(sorted.map(function (p) { return p[0]; })).size);
-      for (var i = 0; i < bins; i++) {
-        var part = sorted.slice(Math.floor(i * sorted.length / bins), Math.floor((i + 1) * sorted.length / bins));
-        if (!part.length) continue;
-        var lo = part[0][0], hi = part[part.length - 1][0];
-        pts.push({ label: lo === hi ? String(lo) : lo + "–" + hi, m: avg(part.map(function (p) { return p[1]; })), n: part.length });
-      }
-    }
-    var ys = xy.map(function (p) { return p[1]; });
-    return { x: xv, y: yv, points: pts, min: yv.kind === "category" ? 0 : Math.min.apply(null, ys), max: yv.kind === "category" ? yv.order.length - 1 : Math.max.apply(null, ys) };
   }
   function uniq(xs) { var s = []; xs.forEach(function (x) { if (s.indexOf(x) < 0) s.push(x); }); return s; }
   function avg(xs) { return xs.reduce(function (s, x) { return s + x; }, 0) / xs.length; }
@@ -264,10 +239,11 @@
       X.el("p", { class: "lead", text: "Every pair of questions was tested on the " + recs.length + " respondents matching your filters: " + tests.length + " tests. With this many tests some look related by chance, so each result is corrected for that (Benjamini–Hochberg). Related doesn't mean one causes the other." })
     );
     if (!found.length) { box.append(X.el("p", { class: "note", text: "No clear relationships at this sample size." })); return; }
+    var map = relMatrix(cands, tests); if (map) box.append(map);
     var ul = X.el("ul", { class: "related" });
     found.slice(0, 40).forEach(function (t) {
-      var li = X.el("li", { class: "relcard" });
-      li.append.apply(li, [relBadges(t), X.el("p", { class: "reltext", text: describe(t) }), relChart(t),
+      var li = X.el("li", { class: "relcard", id: "rel-" + t.a.id + "-" + t.b.id });
+      li.append.apply(li, [X.el("p", { class: "reltext", text: describe(t) }), relGauge(t),
         X.el("p", { class: "relmeta", text: t.test + " · " + t.effectName + " " + t.effect.toFixed(2) + " · corrected " + fmtP(t.q).replace("p", "q") + " · " + t.n + " respondents" })].filter(Boolean));
       var cat = [t.a, t.b].find(function (v) { return v.kind === "category" && (v.order || []).length <= 12; });
       var other = cat === t.a ? t.b : t.a;
@@ -284,72 +260,80 @@
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 
   // ---------- visuals on each "What's related" card ----------
-  var NS = "http://www.w3.org/2000/svg";
-  function svg(tag, attrs, kids) { var n = document.createElementNS(NS, tag); Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); }); (kids || []).forEach(function (c) { n.append(c); }); return n; }
-  function icon(paths) { var i = svg("svg", { viewBox: "0 0 24 24", class: "i", "aria-hidden": "true" }); i.innerHTML = paths; return i; }
-  var ICONS = {
-    up: '<path d="M4 18 10 12l4 3 6-8"/><path d="M15 7h5v5"/>',
-    down: '<path d="M4 6l6 6 4-3 6 8"/><path d="M15 17h5v-5"/>',
-    groups: '<path d="M5 20V10M12 20V4M19 20v-7"/>',
-  };
-  // Direction (or kind of difference), how strong the link is, and how sure we are: icons and meters,
-  // each with its words, so nothing depends on colour or on reading the sentence.
-  function relBadges(t) {
-    var dir = t.test === "Spearman" ? (t.rho > 0 ? ["up", "Rise together"] : ["down", "One up, other down"]) : ["groups", "Differs by group"];
-    var st = strength(t), lvl = { weak: 1, moderate: 2, strong: 3 }[st] || 0;
-    var ev = t.q < 0.001 ? 3 : t.q < 0.01 ? 2 : 1;
-    function meter(n, of, label, cls) {
-      var m = X.el("span", { class: "meter " + cls, role: "img", "aria-label": label });
-      for (var i = 1; i <= of; i++) m.append(X.el("span", { class: "seg" + (i <= n ? " on" : "") }));
-      return m;
-    }
-    return X.el("div", { class: "relbadges" }, [
-      X.el("span", { class: "reldir " + dir[0] }, [icon(ICONS[dir[0]]), X.el("span", { text: dir[1] })]),
-      X.el("span", { class: "relmeter", title: cap(st) + " link (" + t.effectName + " " + t.effect.toFixed(2) + ")" }, [meter(lvl, 3, cap(st) + " link", "str"), X.el("span", { text: cap(st) })]),
-      X.el("span", { class: "relmeter", title: cap(evidence(t.q)) + " (corrected " + fmtP(t.q).replace("p", "q") + ")" }, [meter(ev, 3, cap(evidence(t.q)), "ev"), X.el("span", { text: ["", "Some", "Strong", "Very strong"][ev] + " evidence" })]),
-    ]);
+  // How strong a link is, on one scale for every test: each test's own weak / moderate / strong cut-offs
+  // (see strength()) sit at the same places, so cards can be compared. 0 = no link, 1 = at or past "max".
+  var CUTS = { "chi-square": [0.1, 0.2, 0.3, 0.5], Spearman: [0.1, 0.3, 0.5, 0.8], "Kruskal-Wallis": [0.01, 0.06, 0.14, 0.3] };
+  function position(t) {
+    var c = CUTS[t.test] || CUTS["Kruskal-Wallis"], e = Math.abs(t.test === "Spearman" ? t.rho : t.effect), stops = [0].concat(c);
+    for (var i = 1; i < stops.length; i++) if (e < stops[i]) return (i - 1 + (e - stops[i - 1]) / (stops[i] - stops[i - 1])) / 4;
+    return 1;
   }
-  function relChart(t) {
-    var d = t.detail || {}, f = function (v) { return v.toFixed(1); };
-    // Trend: the average of one question at each level of the other.
-    if (d.trend && d.trend.points.length >= 2) {
-      var tr = d.trend, pts = tr.points, W = 300, H = 80, L = 6, Rr = 6, T = 18, B = 20, span = (tr.max - tr.min) || 1;
-      var x = function (i) { return L + i * (W - L - Rr) / (pts.length - 1); }, y = function (v) { return T + (1 - (v - tr.min) / span) * (H - T - B); };
-      var yName = tr.y.kind === "category" ? "answer" : "average";
-      var g = svg("svg", { viewBox: "0 0 " + W + " " + H, class: "reltrend", role: "img",
-        "aria-label": "Average " + short(tr.y.label, 40) + " by " + short(tr.x.label, 40) + ": " + pts.map(function (p) { return p.label + " " + (tr.y.kind === "category" ? labelOf(tr.y, tr.y.order[Math.round(p.m)]) : f(p.m)); }).join(", ") });
-      g.append(svg("line", { x1: L, x2: W - Rr, y1: H - B, y2: H - B, class: "base" }));
-      g.append(svg("polyline", { points: pts.map(function (p, i) { return x(i) + "," + y(p.m); }).join(" "), class: "line" }));
-      pts.forEach(function (p, i) { var c = svg("circle", { cx: x(i), cy: y(p.m), r: 4, class: "dot" }); c.append(svg("title", {}, [document.createTextNode(p.label + ": " + yName + " " + (tr.y.kind === "category" ? labelOf(tr.y, tr.y.order[Math.round(p.m)]) : f(p.m)) + " (" + p.n + " people)")])); g.append(c); });
-      var first = svg("text", { x: L, y: H - 5, class: "lab" }); first.textContent = short(pts[0].label, 18);
-      var last = svg("text", { x: W - Rr, y: H - 5, class: "lab end" }); last.textContent = short(pts[pts.length - 1].label, 18);
-      g.append(first, last);
-      // The values at both ends, so the slope reads as numbers (ordered answers: the nearest answer).
-      if (tr.y.kind !== "category") [0, pts.length - 1].forEach(function (i) { var v = svg("text", { x: x(i), y: Math.max(10, y(pts[i].m) - 8), class: "val" + (i ? " end" : "") }); v.textContent = f(pts[i].m); g.append(v); });
-      var cap0 = tr.y.kind === "category" ? "Typical answer to “" + short(tr.y.label, 40) + "”, from " + labelOf(tr.y, tr.y.order[0]) + " to " + labelOf(tr.y, tr.y.order[tr.y.order.length - 1]) : "Average “" + short(tr.y.label, 40) + "”";
-      return X.el("figure", { class: "relchart" }, [g, X.el("figcaption", { text: cap0 + ", by “" + short(tr.x.label, 40) + "”" })]);
-    }
-    // Group averages: one bar per group, on the number's own range; highest and lowest marked.
-    if (d.means && d.means.length >= 2) {
-      var ms = d.means.length > 6 ? d.means.slice(0, 3).concat(d.means.slice(-3)) : d.means, lo = Math.min(0, d.min), hi = d.max, sp = (hi - lo) || 1;
-      var list = X.el("ul", { class: "relbars", role: "img", "aria-label": "Average " + short(d.num.label, 40) + ": " + ms.map(function (m) { return labelOf(d.cat, m.k) + " " + f(m.m); }).join(", ") });
-      ms.forEach(function (m, i) {
-        var tag = m === d.means[0] ? " high" : m === d.means[d.means.length - 1] ? " low" : "";
-        list.append(X.el("li", { class: "relbar" + tag }, [X.el("span", { class: "rl", text: short(labelOf(d.cat, m.k), 22) }), X.el("span", { class: "rt" }, [X.el("span", { class: "rf", style: "width:" + Math.max(2, 100 * (m.m - lo) / sp) + "%" })]), X.el("span", { class: "rv", text: f(m.m) })]));
+  // The link itself: a marker on a none-to-strong scale. Links with a direction (higher goes with higher,
+  // or with lower) get a two-sided scale around "no link", so which way and how far are both visible.
+  function relGauge(t) {
+    var pos = position(t), signed = t.test === "Spearman", st = strength(t);
+    var words = signed ? (t.rho > 0 ? "rise together" : "one goes up as the other goes down") : "differs by group";
+    var g = X.el("div", { class: "gauge" + (signed ? " signed " + (t.rho > 0 ? "pos" : "neg") : ""), role: "img", "aria-label": cap(st) + " link, " + words + " (" + t.effectName + " " + (signed ? t.rho : t.effect).toFixed(2) + ")" });
+    var track = X.el("div", { class: "gtrack2" });
+    var zones = ["none", "weak", "moderate", "strong"];
+    (signed ? zones.slice().reverse().concat(zones) : zones).forEach(function (z) { track.append(X.el("span", { class: "zone z-" + z })); });
+    var at = signed ? 50 + (t.rho > 0 ? 1 : -1) * pos * 50 : pos * 100;
+    var from = signed ? Math.min(50, at) : 0, width = signed ? Math.abs(at - 50) : at;
+    track.append(X.el("span", { class: "gfill", style: "left:" + from + "%;width:" + width + "%" }), X.el("span", { class: "gmark", style: "left:" + at + "%" }));
+    g.append(track);
+    var labels = X.el("div", { class: "glabels" }, signed
+      ? [X.el("span", { text: "↘ Opposite" }), X.el("span", { text: "No link" }), X.el("span", { text: "Together ↗" })]
+      : [X.el("span", { text: "No link" }), X.el("span", { text: "Weak" }), X.el("span", { text: "Moderate" }), X.el("span", { text: "Strong" })]);
+    var head = X.el("div", { class: "ghead" }, [X.el("strong", { text: cap(st) + " link" }), X.el("span", { class: "gev", title: "Corrected " + fmtP(t.q).replace("p", "q") }, [evMeter(t), X.el("span", { text: cap(evidence(t.q)) })])]);
+    return X.el("div", { class: "relgauge" }, [head, g, labels]);
+  }
+  function evMeter(t) {
+    var ev = t.q < 0.001 ? 3 : t.q < 0.01 ? 2 : 1, m = X.el("span", { class: "meter ev", "aria-hidden": "true" });
+    for (var i = 1; i <= 3; i++) m.append(X.el("span", { class: "seg" + (i <= ev ? " on" : "") }));
+    return m;
+  }
+  function shortQ(v) { if (!v.q) return v.label; var i = X.D.definition.questions.indexOf(v.q); return "Q" + (i + 1); }
+  // Every pair at a glance: one cell per pair of questions, darker for a stronger link; green when higher
+  // goes with higher, red when higher goes with lower, grey-green for "differs by group". Pairs with no
+  // clear link (after the correction) stay blank. Tapping a cell goes to its card.
+  function relMatrix(cands, tests) {
+    var qsv = cands.filter(function (v) { return tests.some(function (t) { return t.a === v || t.b === v; }); });
+    if (qsv.length < 3) return null;
+    var find = function (a, b) { return tests.find(function (t) { return (t.a === a && t.b === b) || (t.a === b && t.b === a); }); };
+    var tbl = X.el("table", { class: "relmatrix" });
+    var head = X.el("tr", {}, [X.el("th", { text: "" })].concat(qsv.slice(0, -1).map(function (v) { return X.el("th", { scope: "col", title: v.label, text: shortQ(v) }); })));
+    tbl.append(X.el("thead", {}, [head]));
+    var tb = X.el("tbody");
+    qsv.forEach(function (row, i) {
+      if (i === 0) return;
+      var tr = X.el("tr", {}, [X.el("th", { scope: "row", title: row.label, text: shortQ(row) })]);
+      qsv.slice(0, -1).forEach(function (col, j) {
+        if (j >= i) { tr.append(X.el("td", { class: "off" })); return; }
+        var t = find(row, col), td = X.el("td");
+        if (t && t.q < 0.05 && strength(t) !== "very weak") {
+          var pos = position(t), kind = t.test === "Spearman" ? (t.rho > 0 ? "pos" : "neg") : "grp";
+          var b = X.el("button", { type: "button", class: "cell " + kind, style: "--s:" + Math.max(0.18, pos).toFixed(2), title: shortQ(row) + " × " + shortQ(col) + ": " + strength(t) + " link" + (kind === "pos" ? ", rise together" : kind === "neg" ? ", opposite" : ", differs by group") + " · " + evidence(t.q) });
+          b.setAttribute("aria-label", b.title);
+          b.addEventListener("click", function () { var c = document.getElementById("rel-" + t.a.id + "-" + t.b.id); if (c) { c.scrollIntoView({ block: "center", behavior: "smooth" }); c.classList.add("flash"); setTimeout(function () { c.classList.remove("flash"); }, 1200); } });
+          td.append(b);
+        } else td.append(X.el("span", { class: "cell none", title: shortQ(row) + " × " + shortQ(col) + ": " + (t ? "no clear link" : "not tested") }));
+        tr.append(td);
       });
-      return X.el("figure", { class: "relchart" }, [list, X.el("figcaption", { text: "Average “" + short(d.num.label, 40) + "” (" + (Number.isInteger(lo) ? lo : f(lo)) + " to " + (Number.isInteger(hi) ? hi : f(hi)) + ")" + (d.means.length > 6 ? ", highest and lowest 3 groups" : "") })]);
-    }
-    // One answer: this group against everyone.
-    if (d.cell) {
-      var c = d.cell;
-      var rows = X.el("ul", { class: "relbars", role: "img", "aria-label": Math.round(c.inGroup * 100) + "% of " + c.group + " against " + Math.round(c.overall * 100) + "% of everyone" }, [
-        X.el("li", { class: "relbar high" }, [X.el("span", { class: "rl", text: short(c.group, 22) }), X.el("span", { class: "rt" }, [X.el("span", { class: "rf", style: "width:" + Math.max(2, 100 * c.inGroup) + "%" })]), X.el("span", { class: "rv", text: Math.round(c.inGroup * 100) + "%" })]),
-        X.el("li", { class: "relbar" }, [X.el("span", { class: "rl", text: "Everyone" }), X.el("span", { class: "rt" }, [X.el("span", { class: "rf", style: "width:" + Math.max(2, 100 * c.overall) + "%" })]), X.el("span", { class: "rv", text: Math.round(c.overall * 100) + "%" })]),
-      ]);
-      return X.el("figure", { class: "relchart" }, [rows, X.el("figcaption", { text: "Share who said “" + short(c.answer, 40) + "”" })]);
-    }
-    return null;
+      tb.append(tr);
+    });
+    tbl.append(tb);
+    var key = X.el("div", { class: "relkey" }, [
+      X.el("span", {}, [X.el("i", { class: "cell pos", style: "--s:1" }), document.createTextNode("Higher goes with higher")]),
+      X.el("span", {}, [X.el("i", { class: "cell neg", style: "--s:1" }), document.createTextNode("Higher goes with lower")]),
+      X.el("span", {}, [X.el("i", { class: "cell grp", style: "--s:1" }), document.createTextNode("Differs by group")]),
+      X.el("span", {}, [X.el("i", { class: "cell grp", style: "--s:.25" }), document.createTextNode("Paler = weaker")]),
+      X.el("span", {}, [X.el("i", { class: "cell none" }), document.createTextNode("Blank = no clear link")]),
+    ]);
+    var names = X.el("details", { class: "relnames" }, [X.el("summary", { text: "Question numbers" }), X.el("ol", {}, qsv.filter(function (v) { return v.q; }).map(function (v) { return X.el("li", { value: X.D.definition.questions.indexOf(v.q) + 1, text: short(v.label, 90) }); }))]);
+    return X.el("section", { class: "relmap" }, [X.el("h3", { text: "Every pair at a glance" }), X.el("div", { class: "scroll" }, [tbl]), key, names]);
   }
+
+
 
   // ---------- models ----------
   // A saved model can name a question this view can't use: not in this version, or a rating whose range

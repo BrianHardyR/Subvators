@@ -331,11 +331,14 @@ server function.
     weak and have q < 0.05 are listed.
   - Each link is described in words ("33% of Female said Effective, against 22%
     overall"), with a button to open the breakdown.
-  - Each card also shows it visually: a direction badge (↗ rise together, ↘ one up
-    other down, or differs by group), 3-step meters for link strength and for evidence
-    (each with its words), and a small chart of the actual numbers - the average of one
-    question at each level of the other (trend line with its end values), group
-    averages (highest and lowest marked), or the group against everyone for one answer.
+  - The links themselves are shown, not the answers again (those are on the Charts tab).
+    "Every pair at a glance": one cell per pair of questions, darker for a stronger link;
+    one colour for higher-goes-with-higher, one for higher-goes-with-lower, one for
+    differs-by-group; blank when there is no clear link. Tapping a cell goes to its card.
+    Each card has a link-strength scale (no link, weak, moderate, strong) with a marker
+    at the measured value; links with a direction get a two-sided scale (opposite / no
+    link / together). Each test's own cut-offs sit at the same places on the scale, so
+    cards compare. A small meter shows the evidence after correction.
   - A rating whose range changed between versions is left out of breakdowns, "What's
     related" and models when all versions are shown together (its card says why; a saved
     model using it explains instead of running); pick one version to analyse it.

@@ -362,7 +362,7 @@
   function palette() { return PALETTES[paletteId]; }
   function applyPalette() {
     var P = palette(), r = document.documentElement.style;
-    r.setProperty("--viz-main", P.main); r.setProperty("--viz-soft", P.soft); r.setProperty("--viz-sel", P.sel);
+    r.setProperty("--viz-main", P.main); r.setProperty("--viz-soft", P.soft); r.setProperty("--viz-sel", P.sel); r.setProperty("--viz-grp", P.cat[2]);
   }
   applyPalette();
   var VIEWS = {
