@@ -191,6 +191,7 @@
       "destination": "/insights"
     }
   ],
+  "regions": ["dub1"],
   "functions": {
     "api/router.js": {
       "maxDuration": 300

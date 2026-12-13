@@ -42,7 +42,8 @@ test("health check applies every migration", async () => {
   assert.match(h.databaseId, /^[0-9a-f]{8}$/);
   assert.match(h.since, /^\d{4}-\d\d-\d\dT/);
   assert.equal(h.pinned, false);
-  delete h.databaseId; delete h.since; delete h.pinned; delete h.warnings;
+  assert.deepEqual(h.regions, { database: "local file", functions: "local" });
+  delete h.databaseId; delete h.since; delete h.pinned; delete h.warnings; delete h.regions;
   assert.deepEqual(h, { ok: true, database: "reachable", schema: MIGRATIONS.length, expected: MIGRATIONS.length, problems: [] });
   const c = await db();
   const tables = (await c.execute("SELECT name FROM sqlite_master WHERE type = 'table'")).rows.map((r) => r.name);
@@ -212,4 +213,14 @@ test("updates never remove data: migrations only add, and admins can see and dow
   assert.ok(Array.isArray(file.tables.responses) && Array.isArray(file.tables.forms));
   const text = JSON.stringify(file);
   assert.ok(!/scrypt/.test(text) && !text.includes("code_hash"), "no password or code hashes in a backup");
+});
+
+test("server functions run in Dublin, next to the database in AWS Ireland (eu-west-1)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const cfg = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url)));
+  assert.deepEqual(cfg.regions, ["dub1"]);
+  for (const f of Object.values(cfg.functions || {})) assert.ok(!f.regions || JSON.stringify(f.regions) === '["dub1"]', "no function overrides the region");
+  const { databaseRegion } = await import("../api/_lib/db.js");
+  assert.equal(databaseRegion({ TURSO_DATABASE_URL: "libsql://x-y.aws-eu-west-1.turso.io" }), "aws-eu-west-1");
+  assert.equal(databaseRegion({ TURSO_DATABASE_URL: "libsql://x-y.turso.io" }), "not in the address");
 });
