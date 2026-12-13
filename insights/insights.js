@@ -74,7 +74,7 @@
 
   // ---------- page ----------
   function render() {
-    charts = []; map = null; mapFitted = false; dc.chartRegistry.clear();
+    charts = []; map = null; mapFitted = false; clearMapArea = function () {}; dc.chartRegistry.clear();
     var def = D.definition;
     document.title = tr(def.title) + " - Insights";
     app.textContent = "";
@@ -230,7 +230,7 @@
 
     var bar = el("div", { class: "filterbar", role: "region", "aria-label": "Filters" }, [
       el("span", { id: "count", "aria-live": "polite" }),
-      iconButton("clear", "Clear filters", '<path d="M3 5h13l-5 6.5V18l-3 2v-8.5z"/><path d="m17 10 4 4M21 10l-4 4"/>', function () { dc.filterAll(); if (mapDim) mapDim.filterAll(); dc.redrawAll(); }),
+      iconButton("clear", "Clear filters", '<path d="M3 5h13l-5 6.5V18l-3 2v-8.5z"/><path d="m17 10 4 4M21 10l-4 4"/>', function () { dc.filterAll(); if (mapDim) clearMapArea(); dc.redrawAll(); sync(); }),
       iconButton("download", "Download the answers shown, as a spreadsheet (CSV)", '<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>', downloadCsv),
       el("div", { id: "chips", "aria-live": "polite" }),
       el("p", { class: "hint", text: "Click any bar, or an answer in a chart's table, to filter every chart. Percentages are of the respondents who answered that question and match your other filters." }),
@@ -421,23 +421,60 @@
     registerTable(entry, c, labels, function () { return base.value(); });
   }
 
+  // Drag on the map to draw a box; only interviews inside it are shown everywhere. "Move map" switches
+  // the drag back to panning. The zoom buttons work in both modes.
+  var clearMapArea = function () {};
   function addMap(grid) {
-    var entry = card(grid, "Where interviews took place", "Locations rounded to about 100 m. Shows the respondents matching your filters.", { tile: "t-map" });
-    entry.host.classList.add("map");
+    var entry = card(grid, "Where interviews took place", "Locations rounded to about 100 m. Drag across the map to show only the interviews in that area.", { tile: "t-map" });
+    entry.host.classList.add("map", "selecting");
     mapDim = ndx.dimension(function (d) { return d.r.lat == null ? [999, 999] : [d.r.lat, d.r.lng]; });
-    var btn = el("button", { type: "button", class: "link", text: "Filter to the area shown" });
-    btn.addEventListener("click", function () {
-      var b = map.getBounds();
-      mapDim.filterFunction(function (p) { return p[0] !== 999 && b.contains(p); });
-      entry.reset.hidden = false;
-      dc.redrawAll(); sync();
+    var box = null, selecting = true;
+    clearMapArea = function () {
+      mapDim.filterAll();
+      if (box && map) map.removeLayer(box);
+      box = null; entry.reset.hidden = true;
+    };
+    var modeBtn = el("button", { type: "button", class: "link", "aria-pressed": "false", text: "Move map" });
+    modeBtn.addEventListener("click", function () {
+      selecting = !selecting;
+      modeBtn.textContent = selecting ? "Move map" : "Select an area";
+      modeBtn.setAttribute("aria-pressed", String(!selecting));
+      entry.host.classList.toggle("selecting", selecting);
+      if (map) { if (selecting) map.dragging.disable(); else map.dragging.enable(); }
     });
-    entry.reset.addEventListener("click", function () { mapDim.filterAll(); entry.reset.hidden = true; dc.redrawAll(); sync(); });
-    entry.card.append(btn);
+    entry.reset.addEventListener("click", function () { clearMapArea(); dc.redrawAll(); sync(); });
+    entry.card.append(el("div", { class: "maptools" }, [modeBtn]));
     setTimeout(function () {
-      map = L.map(entry.host, { scrollWheelZoom: false });
+      map = L.map(entry.host, { scrollWheelZoom: false, boxZoom: false, dragging: false });
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "© OpenStreetMap contributors" }).addTo(map);
       mapLayer = L.layerGroup().addTo(map);
+      var start = null, startPx = null, drawn = null;
+      var host = entry.host;
+      host.addEventListener("pointerdown", function (e) {
+        if (!selecting || e.button !== 0 || e.target.closest(".leaflet-control")) return;
+        start = map.mouseEventToLatLng(e); startPx = [e.clientX, e.clientY];
+        drawn = L.rectangle([start, start], { color: "#701011", weight: 2, fillColor: "#701011", fillOpacity: 0.08, interactive: false }).addTo(map);
+        host.setPointerCapture(e.pointerId);
+        e.preventDefault();
+      });
+      host.addEventListener("pointermove", function (e) {
+        if (!start) return;
+        drawn.setBounds(L.latLngBounds(start, map.mouseEventToLatLng(e)));
+      });
+      var finish = function (e) {
+        if (!start) return;
+        var moved = Math.abs(e.clientX - startPx[0]) + Math.abs(e.clientY - startPx[1]) > 8;
+        var bounds = L.latLngBounds(start, map.mouseEventToLatLng(e));
+        start = null;
+        if (!moved || e.type === "pointercancel") { map.removeLayer(drawn); drawn = null; return; } // a click, not a drag
+        if (box) map.removeLayer(box);
+        box = drawn; drawn = null;
+        mapDim.filterFunction(function (p) { return p[0] !== 999 && bounds.contains(p); });
+        entry.reset.hidden = false;
+        dc.redrawAll(); sync();
+      };
+      host.addEventListener("pointerup", finish);
+      host.addEventListener("pointercancel", finish);
       drawMap();
     });
     charts.push({ kind: "map", entry: entry });
@@ -502,7 +539,7 @@
     var any = false;
     charts.forEach(function (entry) {
       if (entry.kind === "quotes") return drawQuotes(entry.entry);
-      if (entry.kind === "map") { drawMap(); if (mapDim && !entry.entry.reset.hidden) { any = true; chips.append(chip("Map area", function () { mapDim.filterAll(); entry.entry.reset.hidden = true; dc.redrawAll(); sync(); })); } return; }
+      if (entry.kind === "map") { drawMap(); if (mapDim && !entry.entry.reset.hidden) { any = true; chips.append(chip("Map area", function () { clearMapArea(); dc.redrawAll(); sync(); })); } return; }
       var f = entry.chart.filters();
       entry.reset.hidden = !f.length;
       f.forEach(function (v) {

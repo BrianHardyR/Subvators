@@ -229,8 +229,13 @@ For local work, `FAKE_AI=1 npm run dev` gives the AI buttons canned replies.
 "all versions together" matches questions by id. Several-answer bases count
 each respondent once (crossfilter's own count is per answer, so a custom
 reducer is used). Every chart has a table view whose answers are buttons, so
-filtering also works from the keyboard. The map redraws with the filters and
-"Filter to the area shown" filters by the visible area. Sample targets are
+filtering also works from the keyboard. The page has two sections: "The
+collection" (counts, targets, interviews per day, map, enumerators, finished or
+stopped early, language) in a mixed-size grid, then "Questions", one
+full-width section per question in the order asked, with the exact numbers
+beside the chart on wide screens and a jump menu. The map redraws with the
+filters; dragging across it draws a box that filters to that area ("Move map"
+switches the drag back to panning). Sample targets are
 stored per form (`form_settings`) and use the formula above. "Download shown
 answers" gives a CSV of the filtered respondents. Studio's "Add 300 made-up test
 answers" fills a form with test answers to try all this before fieldwork; test

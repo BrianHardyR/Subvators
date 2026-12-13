@@ -72,7 +72,10 @@
 .qsec > :not(.qtop):not(.chart) { grid-column: 2; }
 .qsec .datatable, .qsec .others { margin-top: 0; }
 .bento > .t-map { display: flex; flex-direction: column; }
+.t-map > .reset { align-self: flex-end; float: none; margin-bottom: -18px; }
 .t-map > .chart.map { flex: 1 1 auto; min-height: 340px; }
+.chart.map.selecting, .chart.map.selecting .leaflet-interactive { cursor: crosshair; touch-action: none; }
+.maptools { display: flex; justify-content: flex-end; margin-top: 6px; }
 .chart.map { height: 340px; border-radius: var(--radius); overflow: hidden; z-index: 0; }
 .datatable, .others { margin-top: 6px; font-size: 14px; }
 .datatable summary, .others summary { cursor: pointer; color: var(--forest); font-weight: 600; min-height: 36px; display: flex; align-items: center; }
