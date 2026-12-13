@@ -218,6 +218,16 @@ ease, listening frequency). Insights shows the rating's own range; Groups (0-6 /
    still opens the form, but its new answers count under the main link. Enumerators'
    interviews are counted by code, not by link. API: `/api/forms/links` (team).
 9. **Test** the form on a phone. Test answers are kept apart from real data.
+   **Enumerators** are a team list (Team tab, `/api/enumerators`): each person has one code that works on
+   every form they're assigned to (`enumerator_people`; their rows in `enumerators` are the assignments, so
+   answers keep their names). Assign, remove from one form, withdraw from all, rename or give a new code
+   (the old one stops working). The form page assigns people from the list or adds someone new. Codes made
+   before the list are form-only and keep working until moved onto it ("Move to the team list" gives one
+   new code and brings every older code of the same name). **Sharing:** team members get their own link per
+   form ("Shared by <name>", `POST /api/forms/links {mine}`), and enumerators on forms for both show theirs
+   on their phone ("Let someone answer on their own phone", `POST /api/public/share-link`), kept on the
+   phone for offline use. Every share opens a sheet with a QR code (qrcode-generator 1.4.4, MIT, vendored),
+   Share, Copy link and Save QR image (PNG with the form's title); the Links panel has a QR button per link.
 10. **Publish.** Once answers exist, any edit creates a new version. Answers
    always record the version they came from, so results never mix two
    wordings of a question.
