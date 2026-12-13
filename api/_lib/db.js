@@ -22,15 +22,8 @@ export function tursoSettings(env = process.env) {
   if (!urlName) return null;
   const prefix = urlName.replace(/(TURSO_DATABASE_URL|LIBSQL_URL)$/, "");
   const tokenName = [prefix + "TURSO_AUTH_TOKEN", prefix + "LIBSQL_AUTH_TOKEN", "TURSO_AUTH_TOKEN", ...Object.keys(env).sort()].find((k) => env[k] && /(^|_)(TURSO|LIBSQL)_AUTH_TOKEN$/.test(k));
-  // Production on Vercel always uses the live database's address, with the integration's token. The
-  // address alone opens nothing without a token. If the token can't open it, the build check stops the
-  // deployment and the site stays as it was.
-  if (env.VERCEL && env.VERCEL_ENV === "production" && !env.SUBVATORS_DATABASE_ID) {
-    return { urlName: "LIVE_DATABASE_URL (in code)", tokenName: tokenName || null, url: LIVE_DATABASE_URL, authToken: tokenName ? env[tokenName] : undefined, pinned: "code" };
-  }
   return { urlName, tokenName: tokenName || null, url: env[urlName], authToken: tokenName ? env[tokenName] : undefined, pinned: false };
 }
-export const LIVE_DATABASE_URL = "libsql://dpl-fca1nqvmd8nhtjvclfxszm-vercel-icfg-nuuy7n9xlzpazm2esclxdcdn.aws-eu-west-1.turso.io";
 
 // A short fingerprint of the database address (never the address or the token), e.g. "5d73fa7e".
 export function databaseId(env = process.env) {

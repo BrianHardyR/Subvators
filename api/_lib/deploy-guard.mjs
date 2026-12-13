@@ -24,7 +24,7 @@ try {
   if (!team) stop(`The database (${databaseId(env)}) has no team accounts, so nobody could sign in after this update.`);
   const forms = Number((await c.execute("SELECT COUNT(*) AS n FROM forms")).rows[0].n);
   const answers = Number((await c.execute("SELECT COUNT(*) AS n FROM responses")).rows[0].n);
-  console.log(`✓ Database check passed: ${databaseId(env)}${t.pinned ? (t.pinned === "code" ? " (live database, pinned in code)" : " (pinned)") : " (expected " + (env.SUBVATORS_DATABASE_ID || LIVE_DATABASE_ID) + ")"}, ${team} team accounts, ${forms} forms, ${answers} answers.`);
+  console.log(`✓ Database check passed: ${databaseId(env)}${t.pinned ? " (pinned)" : " (expected " + (env.SUBVATORS_DATABASE_ID || LIVE_DATABASE_ID) + ")"}, ${team} team accounts, ${forms} forms, ${answers} answers.`);
 } catch (err) {
   stop(`Couldn't reach the database to check it (${err.code || err.message}).`);
 }
