@@ -227,7 +227,7 @@ onUnmounted(() => {
         <button class="link" type="button" @click="emit('close')">Close</button>
       </div>
       <div class="pills scopes" role="group" aria-label="Search in">
-        <button v-for="s in SCOPES" :key="s.id" type="button" :aria-pressed="scope === s.id" @click="scope = s.id">{{ s.label }}</button>
+        <button v-for="s in SCOPES" :key="s.id" type="button" :aria-pressed="scope === s.id" @click="scope = s.id; input?.focus()">{{ s.label }}</button>
       </div>
       <p class="hint" aria-live="polite">{{ note }}</p>
       <ul class="results">

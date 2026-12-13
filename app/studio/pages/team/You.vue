@@ -10,6 +10,7 @@ import { usePage } from "@/studio/page.js";
 import { resetSession, useMe } from "@/studio/session.js";
 import { postJson } from "@/lib/api.js";
 import { resetTours } from "@/lib/tour.js";
+import { forgetAll } from "@/studio/editor/keep.js";
 import type { LogoutReply } from "@shared/api/auth.js";
 
 usePage({ title: "You", back: { to: { name: "team" }, label: "Team" } });
@@ -27,7 +28,7 @@ async function signOut(): Promise<void> {
   busy.value = true;
   problem.value = null;
   try { await postJson<LogoutReply>("/api/auth/logout"); } catch { /* signed out on this device anyway */ }
-  // TODO(editor): also forget unsaved editor copies on this device once app/studio/editor/store.ts exports forgetAll().
+  forgetAll();
   resetSession(null);
   busy.value = false;
   await router.replace({ name: "sign-in" });

@@ -68,7 +68,7 @@ watch(() => home.data.value, async (d) => {
     { title: "Welcome to Studio", text: "This is where the team makes survey forms, sends them out and sees the results. This short tour shows you around; it takes under a minute." },
     { target: ".a-search", title: "Search everything", text: "Find a form, a question, a team member, or what people wrote in their answers. It understands meaning, so searching “radio reception” also finds “signal problems”." },
     { target: ".a-recent", title: "Your campaigns", text: "The forms worked on most recently. Tap one to open its page: answers, publishing, links and enumerators." },
-    { target: ".a-tiles", title: "Make and run", text: "Start a form from scratch or let AI draft one, look after enumerators, or open the results." },
+    { target: ".a-tiles", title: "Make and run", text: "Start a form from scratch or let AI draft one from a brief, see every form, or look after the team and enumerators." },
     { target: '.tabbar a[href$="/forms"]', title: "Forms", text: "Every form in one list, with its status: draft, live or closed." },
     { target: '.tabbar a[href$="/insights"]', title: "Insights", text: "Charts for each form. Tap any chart to filter all the others, for example to see only women in Kakuma." },
     setup
@@ -144,8 +144,8 @@ watch(() => home.data.value, async (d) => {
     <div class="tiles">
       <RouterLink class="tile" :to="{ name: 'form-new' }"><span class="ic"><Icon name="plus" /></span>New form</RouterLink>
       <RouterLink class="tile" :to="{ name: 'form-new', query: { ai: '' } }"><span class="ic gold"><Icon name="spark" /></span>Draft with AI</RouterLink>
-      <RouterLink class="tile" :to="{ name: 'enumerators' }"><span class="ic"><Icon name="team" /></span>Enumerators</RouterLink>
-      <RouterLink class="tile" :to="{ name: 'insights' }"><span class="ic"><Icon name="chart" /></span>Insights</RouterLink>
+      <RouterLink class="tile" :to="{ name: 'forms' }"><span class="ic"><Icon name="forms" /></span>Forms</RouterLink>
+      <RouterLink class="tile" :to="{ name: 'team' }"><span class="ic"><Icon name="team" /></span>Team</RouterLink>
     </div>
   </div>
 
