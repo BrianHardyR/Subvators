@@ -244,8 +244,15 @@ For local work, `FAKE_AI=1 npm run dev` gives the AI buttons canned replies.
 - Built on dc.js, crossfilter and D3, the approach shown in the working demo
   of December 2026.
 - One chart per question, generated from the form definition.
-- Clicking any answer filters every chart. Filters show as removable chips with
-  a live count ("101 of 920 respondents").
+- Clicking any answer filters every chart. Filters show with a live count ("101 of 920
+  respondents") as one pill per question, in a row under the count and buttons: the
+  question (shortened) and its chosen answers stacked. Neighbouring rating numbers show
+  as a range ("0–6", "0–2, 4–6"); other answers as up to two names and "+n". The pill's
+  ✕ clears the question. A pill with several answers opens a popover on hover, tap or
+  Enter, with the full question and one chip per answer to remove it alone; it stays
+  open while answers are removed, stays inside the screen (opening upwards above the
+  phone's bottom bar), and closes on Escape or a tap elsewhere. Map area and AI theme
+  filters are single pills.
 - Several-answer questions are handled correctly; their percentages are stated
   as "of respondents" and may add up to more than 100%.
 - Every chart states its base: the respondents matching the other filters.

@@ -45,10 +45,27 @@
 .iconbtn[disabled] { border-color: var(--line); color: var(--muted); opacity: .6; cursor: default; }
 #chips:empty { display: none; }
 #count strong { font: 500 1.35rem/1 var(--serif); font-variant-numeric: tabular-nums; }
-#chips { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; order: 5; }
+#chips { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; order: 5; margin-top: 2px; }
 .filterbar .hint { order: 6; }
-.fchip { border: 1px solid var(--burgundy); color: var(--burgundy); background: var(--white); border-radius: var(--radius); padding: 6px 10px; min-height: 36px; font: 600 13px/1.2 var(--sans); cursor: pointer; text-align: left; }
-.fchip:hover { background: var(--burgundy); color: var(--white); }
+/* Filter pills: one per question, answers stacked; a popover clears one answer at a time. */
+.fpill { position: relative; display: inline-flex; align-items: center; max-width: 100%; min-height: 36px; border: 1px solid var(--burgundy); border-radius: 99px; background: var(--white); font: 14px/1.2 var(--sans); }
+.fpbody { display: inline-flex; align-items: center; gap: 6px; min-width: 0; min-height: 34px; padding: 0 2px 0 12px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; border-radius: 99px 0 0 99px; }
+button.fpbody { cursor: pointer; }
+.fpill.many:hover, .fpill.many:has(.fpbody[aria-expanded="true"]) { background: var(--shade); }
+.fpq { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 24ch; }
+.fpv { font-weight: 600; color: var(--burgundy); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 22ch; }
+.fpx { flex: none; display: grid; place-items: center; width: 30px; height: 30px; margin: 0 3px 0 2px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--burgundy); font: 600 13px var(--sans); cursor: pointer; }
+.fpx:hover, .fpx:focus-visible { background: var(--burgundy); color: var(--white); }
+.fpop { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; width: max-content; max-width: min(340px, calc(100vw - 24px)); padding: 10px 12px 12px; background: var(--white); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.14); }
+.fpop::before { content: ""; position: absolute; left: 0; right: 0; top: -8px; height: 8px; } /* bridges the gap so hover doesn't drop */
+.fpop.up { top: auto; bottom: calc(100% + 6px); }
+.fpop.up::before { top: auto; bottom: -8px; }
+.fpoph { margin: 0 0 8px; font-size: 13px; line-height: 1.35; color: var(--muted); }
+.fptoks { display: flex; flex-wrap: wrap; gap: 6px; }
+.fptok { display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 0 3px 0 10px; border: 1px solid var(--burgundy); border-radius: 99px; background: var(--white); color: var(--burgundy); font: 600 14px var(--sans); cursor: pointer; }
+.fpti { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: 12px; }
+.fptok:hover .fpti, .fptok:focus-visible .fpti { background: var(--burgundy); color: var(--white); }
+@media (max-width: 480px) { .fpq { max-width: 13ch; } }
 .button.small { min-height: 40px; margin-top: 0; padding: 8px 12px; font-size: 14px; }
 .button[disabled].outline { opacity: .4; cursor: default; }
 .filterbar .hint { flex-basis: 100%; }

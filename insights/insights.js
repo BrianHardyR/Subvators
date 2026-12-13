@@ -823,20 +823,25 @@
     var any = false;
     charts.forEach(function (entry) {
       if (entry.kind === "quotes") return drawQuotes(entry.entry);
-      if (entry.kind === "map") { drawMap(); if (mapDim && !entry.entry.reset.hidden) { any = true; chips.append(chip("Map area", function () { clearMapArea(); dc.redrawAll(); sync(); })); } return; }
+      if (entry.kind === "map") { drawMap(); if (mapDim && !entry.entry.reset.hidden) { any = true; chips.append(pill("map", "Map area", null, [], function () { clearMapArea(); dc.redrawAll(); sync(); })); } return; }
       var f = entry.chart.filters();
       entry.reset.hidden = !f.length;
-      f.forEach(function (v) {
+      // One pill per question: its answers stack, and the popover clears them one at a time.
+      if (f.length) {
         any = true;
-        chips.append(chip(short(entry.title) + ": " + (entry.labels[v] || v), function () { entry.chart.filter(v); dc.redrawAll(); }));
-      });
+        var vals = pillOrder(entry, f);
+        chips.append(pill(entry.card.id || entry.title, entry.title, pillSummary(entry, vals),
+          vals.length > 1 ? vals.map(function (v) { return { label: entry.labels[v] || String(v), remove: function () { entry.chart.filter(v); dc.redrawAll(); } }; }) : [],
+          function () { entry.chart.filterAll(); dc.redrawAll(); }));
+      }
       var base = entry.baseFn();
       entry.base.textContent = "Base: " + base + " respondent" + (base === 1 ? "" : "s") + (entry.extra ? " · " + entry.extra() : "");
       entry.viewMismatch = null;
       drawView(entry, base);
       if (entry.others) drawOthers(entry);
     });
-    if (themeFilter) { any = true; chips.append(chip("Theme: " + short(themeFilter.name), function () { setThemeFilter(null); })); }
+    if (themeFilter) { any = true; chips.append(pill("theme", "Theme", themeFilter.name, [], function () { setThemeFilter(null); })); }
+    reopenPop();
     document.getElementById("clear").disabled = !any;
     window.SVAnalysis.update();
     checkAll();
@@ -919,7 +924,80 @@
     return b;
   }
   function short(s) { s = String(s || ""); return s.length > 32 ? s.slice(0, 30) + "…" : s; }
-  function chip(text, onRemove) { return el("button", { type: "button", class: "fchip", "aria-label": "Remove filter " + text, on: { click: onRemove } }, [el("span", { text: text }), el("span", { "aria-hidden": "true", text: " ✕" })]); }
+  // ---------- filter pills ----------
+  // A question's chosen answers in answer order (ratings by number).
+  function pillOrder(entry, vals) {
+    var q = entry.q;
+    if (q && q.type === "score") return vals.slice().sort(function (a, b) { return Number(a) - Number(b); });
+    if (q) { var o = answerOrder(q).map(String); return vals.slice().sort(function (a, b) { return o.indexOf(String(a)) - o.indexOf(String(b)); }); }
+    return vals.slice();
+  }
+  // What a pill shows: one answer; neighbouring rating numbers as a range ("0–6", "0–2, 4–6");
+  // otherwise up to two answers and "+n".
+  function pillSummary(entry, vals) {
+    var lab = function (v) { return entry.labels[v] || String(v); };
+    if (vals.length === 1) return lab(vals[0]);
+    if (entry.q && entry.q.type === "score" && vals.every(function (v) { return Number.isInteger(Number(v)); })) {
+      var runs = [];
+      vals.map(Number).forEach(function (n) { var r = runs[runs.length - 1]; if (r && n === r[1] + 1) r[1] = n; else runs.push([n, n]); });
+      var parts = runs.map(function (r) { return r[0] === r[1] ? String(r[0]) : r[0] + "–" + r[1]; });
+      return parts.length > 3 ? parts.slice(0, 2).join(", ") + " +" + (parts.length - 2) : parts.join(", ");
+    }
+    return vals.length <= 2 ? vals.map(lab).join(", ") : lab(vals[0]) + ", " + lab(vals[1]) + " +" + (vals.length - 2);
+  }
+  var popKey = null, popTimer = null, hoverable = window.matchMedia && matchMedia("(hover: hover)").matches;
+  function pill(key, name, value, answers, onClear) {
+    var label = name + (value ? ": " + value : "");
+    var many = answers.length > 1;
+    var body = el(many ? "button" : "span", many ? { type: "button", class: "fpbody", "aria-haspopup": "dialog", "aria-expanded": "false", "aria-label": label + ". " + answers.length + " answers; open to remove one", title: name } : { class: "fpbody", title: name }, [
+      el("span", { class: "fpq", text: name }), value ? el("span", { class: "fpv", text: value }) : null].filter(Boolean));
+    var x = el("button", { type: "button", class: "fpx", "aria-label": "Remove filter " + label, on: { click: onClear } }, [el("span", { "aria-hidden": "true", text: "✕" })]);
+    var p = el("span", { class: "fpill" + (many ? " many" : "") }, [body, x]);
+    p.dataset.key = key;
+    if (!many) return p;
+    var pop = el("div", { class: "fpop", role: "dialog", "aria-label": name, hidden: "" }, [
+      el("p", { class: "fpoph", text: name }),
+      el("div", { class: "fptoks" }, answers.map(function (a) {
+        return el("button", { type: "button", class: "fptok", "aria-label": "Remove " + a.label, on: { click: function () { popKey = key; a.remove(); } } }, [el("span", { text: a.label }), el("span", { class: "fpti", "aria-hidden": "true", text: "✕" })]);
+      })),
+    ]);
+    p.append(pop);
+    body.addEventListener("click", function () { if (pop.hidden) openPop(p); else closePop(true); });
+    if (hoverable) {
+      p.addEventListener("mouseenter", function () { clearTimeout(popTimer); openPop(p); });
+      p.addEventListener("mouseleave", function () { clearTimeout(popTimer); popTimer = setTimeout(function () { if (!p.contains(document.activeElement)) closePop(); }, 180); });
+    }
+    return p;
+  }
+  function openPop(p) {
+    document.querySelectorAll(".fpill .fpop:not([hidden])").forEach(function (o) { if (!p.contains(o)) { o.hidden = true; o.parentNode.querySelector(".fpbody").setAttribute("aria-expanded", "false"); } });
+    var pop = p.querySelector(".fpop");
+    popKey = p.dataset.key; pop.hidden = false; pop.style.left = "0px"; pop.classList.remove("up");
+    p.querySelector(".fpbody").setAttribute("aria-expanded", "true");
+    // Keep it inside the screen.
+    var r = pop.getBoundingClientRect(), W = document.documentElement.clientWidth;
+    if (r.right > W - 12) pop.style.left = Math.max(12 - p.getBoundingClientRect().left, W - 12 - r.right) + "px";
+    // Open upwards when the bottom of the screen (or the phone's bottom bar) would cover it.
+    var nav = document.querySelector(".tabbar, .bottomnav, nav.dock"), limit = innerHeight - (nav && getComputedStyle(nav).position === "fixed" ? nav.getBoundingClientRect().height + 16 : 12);
+    if (r.bottom > limit && p.getBoundingClientRect().top - r.height - 6 > 8) pop.classList.add("up");
+  }
+  function closePop(focusBody) {
+    var open = document.querySelector(".fpill .fpop:not([hidden])");
+    popKey = null;
+    if (!open) return;
+    open.hidden = true;
+    var b = open.parentNode.querySelector(".fpbody");
+    b.setAttribute("aria-expanded", "false");
+    if (focusBody) b.focus({ preventScroll: true });
+  }
+  // The pills are redrawn after every change: keep the popover open on the question being edited.
+  function reopenPop() {
+    if (!popKey) return;
+    var p = Array.prototype.find.call(document.querySelectorAll(".fpill.many"), function (x) { return x.dataset.key === popKey; });
+    if (p) { openPop(p); var t = p.querySelector(".fptok"); if (t && document.activeElement === document.body) t.focus({ preventScroll: true }); } else popKey = null;
+  }
+  document.addEventListener("click", function (e) { if (!e.target.closest || !e.target.closest(".fpill")) { if (document.querySelector(".fpill .fpop:not([hidden])")) closePop(); } });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && document.querySelector(".fpill .fpop:not([hidden])")) closePop(true); });
 
   // The table view: the same numbers as the chart, and keyboard-friendly filtering.
   function drawTable(entry, base) {
