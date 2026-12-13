@@ -189,7 +189,18 @@
       if (!multi && byId[q.id]) verdict = pairTest(bv, byId[q.id], recs);
     }
     var table = X.el("table", { class: "crosstab" }, [X.el("thead", {}, [head]), tb]);
-    host.append(X.el("h3", { text: "By " + short(bv.label, 50) }), X.el("div", { class: "scroll" }, [table]));
+    host.append(X.el("h3", { text: "By " + short(bv.label, 50) }));
+    // Say which respondents this is, so a filtered table isn't read as everyone.
+    var total = X.ndx.size(), ownFilter = entry.chart && entry.chart.filters().length;
+    if (recs.length < total || ownFilter) {
+      host.append(X.el("p", { class: "hint crossbase", text: (recs.length < total ? recs.length + " of " + total + " respondents match your filters" : "All " + total + " respondents") + (ownFilter ? ". This question's own filter isn't applied here, so every answer still shows" : "") + "." }));
+    }
+    if (lv.keys.length < 2) {
+      // Filtering to one group of the breakdown leaves nothing to compare; a test would be meaningless.
+      host.append(X.el("p", { class: "verdict", text: lv.keys.length ? "Only one group of “" + short(bv.label, 40) + "” (" + short(labelOf(bv, lv.keys[0]), 30) + ") matches your filters, so there is nothing to compare. Clear that filter to compare groups." : "No respondents match your filters." }));
+      return;
+    }
+    host.append(X.el("div", { class: "scroll" }, [table]));
     if (lv.keys.length > groups.length) host.append(X.el("p", { class: "hint", text: "Showing the 8 largest groups." }));
     host.append(verdictLine(verdict, q.type === "many"));
   }

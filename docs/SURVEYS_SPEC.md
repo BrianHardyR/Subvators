@@ -267,7 +267,10 @@ shows a warning on that card. Cards keep the same layers - heading and base, the
 controls row (view switch, clear this filter), then the figure, then extras (codes,
 "Other" answers, AI themes) - always below the figure, side by side when there is
 room, so a chart never changes width when a breakdown appears. No divider lines
-between layers; spacing separates them. **AI themes** are saved once generated (per form, question, version and
+between layers; spacing separates them. Breakdowns follow every filter except the
+question's own (the same respondents as its chart) and say how many respondents
+match; if a filter leaves one group of the breakdown, it says there is nothing to
+compare instead of showing a one-column table and a meaningless test. **AI themes** are saved once generated (per form, question, version and
 test/real) and come back on reload until someone chooses Regenerate; each theme can
 filter the whole page, and opening its examples survives filtering (no rebuild). The table's answers are buttons, so filtering
 also works from the keyboard. The page has two sections: "The
