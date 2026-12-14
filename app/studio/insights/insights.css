@@ -103,7 +103,6 @@ button.fpbody { cursor: pointer; }
 .qsec { padding: 24px 28px 20px; scroll-margin-top: 140px; }
 .qsec > .cardhead { max-width: 80ch; }
 .qsec > .cardhead h3 { font: 500 1.3rem/1.35 var(--serif); }
-.qsec > .cardbody { max-width: 860px; }
 .qsec .others { margin-top: 0; }
 
 /* Bars / Pie / Table: one control per chart, switching the view in place */
@@ -207,7 +206,7 @@ svg.pie { flex: 0 0 auto; }
 
 .cross { margin: 0; min-width: 0; overflow-x: auto; }
 .cross h3 { margin: 0 0 6px; min-height: 36px; display: flex; align-items: center; font-size: 14px; }
-.crosstab { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; width: auto; min-width: min(100%, 380px); }
+.crosstab { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; width: 100%; }
 .crosstab td, .crosstab thead th { min-width: 4.5em; }
 .crosstab th, .crosstab td { padding: 5px 6px; border-bottom: 1px solid var(--shade); text-align: right; vertical-align: bottom; }
 .crosstab thead th { color: var(--muted); font-weight: 600; }
