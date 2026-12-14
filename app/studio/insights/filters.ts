@@ -11,7 +11,8 @@ export type Key = string | number;
 /** One chart's way of reading a row: the answer (or answers) it filters on. */
 export type Facet<R> = { id: string; keysOf: (r: R) => Key | Key[] };
 export type Area = { s: number; w: number; n: number; e: number };
-export type Saved = { picks: Record<string, Key[]>; area: Area | null };
+/** Saved filters; `recent` is their ids (and AREA), the most recently changed first. */
+export type Saved = { picks: Record<string, Key[]>; area: Area | null; recent: string[] };
 export type Count = { key: Key; value: number };
 
 /** Skip id for the one filter that isn't a chart's answers. */
@@ -24,6 +25,8 @@ export class Filters<R> {
   private facets = new Map<string, Facet<R>>();
   private cache = new Map<string, R[]>();
   private areaNow: Area | null = null;
+  /** When an answer was last picked on each filter (the version), so the bar can show the latest first. */
+  private touched = new Map<string, number>();
   /** Goes up by one on every change. */
   version = 0;
 
@@ -43,6 +46,11 @@ export class Filters<R> {
   isOn(id: string, k: Key): boolean { return this.picked(id).includes(k); }
   /** Charts with a filter, in the order their filters were first set. */
   active(): string[] { return [...this.picks.keys()]; }
+  /** The filters in force (chart ids, and AREA for the map area), the most recently added to first. */
+  recent(): string[] {
+    const ids = [...this.picks.keys(), ...(this.areaNow ? [AREA] : [])];
+    return ids.sort((a, b) => (this.touched.get(b) ?? 0) - (this.touched.get(a) ?? 0));
+  }
   any(): boolean { return this.picks.size > 0 || this.areaNow !== null; }
 
   /** Does the row pass every filter except `skip` (a chart's id or AREA)? */
@@ -73,16 +81,18 @@ export class Filters<R> {
   }
   set(id: string, keys: readonly Key[]): void {
     if (!this.facets.has(id)) return;
-    const uniq = [...new Set(keys)];
+    const uniq = [...new Set(keys)], before = this.picked(id);
     if (uniq.length) this.picks.set(id, uniq); else this.picks.delete(id);
+    // Picking an answer makes the filter the latest; removing one leaves it where it is.
+    if (uniq.some((k) => !before.includes(k))) this.touched.set(id, this.version + 1);
     this.changed();
   }
   clear(id: string): void { this.set(id, []); }
-  setArea(a: Area | null): void { this.areaNow = a; this.changed(); }
+  setArea(a: Area | null): void { this.areaNow = a; this.touched.set(AREA, this.version + 1); this.changed(); }
   clearAll(): void { this.picks.clear(); this.areaNow = null; this.changed(); }
 
   snapshot(): Saved {
-    return { picks: Object.fromEntries([...this.picks].map(([id, keys]) => [id, [...keys]])), area: this.areaNow };
+    return { picks: Object.fromEntries([...this.picks].map(([id, keys]) => [id, [...keys]])), area: this.areaNow, recent: this.recent() };
   }
   /** Puts back saved filters, keeping only the charts and answers `known` still has. */
   restore(s: Saved, known: (id: string) => readonly Key[] | undefined): void {
@@ -94,6 +104,8 @@ export class Filters<R> {
       if (kept.length) this.picks.set(id, kept);
     }
     this.areaNow = s.area;
+    this.touched.clear();
+    s.recent.forEach((id, i) => this.touched.set(id, -i)); // kept in the same order, older than any change to come
     this.changed();
   }
 

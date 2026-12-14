@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // The filters in force on every section: how many respondents match, one pill per filter, clear all,
-// download what is shown, and (on Questions) "Break down by".
+// download what is shown, and (on Questions) "Break down by". The pills are one row that scrolls
+// sideways, the latest change first: a new or changed filter slides in at the left, in view.
 import { localDay } from "../dates.js";
-import { computed } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import Icon from "@/studio/components/Icon.vue";
 import type { Dashboard, Entry } from "../engine.js";
 import { answerOrder, short, type Key } from "../labels.js";
@@ -37,8 +38,8 @@ function summary(e: Entry, vals: Key[]): string {
 const pills = computed(() => {
   props.dash.tick.value;
   const out: { key: string; name: string; value?: string; answers: { label: string; remove: () => void }[]; clear: () => void }[] = [];
-  if (props.dash.area) out.push({ key: "map", name: "Map area", answers: [], clear: () => props.dash.setArea(null) });
-  for (const e of props.dash.filteredEntries()) {
+  for (const e of props.dash.recentFilters()) {
+    if (e === "area") { out.push({ key: "map", name: "Map area", answers: [], clear: () => props.dash.setArea(null) }); continue; }
     const vals = ordered(e, [...props.dash.selected(e)]);
     out.push({
       key: e.id, name: short(e.title, 32), value: summary(e, vals),
@@ -47,6 +48,14 @@ const pills = computed(() => {
     });
   }
   return out;
+});
+// Bring the row back to its start whenever a filter changes, so the change is seen as it slides in.
+const row = ref<{ $el: HTMLElement } | null>(null);
+const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+watch(() => { const p = pills.value[0]; return p ? `${p.key}=${p.value ?? ""}` : ""; }, async (now) => {
+  if (!now) return;
+  await nextTick();
+  row.value?.$el.scrollTo({ left: 0, behavior: reduce ? "auto" : "smooth" });
 });
 const breakdownChoices = computed(() => ctx.vars.value.filter((v) => v.kind === "category" && (v.order ?? []).length >= 2 && (v.order ?? []).length <= 12));
 function downloadShown(): void {
@@ -69,9 +78,9 @@ function downloadShown(): void {
     </label>
     <button type="button" class="iconbtn" aria-label="Clear filters" title="Clear filters" :disabled="!pills.length" @click="dash.clearAll()"><Icon name="filter-x" /></button>
     <button type="button" class="iconbtn" aria-label="Download the answers shown, as a spreadsheet (CSV)" title="Download the answers shown, as a spreadsheet (CSV)" @click="downloadShown"><Icon name="download" /></button>
-    <div class="chips" aria-live="polite">
+    <TransitionGroup ref="row" tag="div" name="pill" class="chips" :class="{ none: !pills.length }" aria-live="polite" aria-label="Filters in force">
       <FilterPill v-for="p in pills" :key="p.key" :name="p.name" :value="p.value" :answers="p.answers" @clear="p.clear()" />
-    </div>
+    </TransitionGroup>
     <p class="hint">Tap any bar, or an answer in a chart's table, to filter every chart. Percentages are of the respondents who answered that question and match your other filters.</p>
   </div>
 </template>

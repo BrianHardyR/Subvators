@@ -108,6 +108,10 @@ export class Dashboard {
   anyFilter(): boolean { return this.f.any(); }
   /** The charts with a filter, in page order. */
   filteredEntries(): Entry[] { return this.entries.filter((e) => this.f.picked(e.id).length); }
+  /** The filters in force, the most recently changed first: charts, and "area" for the map area. */
+  recentFilters(): (Entry | "area")[] {
+    return this.f.recent().flatMap((id): (Entry | "area")[] => { if (id === AREA) return ["area"]; const e = this.entry(id); return e ? [e] : []; });
+  }
 
   // ---------- changing filters ----------
   toggle(e: Entry, k: Key): void { this.f.toggle(e.id, k); }

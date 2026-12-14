@@ -84,6 +84,26 @@ test("filters on unknown charts are ignored, and restore keeps only charts and a
   assert.deepEqual(g.active(), ["g", "c"]);
 });
 
+test("the filter bar's order: the latest picked first; removing an answer keeps its place; reloads keep it", () => {
+  const f = make();
+  f.set("g", ["f"]);
+  f.set("c", ["x"]);
+  assert.deepEqual(f.recent(), ["c", "g"]);
+  f.setArea({ s: 0, w: 0, n: 2, e: 2 });
+  assert.deepEqual(f.recent(), ["area", "c", "g"]);
+  f.toggle("g", "m"); // a new answer on an older filter brings it to the front
+  assert.deepEqual(f.recent(), ["g", "area", "c"]);
+  f.toggle("c", "y");
+  f.toggle("c", "y"); // ...but taking one away leaves it in place
+  f.toggle("g", "f");
+  assert.deepEqual(f.recent(), ["c", "g", "area"]);
+  const g = make();
+  g.restore(f.snapshot(), () => ["f", "m", "x", "y"]);
+  assert.deepEqual(g.recent(), ["c", "g", "area"]);
+  g.set("g", ["f", "m"]);
+  assert.deepEqual(g.recent(), ["g", "c", "area"]);
+});
+
 test("chart arithmetic", () => {
   assert.deepEqual(ticks(0, 100, 4), [0, 20, 40, 60, 80, 100]);
   assert.deepEqual(ticks(0, 10, 5), [0, 2, 4, 6, 8, 10]);

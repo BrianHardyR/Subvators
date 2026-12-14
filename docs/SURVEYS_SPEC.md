@@ -404,11 +404,15 @@ For local work, `FAKE_AI=1 npm run dev` gives the AI buttons canned replies.
   answer order stays fixed while filtering.
 - One chart per question, generated from the form definition.
 - Clicking any answer filters every chart. Filters show with a live count ("101 of 920
-  respondents") as one pill per question, in a row under the count and buttons: the
-  question (shortened) and its chosen answers stacked. Neighbouring rating numbers show
+  respondents") as one pill per question, in one row under the count and buttons that
+  scrolls sideways (faded at the edge it continues past). The latest filter comes first: a
+  newly picked answer slides its pill in at the left and scrolls the row back to show it;
+  removing an answer leaves the pill where it is; reloads keep the order. Each pill shows the
+  question (shortened) and its chosen answers. Neighbouring rating numbers show
   as a range ("0–6", "0–2, 4–6"); other answers as up to two names and "+n". The pill's
   ✕ clears the question. A pill with several answers opens a popover on hover, tap or
-  Enter, with the full question and one chip per answer to remove it alone; it stays
+  Enter, with the full question and one chip per answer to remove it alone (placed on the
+  page itself so the scrolling row can't clip it, and closed if the row or page scrolls); it stays
   open while answers are removed, stays inside the screen (opening upwards above the
   phone's bottom bar), and closes on Escape or a tap elsewhere. The map area filter is a
   single pill; an AI theme chart's filter is a pill like any question's.
