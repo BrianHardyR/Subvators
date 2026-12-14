@@ -4,16 +4,17 @@
 import { localDay } from "@/studio/insights/dates.js";
 import { computed } from "vue";
 import { useDash } from "@/studio/insights/context.js";
-import { COLUMNS, download, questionColumns, toCsv } from "@/studio/insights/csv.js";
+import { COLUMNS, questionColumns, toCsv } from "@/studio/insights/csv.js";
+import { saveFile } from "@/lib/save-file.js";
 import { plural } from "@/lib/format.js";
 import Icon from "@/studio/components/Icon.vue";
 
 const dash = useDash();
 const shown = computed(() => (dash.tick.value, dash.shown));
 const name = (part: string): string => `${dash.D.form.id}${dash.D.test ? "-test" : ""}-${part}-${localDay(new Date())}.csv`;
-const all = (): void => download(name("all"), toCsv(dash.def, dash.rows.map((d) => d.r)));
-const filtered = (): void => download(name("filtered"), toCsv(dash.def, dash.filtered().map((d) => d.r)));
-const qcols = questionColumns(dash.def);
+const all = (): void => saveFile(toCsv(dash.def, dash.rows.map((d) => d.r), dash.themes), name("all"));
+const filtered = (): void => saveFile(toCsv(dash.def, dash.filtered().map((d) => d.r), dash.themes), name("filtered"));
+const qcols = questionColumns(dash.def, dash.themes);
 </script>
 
 <template>

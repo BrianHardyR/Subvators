@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Your data: what is stored, and a full backup to keep somewhere private.
+import { saveFile } from "@/lib/save-file.js";
 import { computed, ref } from "vue";
 import PageIntro from "@/studio/components/PageIntro.vue";
 import QueryState from "@/studio/components/QueryState.vue";
@@ -37,14 +38,7 @@ async function download(): Promise<void> {
   busy.value = true;
   try {
     const { blob, name } = await getFile("/api/team/backup?download=1", "subvators-backup.json");
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = name;
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    saveFile(blob, name);
   } catch (e) {
     await alertDialog({ title: "The backup wasn't made", body: e instanceof Error ? e.message : String(e) });
   } finally {

@@ -68,7 +68,6 @@ function filterText(): string {
   const parts: string[] = [];
   if (dash.area) parts.push("Map area");
   for (const e of dash.filteredEntries()) parts.push(`${short(e.title, 40)}: ${dash.selected(e).map((k) => e.labels[k] ?? String(k)).join(", ")}`);
-  if (dash.theme) parts.push(`Theme: ${dash.theme.name}`);
   return parts.join("; ") || "none";
 }
 function run(m: SavedModel): string | null {

@@ -2,6 +2,7 @@
 // Enquiries: messages sent with the website's contact form, newest first (the "enquiries" scope). Filters by
 // stage, kind and owner, and a search by name or organisation, are kept in the address, so Home can link to
 // "new" and the back button returns to the same view. New messages appear by themselves (live updates).
+import { saveFile } from "@/lib/save-file.js";
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter, type LocationQueryRaw } from "vue-router";
 import ListRow from "@/studio/components/ListRow.vue";
@@ -60,12 +61,7 @@ async function download(): Promise<void> {
   failure.value = null;
   try {
     const { blob, name } = await getFile("/api/enquiries/export", "enquiries.csv");
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    saveFile(blob, name);
   } catch (e) {
     failure.value = e;
   } finally {

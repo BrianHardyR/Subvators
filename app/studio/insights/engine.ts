@@ -1,11 +1,12 @@
 // One load of a form's answers, read for the dashboard: the rows, one entry per chart (what it counts
-// and how it can be shown), and the filters (filters.ts), which are kept in one place only. Charts are
+// and how it can be shown; saved AI themes are charts like any question), and the filters (filters.ts), which are kept in one place only. Charts are
 // plain views: they read counts from here and change filters through here, nothing else.
 import { dayLabel, daysBetween, localDay } from "./dates.js";
 import { shallowRef } from "vue";
 import type { FormDefinition, Question } from "../../../shared/form.js";
 import type { InsightsData, ResponseRow } from "../../../shared/api/insights.js";
-import { AREA, Filters, THEME, tally, type Area, type Count, type Saved, type Theme } from "./filters.js";
+import { AREA, Filters, tally, type Area, type Count, type Saved } from "./filters.js";
+import { NOT_THEMED, NOT_THEMED_LABEL, themeGroups, wrote, type ThemeGroup } from "./themes.js";
 import { answerLabels, answerOrder, keepsOrder, tr, type Key } from "./labels.js";
 import { bins } from "./scale.js";
 
@@ -13,13 +14,12 @@ export type Row = { i: number; r: ResponseRow; day: string; e: string; done: str
 export type View = "bars" | "pie" | "stack" | "groups" | "summary" | "total" | "table";
 export type Section = "collection" | "questions";
 export type MapArea = Area;
-export type ThemeFilter = Theme;
 export type Snapshot = Saved;
 
 export type Entry = {
-  /** Stable across reloads: "q:<question>", "row:<name>" or "day". */
+  /** Stable across reloads: "q:<question>", "themes:<question>[_other]", "row:<name>" or "day". */
   id: string;
-  kind: "answers" | "score" | "number" | "row" | "day" | "quotes";
+  kind: "answers" | "score" | "number" | "row" | "day" | "quotes" | "themes";
   section: Section;
   title: string;
   sub: string;
@@ -42,11 +42,15 @@ export type Entry = {
   mixedNote?: string;
   /** The question offers "Other" with a box to type in. */
   others?: boolean;
+  /** The id of the matching variable for breakdowns and tests (analysis.ts), when there is one. */
+  varId?: string;
+  /** A theme chart's grouping: what each theme means, and the question it came from. */
+  themes?: ThemeGroup;
   /** Bars across ("row"), columns ("bar"), or nothing to draw. */
   chart: "row" | "bar" | "none";
 };
 export type Counts = { base: number; groups: Count[] };
-type Skip = Entry | "theme" | "area" | null;
+type Skip = Entry | "area" | null;
 
 let made = 0;
 
@@ -57,6 +61,8 @@ export class Dashboard {
   readonly id = ++made;
   readonly rows: Row[];
   readonly entries: Entry[] = [];
+  /** The saved AI theme groupings for these answers, in question order. */
+  readonly themes: ThemeGroup[];
   /** Bumped after every filter change; components read it to update. */
   readonly tick = shallowRef(0);
   private readonly f: Filters<Row>;
@@ -65,8 +71,9 @@ export class Dashboard {
   constructor(D: InsightsData) {
     this.D = D;
     this.def = D.definition;
+    this.themes = themeGroups(this.def, D.themes);
     this.rows = D.responses.map((r, i) => ({ i, r, day: localDay(r.started || r.received), e: r.e || "(no enumerator)", done: r.complete ? "Finished" : "Stopped early", lang: r.lang }));
-    this.f = new Filters<Row>(this.rows, (d) => d.r.uid, (d) => (d.r.lat != null && d.r.lng != null ? [d.r.lat, d.r.lng] : null), () => {
+    this.f = new Filters<Row>(this.rows, (d) => (d.r.lat != null && d.r.lng != null ? [d.r.lat, d.r.lng] : null), () => {
       this.counted.clear();
       this.tick.value++;
     });
@@ -76,12 +83,11 @@ export class Dashboard {
   // ---------- reading ----------
   get size(): number { return this.rows.length; }
   get shown(): number { return this.f.rows().length; }
-  get theme(): Theme | null { return this.f.theme; }
   get area(): Area | null { return this.f.area; }
   /** Rows passing every filter. */
   filtered(): Row[] { return this.f.rows(); }
-  /** Rows passing every filter except `skip`'s own ("theme" and "area" skip those filters). */
-  rowsExcept(skip: Skip): Row[] { return this.f.rows(skip === null ? null : typeof skip === "string" ? (skip === "theme" ? THEME : AREA) : skip.id); }
+  /** Rows passing every filter except `skip`'s own ("area" skips the map area). */
+  rowsExcept(skip: Skip): Row[] { return this.f.rows(skip === null ? null : skip === "area" ? AREA : skip.id); }
   /** The rows a chart counts: every filter except its own, answered. */
   answeredRows(e: Entry): Row[] { return this.rowsExcept(e).filter(e.answered); }
   /** A chart's base and its count for each answer. */
@@ -103,19 +109,15 @@ export class Dashboard {
   toggle(e: Entry, k: Key): void { this.f.toggle(e.id, k); }
   setFilters(e: Entry, keys: readonly Key[]): void { this.f.set(e.id, keys); }
   clear(e: Entry): void { this.f.clear(e.id); }
-  setTheme(t: { id: string; name: string; uids: readonly string[] } | null): void { this.f.setTheme(t && { id: t.id, name: t.name, uids: new Set(t.uids) }); }
   setArea(a: Area | null): void { this.f.setArea(a); }
   clearAll(): void { this.f.clearAll(); }
 
   snapshot(): Snapshot { return this.f.snapshot(); }
-  /** Puts back filters from an earlier load of the same answers (live updates bring new answers in). */
-  restore(s: Snapshot): void {
-    // A theme filter stays only while that theme is still there (themes can be worked out again), with its current people.
-    const at = s.theme ? s.theme.id.lastIndexOf(":") : -1;
-    const now = s.theme ? this.D.themes[s.theme.id.slice(0, at)]?.themes[Number(s.theme.id.slice(at + 1))] : undefined;
-    const theme = s.theme && now && now.name === s.theme.name ? { id: s.theme.id, name: now.name, uids: new Set(now.uids) } : null;
-    this.f.restore(s, (id) => this.entry(id)?.keys, theme);
-  }
+  /**
+   * Puts back filters from an earlier load of the same answers (live updates bring new answers in).
+   * A picked theme stays while a theme of that name is still there (themes can be made again), with its people as they are now.
+   */
+  restore(s: Snapshot): void { this.f.restore(s, (id) => this.entry(id)?.keys); }
 
   // ---------- building the entries ----------
   private add(e: Entry): Entry {
@@ -184,10 +186,12 @@ export class Dashboard {
     this.def.questions.forEach((q, i) => {
       const tag = `Q${i + 1}`;
       if (q.type === "consent") return; // only consenting interviews are analysed; refusals are counted under progress
-      if (q.type === "text") return this.addQuotes(q, tag);
-      if (q.type === "number") return this.addNumber(q, tag);
-      if (q.type === "score") return this.addScore(q, tag);
-      this.addAnswers(q, tag);
+      if (q.type === "text") this.addQuotes(q, tag);
+      else if (q.type === "number") this.addNumber(q, tag);
+      else if (q.type === "score") this.addScore(q, tag);
+      else this.addAnswers(q, tag);
+      // Saved AI themes follow the question they group.
+      for (const g of this.themes) if (g.q === q) this.addThemes(g, tag);
     });
   }
 
@@ -201,6 +205,7 @@ export class Dashboard {
       id: `q:${q.id}`, kind: "answers", section: "questions", q, title: this.label(q.text),
       sub: `${tag} · ${multi ? "several answers allowed; percentages can add up to more than 100%" : q.type === "scale" ? "scale" : "one answer"}`,
       labels, keys: keepsOrder(q) ? order : this.byTotal(order, keysOf), keysOf, answered, chart: "row", others: Boolean(q.other),
+      ...(multi ? {} : { varId: q.id }),
       views: ["bars", ...(whole ? (["pie", "stack"] as View[]) : []), "table"],
       ...(whole ? { whole: { order, ordinal: q.type === "scale" || q.role === "age" } } : {}),
     });
@@ -221,7 +226,7 @@ export class Dashboard {
     this.add({
       id: `q:${q.id}`, kind: "score", section: "questions", q, title: this.label(q.text), sub: `${tag} · rating from ${qlo} to ${qhi}; click a number to filter`,
       ...(mixed ? { mixedNote: `This rating's range changed (${Object.entries(mixed).map(([v, r]) => `version ${v} ${r[0]} to ${r[1]}`).join(", ")}), so a number doesn't mean the same in every version and no average is shown. Pick one version above to compare like with like.` } : {}),
-      labels, keys, keysOf: (d) => num(d) ?? -1, answered: (d) => num(d) != null, numberOf: (d) => num(d) ?? NaN,
+      labels, keys, keysOf: (d) => num(d) ?? -1, answered: (d) => num(d) != null, numberOf: (d) => num(d) ?? NaN, varId: q.id,
       extra: (rows) => { if (!rows.length || mixed) return ""; const s = rows.reduce((t, d) => t + (num(d) ?? 0), 0); return `Average ${(s / rows.length).toFixed(1)} on ${qlo} to ${qhi}`; },
       chart: "bar",
       // Groups (0-6 / 7-8 / 9-10 and the net score) are a 0-10 convention; other ranges get Summary instead.
@@ -246,8 +251,28 @@ export class Dashboard {
     const num = (d: Row): number | null => { const a = d.r.a[q.id]; return typeof a === "number" && Number.isFinite(a) ? a : null; };
     this.add({
       id: `q:${q.id}`, kind: "number", section: "questions", q, title, sub, labels, keys: starts,
-      keysOf: (d) => { const a = num(d); return a == null ? -Infinity : binOf(a); }, answered: (d) => num(d) != null, numberOf: (d) => num(d) ?? NaN,
+      keysOf: (d) => { const a = num(d); return a == null ? -Infinity : binOf(a); }, answered: (d) => num(d) != null, numberOf: (d) => num(d) ?? NaN, varId: q.id,
       chart: "row", views: ["bars", "summary", "table"],
+    });
+  }
+
+  /** A saved AI grouping as a chart: one theme per person who wrote an answer, like a one-answer question. */
+  private addThemes(g: ThemeGroup, tag: string): void {
+    const keysOf = (d: Row): Key => g.of.get(d.r.uid) ?? NOT_THEMED;
+    const answered = (d: Row): boolean => wrote(g, d.r.a);
+    const labels: Record<string, string> = { [NOT_THEMED]: NOT_THEMED_LABEL };
+    for (const n of g.names) labels[n] = n;
+    // Themes by how many people are in them; people in no theme last.
+    const keys: Key[] = [...this.byTotal(g.names, keysOf), ...(this.rows.some((d) => answered(d) && !g.of.has(d.r.uid)) ? [NOT_THEMED] : [])];
+    const whole = keys.length >= 2 && keys.length <= 8;
+    const q = this.label(g.q.text);
+    this.add({
+      id: `themes:${g.key}`, kind: "themes", section: "questions", q: g.q, themes: g, varId: `themes:${g.key}`,
+      title: g.other ? `Themes in “Other” answers: ${q}` : `Themes: ${q}`,
+      sub: `${tag} · ${g.other ? "“Other” answers" : "written answers"} grouped by AI; each answer is in one theme at most`,
+      labels, keys, keysOf, answered, chart: "row",
+      views: ["bars", ...(whole ? (["pie", "stack"] as View[]) : []), "table"],
+      ...(whole ? { whole: { order: keys, ordinal: false } } : {}),
     });
   }
 

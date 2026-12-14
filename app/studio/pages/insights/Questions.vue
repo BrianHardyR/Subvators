@@ -9,6 +9,7 @@ import QuotesCard from "@/studio/insights/parts/QuotesCard.vue";
 
 const dash = useDash();
 const entries = computed(() => dash.bySection("questions"));
+const questions = computed(() => entries.value.filter((e) => e.kind !== "themes"));
 function jump(e: Event): void {
   const sel = e.target as HTMLSelectElement;
   document.getElementById(`q-${sel.value}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -22,10 +23,10 @@ function jump(e: Event): void {
     <section class="block" aria-labelledby="h-questions">
       <header class="blockhead">
         <h2 id="h-questions">Questions</h2>
-        <p class="lead">{{ entries.length }} questions, in the order they were asked.</p>
+        <p class="lead">{{ questions.length }} questions, in the order they were asked{{ entries.length > questions.length ? ", with AI themes after the answers they group" : "" }}.</p>
         <select aria-label="Jump to a question" @change="jump">
           <option value="">Jump to a question…</option>
-          <option v-for="e in entries" :key="e.id" :value="e.q?.id">{{ e.sub.split(" · ")[0] }}  {{ e.title.slice(0, 70) }}</option>
+          <option v-for="e in questions" :key="e.id" :value="e.q?.id">{{ e.sub.split(" · ")[0] }}  {{ e.title.slice(0, 70) }}</option>
         </select>
       </header>
       <div class="qlist">

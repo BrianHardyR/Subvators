@@ -1,5 +1,5 @@
-// The dashboard's filters, and the only place they are kept: the answers picked on each chart, a theme
-// and a map area. Charts never hold filter state of their own; they read it from here and change it here.
+// The dashboard's filters, and the only place they are kept: the answers picked on each chart (AI themes
+// are charts too) and a map area. Charts never hold filter state of their own; they read it from here and change it here.
 //   - Within one chart, picked answers widen the selection (Female OR Male).
 //   - Across charts, filters narrow it (Female AND Nairobi AND this theme).
 //   - A several-answer question matches when any of the person's answers is picked.
@@ -11,12 +11,10 @@ export type Key = string | number;
 /** One chart's way of reading a row: the answer (or answers) it filters on. */
 export type Facet<R> = { id: string; keysOf: (r: R) => Key | Key[] };
 export type Area = { s: number; w: number; n: number; e: number };
-export type Theme = { id: string; name: string; uids: ReadonlySet<string> };
-export type Saved = { picks: Record<string, Key[]>; theme: Theme | null; area: Area | null };
+export type Saved = { picks: Record<string, Key[]>; area: Area | null };
 export type Count = { key: Key; value: number };
 
-/** Skip ids for the two filters that aren't charts' answers. */
-export const THEME = "theme";
+/** Skip id for the one filter that isn't a chart's answers. */
 export const AREA = "area";
 
 export const inArea = (a: Area, lat: number, lng: number): boolean => lat >= a.s && lat <= a.n && lng >= a.w && lng <= a.e;
@@ -25,36 +23,32 @@ export class Filters<R> {
   private picks = new Map<string, Key[]>();
   private facets = new Map<string, Facet<R>>();
   private cache = new Map<string, R[]>();
-  private themeNow: Theme | null = null;
   private areaNow: Area | null = null;
   /** Goes up by one on every change. */
   version = 0;
 
   private readonly all: readonly R[];
-  private readonly uidOf: (r: R) => string;
   private readonly placeOf: (r: R) => [number, number] | null;
   private readonly onChange: () => void;
 
-  constructor(all: readonly R[], uidOf: (r: R) => string, placeOf: (r: R) => [number, number] | null, onChange: () => void = () => {}) {
-    this.all = all; this.uidOf = uidOf; this.placeOf = placeOf; this.onChange = onChange;
+  constructor(all: readonly R[], placeOf: (r: R) => [number, number] | null, onChange: () => void = () => {}) {
+    this.all = all; this.placeOf = placeOf; this.onChange = onChange;
   }
 
   add(f: Facet<R>): void { this.facets.set(f.id, f); }
 
   // ---------- reading ----------
-  get theme(): Theme | null { return this.themeNow; }
   get area(): Area | null { return this.areaNow; }
   picked(id: string): readonly Key[] { return this.picks.get(id) ?? []; }
   isOn(id: string, k: Key): boolean { return this.picked(id).includes(k); }
   /** Charts with a filter, in the order their filters were first set. */
   active(): string[] { return [...this.picks.keys()]; }
-  any(): boolean { return this.picks.size > 0 || this.themeNow !== null || this.areaNow !== null; }
+  any(): boolean { return this.picks.size > 0 || this.areaNow !== null; }
 
-  /** Does the row pass every filter except `skip` (a chart's id, THEME or AREA)? */
+  /** Does the row pass every filter except `skip` (a chart's id or AREA)? */
   passes(r: R, skip: string | null = null): boolean {
     const a = this.areaNow;
     if (a && skip !== AREA) { const p = this.placeOf(r); if (!p || !inArea(a, p[0], p[1])) return false; }
-    if (this.themeNow && skip !== THEME && !this.themeNow.uids.has(this.uidOf(r))) return false;
     for (const [id, keys] of this.picks) {
       if (id === skip) continue;
       const f = this.facets.get(id);
@@ -84,19 +78,14 @@ export class Filters<R> {
     this.changed();
   }
   clear(id: string): void { this.set(id, []); }
-  /** Picking the theme already on turns it off. */
-  setTheme(t: Theme | null): void {
-    this.themeNow = !t || this.themeNow?.id === t.id ? null : t;
-    this.changed();
-  }
   setArea(a: Area | null): void { this.areaNow = a; this.changed(); }
-  clearAll(): void { this.picks.clear(); this.themeNow = null; this.areaNow = null; this.changed(); }
+  clearAll(): void { this.picks.clear(); this.areaNow = null; this.changed(); }
 
   snapshot(): Saved {
-    return { picks: Object.fromEntries([...this.picks].map(([id, keys]) => [id, [...keys]])), theme: this.themeNow, area: this.areaNow };
+    return { picks: Object.fromEntries([...this.picks].map(([id, keys]) => [id, [...keys]])), area: this.areaNow };
   }
-  /** Puts back saved filters, keeping only the charts and answers `known` still has, and the theme given. */
-  restore(s: Saved, known: (id: string) => readonly Key[] | undefined, theme: Theme | null): void {
+  /** Puts back saved filters, keeping only the charts and answers `known` still has. */
+  restore(s: Saved, known: (id: string) => readonly Key[] | undefined): void {
     this.picks.clear();
     for (const [id, keys] of Object.entries(s.picks)) {
       const have = known(id);
@@ -104,7 +93,6 @@ export class Filters<R> {
       const kept = keys.filter((k) => have.includes(k));
       if (kept.length) this.picks.set(id, kept);
     }
-    this.themeNow = theme;
     this.areaNow = s.area;
     this.changed();
   }

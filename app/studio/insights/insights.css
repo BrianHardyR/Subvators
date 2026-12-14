@@ -284,23 +284,17 @@ svg.pie { flex: 0 0 auto; }
 .explain > :last-child { margin-bottom: 0; }
 .explain ul { margin: 0 0 8px; padding-left: 20px; }
 
-.themes { margin-top: 10px; display: grid; gap: 6px; justify-items: start; }
+.themes { display: grid; gap: var(--space-2); justify-items: start; }
 .themes .button.small { margin: 0; }
-.themelist { width: 100%; }
-.themelist h3 { margin: 4px 0 6px; font-size: 14px; }
-.themerows { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
-.tpick { display: grid; gap: 4px; width: 100%; padding: 6px 8px; margin: 0 -8px; border: 0; border-radius: 8px; background: none; color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
-.tpick:hover { background: var(--shade); }
-.tpick[aria-pressed=true] { background: var(--shade); box-shadow: inset 3px 0 0 var(--viz-sel, var(--burgundy)); }
-.themeinfo { margin: 8px 0 0; font-size: 13px; }
-.themetools { display: flex; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--shade); }
-.themetools .button.small { margin: 0; min-height: 44px; padding: 6px 12px; font-size: 13px; }
-.themerows .thead { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
-.themerows .thead span { font-variant-numeric: tabular-nums; font-weight: 600; }
-.ttrack { height: 8px; background: var(--shade); border-radius: 4px; overflow: hidden; margin: 4px 0; }
-.tbar { display: block; height: 100%; background: var(--viz-main, var(--forest)); border-radius: 4px; }
-.themerows .hint { margin: 0; font-size: 13px; }
+.themes h3 { margin: 0; font-size: 14px; }
+.themes > p { margin: 0; }
+.themerows { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--stack); width: 100%; }
+.themerows strong { font-size: 14px; }
+.themerows .hint { margin: 2px 0 0; font-size: 13px; }
 .themerows details summary { font-size: 13px; color: var(--forest); cursor: pointer; }
+.themeinfo { font-size: 13px; }
+.themetools { display: flex; gap: var(--space-2); width: 100%; padding-top: var(--stack); border-top: 1px solid var(--shade); }
+.themetools .button.small { margin: 0; min-height: 44px; padding: 6px 12px; font-size: 13px; }
 @media (max-width: 640px) {
   .modeltable thead { display: none; }
   .modeltable tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }

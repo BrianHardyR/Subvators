@@ -101,9 +101,9 @@ Every page here needs the `results` scope.
   | Progress | `/insights/:form` (fieldwork progress, targets, enumerators) |
   | The collection | `/insights/:form/collection` (when, where, who, links, places) |
   | Questions | `/insights/:form/questions` |
-  | Analysis | `/insights/:form/analysis` (models, comparisons, themes) |
+  | Analysis | `/insights/:form/analysis` (models, comparisons) |
   | Download | `/insights/:form/download` (CSV and what each column means) |
-  Filters chosen in one section (chart selections, map area, AI theme), the version and the
+  Filters chosen in one section (chart selections, AI theme charts included, and the map area), the version and the
   Live / Test switch (`?test=1`, `?version=`) stay on while moving between them and through
   live updates. Analysis has two views, What's related and Models (`?view=models`).
   The old `/insights/<form-id>` page is gone; Vercel redirects it (and `/insights`) here,

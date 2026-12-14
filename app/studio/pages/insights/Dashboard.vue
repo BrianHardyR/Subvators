@@ -6,7 +6,6 @@ import { computed, markRaw, onMounted, onUnmounted, provide, ref, shallowRef, wa
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
 import { useQueryClient } from "@tanstack/vue-query";
 import type { InsightsData } from "@shared/api/insights.js";
-import type { AiThemesReply } from "@shared/api/ai.js";
 import PageIntro from "@/studio/components/PageIntro.vue";
 import QueryState from "@/studio/components/QueryState.vue";
 import { usePage } from "@/studio/page.js";
@@ -30,7 +29,6 @@ const path = computed(() => `/api/insights/data?form=${encodeURIComponent(form.v
 const data = useApi<InsightsData>(() => keys.insights(form.value, version.value, test.value ? "test" : "live"), path);
 
 const dash = shallowRef<Dashboard | null>(null);
-const themes = shallowRef<Record<string, AiThemesReply>>({});
 const breakdown = ref("");
 let scope = "";
 // The filters to carry over. A load with no answers (all test answers removed, say) has no charts to hold
@@ -47,11 +45,10 @@ watch(() => data.data.value, (D) => {
     if (kept) next.restore(kept);
   } else { breakdown.value = ""; kept = null; }
   scope = now;
-  themes.value = D.themes;
   dash.value = next;
 }, { immediate: true });
 const vars = computed(() => (dash.value ? buildVars(dash.value) : []));
-provide(INSIGHTS, { dash, vars, breakdown, themes, reload: () => client.invalidateQueries({ queryKey: keys.insights(form.value) }) });
+provide(INSIGHTS, { dash, vars, breakdown, reload: () => client.invalidateQueries({ queryKey: keys.insights(form.value) }) });
 
 const D = computed(() => dash.value?.D ?? null);
 const title = computed(() => (D.value ? dash.value?.label(D.value.definition.title) || D.value.form.title : "Insights"));

@@ -4,8 +4,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Filters, tally, type Key } from "../app/studio/insights/filters.js";
 import { Dashboard, type Entry } from "../app/studio/insights/engine.js";
+import { buildVars, crosstab } from "../app/studio/insights/analysis.js";
+import { NOT_THEMED, themeGroups } from "../app/studio/insights/themes.js";
+import { questionColumns, toCsv } from "../app/studio/insights/csv.js";
 import { bins, niceMax, quantile, ticks } from "../app/studio/insights/scale.js";
 import type { InsightsData, ResponseRow } from "../shared/api/insights.js";
+import type { AiThemesReply } from "../shared/api/ai.js";
 import type { FormDefinition } from "../shared/form.js";
 
 type R = { uid: string; g: string; c: string[]; at: [number, number] | null };
@@ -16,7 +20,7 @@ const people: R[] = [
   { uid: "d", g: "m", c: ["x"], at: [1.5, 1.2] },
 ];
 function make(): Filters<R> {
-  const f = new Filters<R>(people, (r) => r.uid, (r) => r.at);
+  const f = new Filters<R>(people, (r) => r.at);
   f.add({ id: "g", keysOf: (r) => r.g });
   f.add({ id: "c", keysOf: (r) => r.c });
   return f;
@@ -46,27 +50,23 @@ test("several answers match when any one is picked, and a chart's own filter is 
   assert.deepEqual(tally(f.rows("c"), (r) => r.c, ["x", "y", "z"]), [{ key: "x", value: 1 }, { key: "y", value: 1 }, { key: "z", value: 0 }]);
 });
 
-test("clearing one chart, the theme, the area or everything", () => {
+test("clearing one chart, the area or everything", () => {
   let n = 0;
-  const f = new Filters<R>(people, (r) => r.uid, (r) => r.at, () => n++);
+  const f = new Filters<R>(people, (r) => r.at, () => n++);
   f.add({ id: "g", keysOf: (r) => r.g });
   f.set("g", ["f"]);
-  f.setTheme({ id: "q1:0", name: "T", uids: new Set(["a", "b"]) });
   f.setArea({ s: 0, w: 0, n: 2, e: 2 });
   assert.equal(uids(f.rows()), "a");
-  assert.equal(uids(f.rows("area")), "a");
-  assert.equal(uids(f.rows("theme")), "a");
+  assert.equal(uids(f.rows("area")), "ac");
+  assert.equal(uids(f.rows("g")), "ad");
   f.clear("g");
-  assert.equal(uids(f.rows()), "a");
-  assert.equal(uids(f.rows("theme")), "ad");
-  f.setTheme({ id: "q1:0", name: "T", uids: new Set() }); // picking the theme already on turns it off
-  assert.equal(f.theme, null);
+  assert.equal(uids(f.rows()), "ad");
   f.set("g", ["m"]);
   f.clearAll();
   assert.equal(f.any(), false);
   assert.equal(uids(f.rows()), "abcd");
-  assert.equal(n, 7);
-  assert.equal(f.version, 7);
+  assert.equal(n, 5);
+  assert.equal(f.version, 5);
 });
 
 test("filters on unknown charts are ignored, and restore keeps only charts and answers still there", () => {
@@ -78,7 +78,7 @@ test("filters on unknown charts are ignored, and restore keeps only charts and a
   f.set("c", ["x"]);
   const saved = f.snapshot();
   const g = make();
-  g.restore({ ...saved, picks: { ...saved.picks, gone: ["x"] } }, (id) => (id === "g" ? ["f"] : id === "c" ? ["x", "y"] : undefined), null);
+  g.restore({ ...saved, picks: { ...saved.picks, gone: ["x"] } }, (id) => (id === "g" ? ["f"] : id === "c" ? ["x", "y"] : undefined));
   assert.deepEqual(g.picked("g"), ["f"]);
   assert.deepEqual(g.picked("c"), ["x"]);
   assert.deepEqual(g.active(), ["g", "c"]);
@@ -121,6 +121,9 @@ function data(seed: number, n: number): InsightsData {
     if (r() > 0.2) a.often = pick(["never", "some", "often", "always"]);
     if (r() > 0.1) a.rate = Math.floor(r() * 11);
     if (r() > 0.2) a.age = 15 + Math.floor(r() * 60);
+    // Written answers from three in four, and "Other" needs from one in five.
+    if (i % 4 !== 3) a.why = `reason ${i}`;
+    if (i % 5 === 0) a.needs_other = `other ${i}`;
     const day = 1 + Math.floor(r() * 9);
     return {
       uid: `u${i}`, v: 1, lang: "en", e: r() > 0.5 ? pick(["Amina", "Baraka"]) : null, started: `2026-03-0${day}T10:00:00Z`, finished: null, received: `2026-03-0${day}T10:30:00Z`,
@@ -130,7 +133,16 @@ function data(seed: number, n: number): InsightsData {
   return {
     ratingRanges: {}, form: { id: "t", title: "Test", mode: "both", status: "published" }, definition: def, version: 1, allVersions: false, versions: [], test: false,
     counts: { total: n, refused: 0, complete: 0 }, responses, links: ["Radio"], enumerators: [], targets: null, models: [], analysis: null,
-    themes: { why: { themes: [{ name: "Some", uids: responses.filter((_, i) => i % 3 === 0).map((x) => x.uid) }] } } as unknown as InsightsData["themes"],
+    themes: {
+      why: theme([["Some", (i) => i % 3 === 0], ["More", (i) => i % 3 === 1 && i % 2 === 0]], responses),
+      needs_other: theme([["Transport", (i) => i % 10 === 0]], responses),
+    },
+  };
+}
+function theme(list: [string, (i: number) => boolean][], responses: ResponseRow[]): AiThemesReply {
+  return {
+    question: "q", other: false, total: responses.length, grouped: responses.length, cached: false, note: null, savedAt: "2026-03-10T00:00:00Z",
+    themes: list.map(([name, inIt]) => ({ name, description: `About ${name}`, examples: [], uids: responses.filter((_, i) => inIt(i)).map((x) => x.uid) })),
   };
 }
 /** Counted the slow way, without filters.ts: does row d pass entry e's picked answers? */
@@ -141,10 +153,9 @@ function passes(dash: Dashboard, e: Entry, d: Dashboard["rows"][number]): boolea
   return (Array.isArray(k) ? k : [k]).some((x) => picked.includes(x));
 }
 function recount(dash: Dashboard, skip: Entry | null): Dashboard["rows"] {
-  const a = dash.area, t = dash.theme;
+  const a = dash.area;
   return dash.rows.filter((d) =>
     (!a || (d.r.lat != null && d.r.lng != null && d.r.lat >= a.s && d.r.lat <= a.n && d.r.lng >= a.w && d.r.lng <= a.e))
-    && (!t || t.uids.has(d.r.uid))
     && dash.entries.every((e) => e === skip || passes(dash, e, d)));
 }
 function checkAll(dash: Dashboard, why: string): void {
@@ -168,6 +179,7 @@ test("every chart's figures match a recount of the raw answers, whatever the fil
     const D = data(seed, 160), dash = new Dashboard(D), r = rng(seed * 97);
     const filterable = dash.entries.filter((e) => e.chart !== "none" && e.keys.length);
     assert.ok(filterable.length >= 8, "charts to filter");
+    assert.ok(filterable.some((e) => e.kind === "themes"), "theme charts filter like the rest");
     checkAll(dash, "no filters");
     for (let step = 0; step < 150; step++) {
       const x = r();
@@ -176,8 +188,7 @@ test("every chart's figures match a recount of the raw answers, whatever the fil
       if (x < 0.55) dash.toggle(e, k);
       else if (x < 0.7) dash.setFilters(e, e.keys.filter(() => r() > 0.6));
       else if (x < 0.8) dash.clear(e);
-      else if (x < 0.87) dash.setTheme(r() > 0.5 ? { id: "why:0", name: "Some", uids: D.themes.why?.themes[0]?.uids ?? [] } : null);
-      else if (x < 0.94) dash.setArea(r() > 0.4 ? { s: -1, w: 36, n: -1 + r(), e: 36 + r() } : null);
+      else if (x < 0.92) dash.setArea(r() > 0.4 ? { s: -1, w: 36, n: -1 + r(), e: 36 + r() } : null);
       else dash.clearAll();
       checkAll(dash, `seed ${seed} step ${step}`);
     }
@@ -189,18 +200,17 @@ test("a new load of the same answers keeps the filters it can", () => {
   const gender = a.entry("q:gender") as Entry, needs = a.entry("q:needs") as Entry;
   a.toggle(gender, "f");
   a.setFilters(needs, ["water", "food"]);
-  a.setTheme({ id: "why:0", name: "Some", uids: [] });
+  a.toggle(a.entry("themes:why") as Entry, "Some");
   const b = new Dashboard(data(5, 90));
   b.restore(a.snapshot());
   assert.deepEqual(b.selected(b.entry("q:gender") as Entry), ["f"]);
   assert.deepEqual(b.selected(b.entry("q:needs") as Entry), ["water", "food"]);
-  assert.equal(b.theme?.name, "Some");
-  assert.equal(b.theme?.uids.size, 30); // the theme's people as they are now (every third of 90)
+  assert.deepEqual(b.selected(b.entry("themes:why") as Entry), ["Some"]);
   checkAll(b, "restored");
-  // A theme that is no longer there is dropped.
+  // Themes made again without that theme (or not there at all) drop its filter.
   const c = new Dashboard({ ...data(5, 90), themes: {} });
   c.restore(a.snapshot());
-  assert.equal(c.theme, null);
+  assert.equal(c.entry("themes:why"), undefined);
   assert.equal(c.filteredEntries().length, 2);
 });
 
@@ -209,4 +219,81 @@ test("bars keep their places while filtering", () => {
   const needs = dash.entry("q:needs") as Entry, before = [...needs.keys];
   dash.toggle(dash.entry("q:gender") as Entry, "m");
   assert.deepEqual(dash.counts(needs).groups.map((g) => g.key), before);
+});
+
+// ---------- AI themes: a chart like any question ----------
+test("saved AI themes are a chart after their question: one theme per writer, people in none last", () => {
+  const D = data(11, 120), dash = new Dashboard(D);
+  const ids = dash.bySection("questions").map((e) => e.id);
+  assert.equal(ids[ids.indexOf("q:why") + 1], "themes:why");
+  assert.equal(ids[ids.indexOf("q:needs") + 1], "themes:needs_other");
+  const t = dash.entry("themes:why") as Entry;
+  assert.deepEqual(t.keys, ["Some", "More", NOT_THEMED]);
+  assert.ok(t.views.includes("pie") && t.views.includes("table"));
+  const writers = D.responses.filter((x) => typeof x.a.why === "string");
+  const c = dash.counts(t);
+  assert.equal(c.base, writers.length);
+  assert.equal(c.groups.reduce((n, g) => n + g.value, 0), writers.length, "each writer in exactly one group");
+  assert.equal(c.groups[0]?.value, writers.filter((x) => Number(x.uid.slice(1)) % 3 === 0).length);
+  // Picking a theme filters every other chart to its people.
+  dash.toggle(t, "More");
+  assert.ok(dash.filtered().every((d) => Number(d.r.uid.slice(1)) % 6 === 4)); // "More" is i % 3 === 1 and even
+  assert.ok(dash.filtered().length > 0);
+  checkAll(dash, "theme picked");
+  // "Other" themes count only those who wrote an "Other" answer.
+  const o = dash.entry("themes:needs_other") as Entry;
+  assert.equal(dash.counts(o).base, dash.rowsExcept(o).filter((d) => typeof d.r.a.needs_other === "string").length);
+  assert.match(o.title, /Other/);
+});
+
+test("theme names are made unique, and a grouping for a question that can't have one is ignored", () => {
+  const D = data(3, 30);
+  const g = themeGroups(D.definition, {
+    why: theme([["Same", (i) => i < 3], ["Same", (i) => i >= 3 && i < 6]], D.responses),
+    gender_other: theme([["X", () => true]], D.responses), // gender has no "Other" box
+    age: theme([["X", () => true]], D.responses), // not a written question
+  });
+  assert.deepEqual(g.map((x) => x.key), ["why"]);
+  assert.deepEqual(g[0]?.names, ["Same", "Same (2)"]);
+});
+
+test("themes can be the breakdown, and theme charts break down by any question", () => {
+  const dash = new Dashboard(data(13, 200)), vars = buildVars(dash);
+  const tv = vars.find((v) => v.id === "themes:why");
+  assert.ok(tv);
+  assert.deepEqual(tv.order, ["Some", "More"]);
+  const one = dash.rows.find((d) => typeof d.r.a.why === "string" && Number(d.r.uid.slice(1)) % 3 === 2);
+  assert.equal(tv.get((one as (typeof dash.rows)[number]).r), null, "people in no theme are left out of tests");
+  // Gender by theme: groups are the themes, rows are gender's answers, each column adds to 100%.
+  const gender = dash.entry("q:gender") as Entry, gv = vars.find((v) => v.id === "gender");
+  const x = crosstab(gender, dash.rowsExcept(gender), tv, gv);
+  assert.ok(x);
+  assert.deepEqual(x.head.map((h) => h.g), ["Some", "More"]);
+  for (let i = 0; i < x.head.length; i++) {
+    const sum = x.rows.reduce((n, r) => n + parseInt(r.cells[i]?.text ?? "0", 10), 0);
+    assert.ok(Math.abs(sum - 100) <= 2, `column ${i} adds to about 100 (${sum})`);
+  }
+  assert.ok(x.verdict, "a chi-square test between gender and theme");
+  // The theme chart by gender: rows are the themes (and "Not in a theme"), groups the genders.
+  const t = dash.entry("themes:why") as Entry;
+  const y = crosstab(t, dash.rowsExcept(t), gv as NonNullable<typeof gv>, tv);
+  assert.ok(y);
+  assert.deepEqual(y.rows.map((r) => r.label), ["Some", "More", "Not in a theme"]);
+  assert.equal(y.head.reduce((n, h) => n + h.n, 0), dash.rowsExcept(t).filter((d) => typeof d.r.a.why === "string" && d.r.a.gender).length);
+  // Nothing to break a chart down by itself.
+  assert.equal(crosstab(t, dash.rowsExcept(t), tv, tv), null);
+});
+
+test("downloads carry each person's theme after the answer it groups", () => {
+  const D = data(17, 20), dash = new Dashboard(D);
+  const lines = toCsv(D.definition, dash.rows.map((d) => d.r), dash.themes).replace(/^\uFEFF/, "").split("\r\n");
+  const head = (lines[0] ?? "").split(",");
+  assert.equal(head[head.indexOf("why") + 1], "why_theme");
+  assert.equal(head[head.indexOf("needs_other") + 1], "needs_other_theme");
+  const col = head.indexOf("why_theme"), row = (uid: string): string[] => (lines.find((l) => l.startsWith(`${uid},`)) ?? "").split(",");
+  assert.equal(row("u0")[col], "Some");
+  assert.equal(row("u2")[col], "Not in a theme");
+  assert.equal(row("u3")[col], "", "wrote nothing");
+  assert.ok(questionColumns(D.definition, dash.themes).some(([c]) => c === "needs_other_theme"));
+  assert.ok(!toCsv(D.definition, dash.rows.map((d) => d.r)).includes("why_theme"), "no themes, no theme columns");
 });

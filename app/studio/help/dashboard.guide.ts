@@ -11,7 +11,7 @@ export default {
     "The collection shows when, where and by whom answers were collected, and which links they came through.",
     "Tap any bar, slice or place to filter every other chart by it, for example to see only women in Kakuma. Drag across the map to filter to an area. The filters stay on as you move between sections; the bar at the top shows them, and its clear button removes them all.",
     "Each question has its own card; switch between bars, pie, table and the other views on the card. Break down by splits every card by another question and says whether the difference is likely to be chance.",
-    "Written answers can be grouped into themes by AI; tap a theme to see only those people.",
+    "Written answers can be grouped into themes by AI. The themes become a chart of their own, after the question: tap a theme to see only those people, or break the themes down by any question.",
     "Analysis lists the questions whose answers go together, and Models shows what goes with an outcome when other answers are taken into account. Dotted terms explain themselves when tapped.",
     "Live and Test switch between real answers and made-up test answers; the version menu picks a version of the form, or all of them together.",
     "Download gives every answer, or only those matching your filters, as a spreadsheet, with a note on what each column means.",

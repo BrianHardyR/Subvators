@@ -410,8 +410,8 @@ For local work, `FAKE_AI=1 npm run dev` gives the AI buttons canned replies.
   ✕ clears the question. A pill with several answers opens a popover on hover, tap or
   Enter, with the full question and one chip per answer to remove it alone; it stays
   open while answers are removed, stays inside the screen (opening upwards above the
-  phone's bottom bar), and closes on Escape or a tap elsewhere. Map area and AI theme
-  filters are single pills.
+  phone's bottom bar), and closes on Escape or a tap elsewhere. The map area filter is a
+  single pill; an AI theme chart's filter is a pill like any question's.
 - Several-answer questions are handled correctly; their percentages are stated
   as "of respondents" and may add up to more than 100%.
 - Every chart states its base: the respondents matching the other filters.
@@ -442,14 +442,23 @@ saved on that device; every colour is also named with its % beside it. **Checked
 `tests/insights-filters.test.ts` applies hundreds of random filter changes across every chart
 type and compares every chart's base and counts with a slow independent recount. Cards keep the same layers - heading and base, then a
 controls row (view switch, clear this filter), then the figure, then extras (codes,
-"Other" answers, AI themes) - always below the figure, side by side when there is
+"Other" answers, what AI themes mean) - always below the figure, side by side when there is
 room, so a chart never changes width when a breakdown appears. No divider lines
 between layers; spacing separates them. Breakdowns follow every filter except the
 question's own (the same respondents as its chart) and say how many respondents
 match; if a filter leaves one group of the breakdown, it says there is nothing to
 compare instead of showing a one-column table and a meaningless test. **AI themes** are saved once generated (per form, question, version and
-test/real) and come back on reload until someone chooses Regenerate; each theme can
-filter the whole page, and opening its examples survives filtering (no rebuild). The table's answers are buttons, so filtering
+test/real) and come back on reload until someone chooses Regenerate. A grouping puts each
+answer in one theme at most, so it is read like a one-answer question
+(`app/studio/insights/themes.ts`): a chart card right after the question it groups ("Themes:
+…", or "Themes in “Other” answers: …"), counting the people who wrote an answer, with "Not in
+a theme" last in grey (answers the AI left out and answers sent after grouping). It has
+Bars, Pie and Stacked (up to 8 groups) and Table; tapping a theme filters every chart;
+"Break down by" splits it like any question, with a chi-square test that leaves out people
+in no theme; themes can themselves be the breakdown, and appear in What's related and
+Models; downloads get a `<question>_theme` column after the answer. Beside the chart, each
+theme's description and examples, the AI's note and Regenerate. A filter on a theme stays
+through reloads while a theme of that name is still there. The table's answers are buttons, so filtering
 also works from the keyboard. The dashboard has five sections, each with its own address
 (see STUDIO_DESIGN.md): Progress (counts, targets, enumerators), "The collection"
 (interviews per day, map, enumerators, links, finished or stopped early, language) in a
@@ -561,7 +570,8 @@ server function.
   - Written answers and "Other, please specify" answers can be grouped into themes. The
     server reads the latest 400 itself.
   - Claude returns the answer numbers in each theme, and these are mapped back to
-    interviews, so theme counts follow the filters.
+    interviews, so a grouping is a chart, filter, breakdown and test like any question
+    (see Insights above).
   - Respondents' words are untrusted data: each answer is sent inside its own
     `<answer i="n">` tag within `<answers>`, with any `<` or `>` they typed replaced so an
     answer can't close its tag, and the system prompt says the answers are to be grouped,

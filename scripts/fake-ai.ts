@@ -40,7 +40,7 @@ function replyFor(body: FakeRequest): unknown {
     return { items: items.map((i) => ({ key: i.key, text: "[sw] " + i.text })) };
   }
   if (props.themes) {
-    const n = (text.match(/\\n\d+: /g) || []).length;
+    const n = (text.match(/<answer i=/g) || []).length;
     const idx = [...Array(n).keys()];
     return { themes: [
       { name: "Water and sanitation", description: "Answers about water points, distance and latrines.", items: idx.filter((i) => i % 3 === 0) },

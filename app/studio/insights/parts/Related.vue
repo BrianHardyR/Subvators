@@ -31,7 +31,7 @@ onUnmounted(() => clearTimeout(timer));
 const KIND = { pos: "Positive correlation", neg: "Negative correlation", grp: "" } as const;
 const kindText = (t: Pair): string => KIND[kindOf(t)] || (t.test === "chi-square" ? "Association" : "Difference between groups");
 const cardId = (t: Pair): string => `rel-${t.a.id}-${t.b.id}`;
-const shortQ = (v: Var): string => (v.q ? `Q${dash.def.questions.indexOf(v.q) + 1}` : v.label);
+const shortQ = (v: Var): string => v.num ?? v.label;
 const clear = (t: Pair | undefined): t is Pair => Boolean(t && (t.q ?? 1) < S.alpha() && S.effectLabel(t) !== "negligible");
 function find(a: Var, b: Var): Pair | undefined {
   return res.value?.tests.find((t) => (t.a === a && t.b === b) || (t.a === b && t.b === a));
@@ -51,7 +51,7 @@ function goCard(t: Pair): void {
 function crosstabFor(t: Pair): { cat: Var; other: Var } | null {
   const cat = [t.a, t.b].find((v) => v.kind === "category" && (v.order ?? []).length <= 12);
   const other = cat === t.a ? t.b : t.a;
-  return cat && other.q ? { cat, other } : null;
+  return cat && other.anchor ? { cat, other } : null;
 }
 async function seeCrosstab(t: Pair): Promise<void> {
   const x = crosstabFor(t);
@@ -59,7 +59,7 @@ async function seeCrosstab(t: Pair): Promise<void> {
   ctx.breakdown.value = x.cat.id;
   await router.push({ name: "insights-questions", params: route.params, query: route.query });
   await nextTick();
-  setTimeout(() => document.getElementById(`q-${x.other.q?.id}`)?.scrollIntoView({ block: "start", behavior: "smooth" }), 250);
+  setTimeout(() => document.getElementById(x.other.anchor ?? "")?.scrollIntoView({ block: "start", behavior: "smooth" }), 250);
 }
 function gauge(t: Pair): { signed: boolean; at: number; from: number; width: number; zones: string[] } {
   const pos = position(t), signed = t.test === "Spearman", up = (t.rho ?? 0) > 0;
@@ -111,7 +111,7 @@ const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
           <span><i class="cell none" />Blank = not significant</span>
         </div>
         <details class="relnames"><summary>Question numbers</summary>
-          <ol><li v-for="v in res.matrix.filter((x) => x.q)" :key="v.id" :value="dash.def.questions.indexOf(v.q!) + 1">{{ short(v.label, 90) }}</li></ol>
+          <ul><li v-for="v in res.matrix.filter((x) => x.num)" :key="v.id"><strong>{{ v.num }}</strong> {{ short(v.label, 90) }}</li></ul>
         </details>
       </section>
       <ul class="related">

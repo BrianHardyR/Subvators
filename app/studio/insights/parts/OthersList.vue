@@ -1,8 +1,8 @@
 <script setup lang="ts">
-// What respondents wrote for "Other", most common first, with AI themes for them.
+// What respondents wrote for "Other", most common first, with the AI themes action for them.
 import { computed } from "vue";
 import type { Dashboard, Entry } from "../engine.js";
-import Themes from "./Themes.vue";
+import ThemesStart from "./ThemesStart.vue";
 
 const props = defineProps<{ dash: Dashboard; entry: Entry }>();
 const items = computed(() => {
@@ -19,12 +19,14 @@ const items = computed(() => {
   const list = [...counts.values()].sort((a, b) => b.n - a.n);
   return { total: list.reduce((s, c) => s + c.n, 0), list: list.slice(0, 40) };
 });
+// Grouping is offered once anyone has written an "Other" answer, whatever the filters.
+const anyWritten = props.dash.rows.some((d) => { const v = d.r.a[`${props.entry.q?.id}_other`]; return typeof v === "string" && v.trim() !== ""; });
 </script>
 
 <template>
   <details class="others">
     <summary>“Other” answers ({{ items.total }})</summary>
     <ul class="quotes small"><li v-for="c in items.list" :key="c.text">{{ c.text }}{{ c.n > 1 ? ` (${c.n})` : "" }}</li></ul>
-    <Themes v-if="entry.q" :dash="dash" :q="entry.q" :other="true" />
+    <ThemesStart v-if="entry.q && anyWritten" :dash="dash" :q="entry.q" :other="true" />
   </details>
 </template>

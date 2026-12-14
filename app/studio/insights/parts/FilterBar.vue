@@ -6,7 +6,8 @@ import { computed } from "vue";
 import Icon from "@/studio/components/Icon.vue";
 import type { Dashboard, Entry } from "../engine.js";
 import { answerOrder, short, type Key } from "../labels.js";
-import { download, toCsv } from "../csv.js";
+import { toCsv } from "../csv.js";
+import { saveFile } from "@/lib/save-file.js";
 import { useInsights } from "../context.js";
 import FilterPill from "./FilterPill.vue";
 
@@ -45,14 +46,12 @@ const pills = computed(() => {
       clear: () => props.dash.clear(e),
     });
   }
-  const t = props.dash.theme;
-  if (t) out.push({ key: "theme", name: "Theme", value: t.name, answers: [], clear: () => props.dash.setTheme(null) });
   return out;
 });
 const breakdownChoices = computed(() => ctx.vars.value.filter((v) => v.kind === "category" && (v.order ?? []).length >= 2 && (v.order ?? []).length <= 12));
 function downloadShown(): void {
   const D = props.dash.D;
-  download(`${D.form.id}${D.test ? "-test" : ""}-${localDay(new Date())}.csv`, toCsv(props.dash.def, props.dash.filtered().map((d) => d.r)));
+  saveFile(toCsv(props.dash.def, props.dash.filtered().map((d) => d.r), props.dash.themes), `${D.form.id}${D.test ? "-test" : ""}-${localDay(new Date())}.csv`);
 }
 </script>
 

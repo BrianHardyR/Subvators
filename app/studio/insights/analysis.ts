@@ -1,13 +1,18 @@
 // The analysis behind "Break down by", "What's related" and Models: which questions can be compared,
 // the right test for each pair, and the finding in one plain sentence. No page code.
-import type { Question } from "@shared/form.js";
-import type { ResponseRow, SavedModel } from "@shared/api/insights.js";
+import type { Question } from "../../../shared/form.js";
+import type { ResponseRow, SavedModel } from "../../../shared/api/insights.js";
 import * as S from "./stats.js";
-import type { Dashboard } from "./engine.js";
+import type { Dashboard, Entry, Row } from "./engine.js";
 import { answerLabels, answerOrder, short } from "./labels.js";
+import { NOT_THEMED, themeOf } from "./themes.js";
 
 export type Var = {
   id: string; q?: Question; label: string; kind: "category" | "number";
+  /** Its short name in the "What's related" grid ("Q4", "Q4 themes"). */
+  num?: string;
+  /** The id of its card on the Questions page. */
+  anchor?: string;
   /** Categories with a natural order (scales, age groups). */
   ordinal?: boolean;
   order?: string[];
@@ -20,20 +25,33 @@ export type PairDetail = {
 };
 export type Pair = S.TestResult & { a: Var; b: Var; detail: PairDetail; q?: number };
 
-/** Every question that can be compared, plus the interview language and the enumerator. */
+/** Every question that can be compared, the saved AI themes, the interview language and the enumerator. */
 export function buildVars(dash: Dashboard): Var[] {
   const { D, def } = dash, vars: Var[] = [];
-  for (const q of def.questions) {
+  def.questions.forEach((q, i) => {
+    const num = `Q${i + 1}`, anchor = `q-${q.id}`;
     if (q.type === "one" || q.type === "scale") {
-      vars.push({ id: q.id, q, label: dash.label(q.text), kind: "category", ordinal: q.type === "scale" || q.role === "age", order: answerOrder(q), labels: answerLabels(def, q),
+      vars.push({ id: q.id, q, num, anchor, label: dash.label(q.text), kind: "category", ordinal: q.type === "scale" || q.role === "age", order: answerOrder(q), labels: answerLabels(def, q),
         get: (r) => { const a = r.a[q.id]; return a == null || a === "" || Array.isArray(a) ? null : String(a); } });
     } else if (q.type === "score" || q.type === "number") {
       // A rating whose range changed between versions (all versions shown) isn't one scale: leave it out
       // of breakdowns, "What's related" and models until a single version is picked.
-      if (q.type === "score" && D.allVersions && D.ratingRanges[q.id]) continue;
-      vars.push({ id: q.id, q, label: dash.label(q.text), kind: "number", get: (r) => { const a = r.a[q.id]; return typeof a === "number" && isFinite(a) ? a : null; } });
+      if (!(q.type === "score" && D.allVersions && D.ratingRanges[q.id])) {
+        vars.push({ id: q.id, q, num, anchor, label: dash.label(q.text), kind: "number", get: (r) => { const a = r.a[q.id]; return typeof a === "number" && isFinite(a) ? a : null; } });
+      }
     }
-  }
+    // A saved AI grouping compares like a one-answer question. People in no theme are left out of tests.
+    for (const g of dash.themes) {
+      if (g.q !== q) continue;
+      const labels: Record<string, string> = {};
+      for (const n of g.names) labels[n] = n;
+      vars.push({
+        id: `themes:${g.key}`, num: `${num} ${g.other ? "“Other” themes" : "themes"}`, anchor: `themes-${g.key}`,
+        label: `${g.other ? "Themes in “Other”" : "Themes"}: ${dash.label(q.text)}`, kind: "category", order: g.names, labels,
+        get: (r) => { const t = themeOf(g, r.uid, r.a); return t === NOT_THEMED ? null : t; },
+      });
+    }
+  });
   if (def.languages.length > 1) vars.push({ id: "_lang", label: "Interview language", kind: "category", order: def.languages, labels: def.languageNames ?? {}, get: (r) => r.lang || null });
   if (D.form.mode === "interviewer") {
     const names: Record<string, string> = {};
@@ -134,6 +152,55 @@ export function finding(t: Pair): string {
   return `The answers to ${Q(t.a)} and ${Q(t.b)} are associated.`;
 }
 
+// ---------- "Break down by" ----------
+export type Crosstab = {
+  lv: { keys: string[]; counts: Record<string, number> };
+  head: { g: string; label: string; n: number }[];
+  rows: { label: string; cells: { text: string; w?: string }[] }[];
+  verdict: Pair | null; multi: boolean; more: boolean;
+};
+const median = (xs: number[]): number => {
+  // The median of an even count is the average of the two middle answers.
+  const s = [...xs].sort((a, b) => a - b), m = s.length >> 1;
+  return s.length % 2 ? (s[m] ?? 0) : ((s[m - 1] ?? 0) + (s[m] ?? 0)) / 2;
+};
+/**
+ * A chart's answers by the groups of `bv`, read from the chart's own entry so questions and AI themes
+ * work alike: percentages of each group's answers, or the average and median for numbers, and the test
+ * between the two (`own` is the chart's variable). Null when there is nothing to break down.
+ */
+export function crosstab(e: Entry, rows: Row[], bv: Var, own: Var | undefined): Crosstab | null {
+  if (e.chart === "none" || bv.id === e.varId) return null;
+  if (e.kind === "score" && !own) return null; // range changed between versions: see the card's note
+  const recs = rows.map((d) => d.r), lv = levelsIn(bv, recs), groups = lv.keys.slice(0, 8);
+  const byGroup = new Map<string, Row[]>(groups.map((g) => [g, []]));
+  for (const d of rows) { const g = bv.get(d.r); if (g != null && e.answered(d)) byGroup.get(String(g))?.push(d); }
+  const inGroup = (g: string): Row[] => byGroup.get(g) ?? [];
+  const head = groups.map((g) => ({ g, label: short(labelOf(bv, g), 18), n: inGroup(g).length }));
+  const num = e.numberOf;
+  const table: Crosstab["rows"] = num
+    ? (["Average", "Median"] as const).map((what) => ({
+      label: what,
+      cells: groups.map((g) => {
+        const xs = inGroup(g).map(num).filter((x) => Number.isFinite(x));
+        if (!xs.length) return { text: "–" };
+        const v = what === "Average" ? avg(xs) : median(xs);
+        return { text: what === "Average" || !Number.isInteger(v) ? v.toFixed(1) : String(v) };
+      }),
+    }))
+    : e.keys.map((k) => ({
+      label: short(e.labels[k] ?? String(k), 40),
+      cells: groups.map((g) => {
+        const base = inGroup(g);
+        const hit = base.filter((d) => { const a = e.keysOf(d); return Array.isArray(a) ? a.includes(k) : a === k; }).length;
+        const pc = base.length ? Math.round((hit / base.length) * 100) : 0;
+        return { text: base.length ? `${pc}%` : "–", w: `${pc}%` };
+      }),
+    }));
+  const multi = e.kind === "answers" && e.q?.type === "many";
+  return { lv, head, rows: table, verdict: !multi && own ? pairTest(bv, own, recs) : null, multi, more: lv.keys.length > groups.length };
+}
+
 /** Where a link sits on one none-to-strong scale shared by every test (0 = none, 1 = at or past "max"). */
 export function position(t: Pair): number {
   const c = S.effectCuts(t), e = Math.abs(t.test === "Spearman" ? (t.rho ?? 0) : t.effect), stops = [0, ...c];
@@ -171,9 +238,18 @@ export function unusable(m: SavedModel, vars: Var[], dash: Dashboard): string | 
   const ids = [m.outcome.id, ...m.predictors.map((p) => p.id)];
   const gone = ids.filter((id) => id && !vars.some((v) => v.id === id));
   if (!gone.length) return null;
-  const names = gone.map((id) => { const q = dash.def.questions.find((x) => x.id === id); return q ? dash.label(q.text) : id; });
-  const ranged = dash.D.allVersions && gone.some((id) => dash.D.ratingRanges[id]);
-  return `“${short(names.join("”, “"), 120)}” can't be used here${ranged ? ": its rating range changed between versions. Pick one version above to run this model." : ": it isn't in this version of the form."}`;
+  const nameOf = (id: string): string => {
+    const theme = id.startsWith("themes:"), qid = theme ? id.slice(7).replace(/_other$/, "") : id;
+    const q = dash.def.questions.find((x) => x.id === qid), text = q ? dash.label(q.text) : qid;
+    return theme ? `Themes: ${text}` : text;
+  };
+  const names = gone.map(nameOf);
+  const why = gone.some((id) => id.startsWith("themes:"))
+    ? ": its AI themes aren't saved for these answers (another version, or Live and Test differ). Group the answers into themes here to use it."
+    : dash.D.allVersions && gone.some((id) => dash.D.ratingRanges[id])
+      ? ": its rating range changed between versions. Pick one version above to run this model."
+      : ": it isn't in this version of the form.";
+  return `“${short(names.join("”, “"), 120)}” can't be used here${why}`;
 }
 
 /** Fits a model on the respondents matching the filters. Throws an Error with a plain message when it can't. */

@@ -3,10 +3,10 @@
 //   header - the question, what kind it is, the base (information only)
 //   tools  - the view switch and "Clear this filter" (controls only)
 //   body   - the chart, pie, table or other view
-//   side   - breakdown table, "Other" answers, AI themes (beside the chart on wide screens)
+//   side   - breakdown table, "Other" answers, what AI themes mean (beside the chart on wide screens)
 // Views: one-answer questions with 2-8 answers: Bars, Pie, Stacked, Table; several-answer questions:
 // Bars, Table; 0-10 ratings: Bars, Groups, Table; other ratings and numbers: Bars, Summary, Table;
-// interviews per day: Bars, Running total, Table.
+// interviews per day: Bars, Running total, Table. AI themes are charts like a one-answer question.
 // The card holds no filter state: every view shows the Dashboard's filters and changes them the same way
 // (tap an answer to pick it or unpick it; picked answers are highlighted and the rest dimmed).
 import { computed, onMounted, onUnmounted, ref } from "vue";
@@ -25,6 +25,9 @@ import TotalView from "../views/TotalView.vue";
 import TableView from "../views/TableView.vue";
 import Crosstab from "./Crosstab.vue";
 import OthersList from "./OthersList.vue";
+import ThemeNotes from "./ThemeNotes.vue";
+import { NOT_THEMED } from "../themes.js";
+import { themesAnchor } from "../theme-run.js";
 
 const props = defineProps<{ dash: Dashboard; entry: Entry }>();
 const VIEWS: Record<View, { name: string; icon: IconName }> = {
@@ -33,7 +36,7 @@ const VIEWS: Record<View, { name: string; icon: IconName }> = {
 };
 
 // ---------- the chosen view, remembered per question on this device ----------
-const viewKey = `sv-view-${props.dash.D.form.id}-${props.entry.q ? props.entry.q.id : props.entry.title}`;
+const viewKey = `sv-view-${props.dash.D.form.id}-${props.entry.id}`;
 function savedView(): View {
   try { const v = localStorage.getItem(viewKey) as View | null; return v && props.entry.views.includes(v) ? v : "bars"; } catch { return "bars"; }
 }
@@ -65,7 +68,10 @@ const colours = computed(() => {
   const list = props.entry.whole?.ordinal ? ramp(P.ramp[0], P.ramp[1], Math.max(2, order.length)) : order.map((_, i) => P.cat[i % P.cat.length] ?? P.main);
   return new Map(order.map((k, i) => [k, list[i] ?? P.main]));
 });
-const colourOf = (k: Key): string => colours.value.get(k) ?? "#9aa39c";
+// People in no theme are a neutral grey, not a category colour.
+const colourOf = (k: Key): string => (k === NOT_THEMED ? "#9aa39c" : colours.value.get(k) ?? "#9aa39c");
+// The card's scroll target: its question, or its grouping for a theme chart.
+const anchor = props.entry.themes ? themesAnchor(props.entry.themes.key) : props.entry.q ? `q-${props.entry.q.id}` : undefined;
 
 // ---------- the card's width, for labels and drawings ----------
 const body = ref<HTMLElement | null>(null);
@@ -86,7 +92,7 @@ onUnmounted(() => ro?.disconnect());
 </script>
 
 <template>
-  <article class="card" :class="[entry.tile, { qsec: entry.section === 'questions' }]" :id="entry.q ? `q-${entry.q.id}` : undefined" :data-q="entry.q?.id" :data-entry="entry.id">
+  <article class="card" :class="[entry.tile, { qsec: entry.section === 'questions' }]" :id="anchor" :data-q="entry.kind === 'themes' ? undefined : entry.q?.id" :data-entry="entry.id">
     <header class="cardhead">
       <h3>{{ entry.title }}</h3>
       <p v-if="entry.sub" class="sub">{{ entry.sub }}</p>
@@ -117,9 +123,10 @@ onUnmounted(() => ro?.disconnect());
       </template>
     </div>
     <div class="cardside">
-      <Crosstab v-if="entry.q" :dash="dash" :entry="entry" />
+      <Crosstab v-if="entry.section === 'questions'" :dash="dash" :entry="entry" />
       <slot name="side" />
       <OthersList v-if="entry.others" :dash="dash" :entry="entry" />
+      <ThemeNotes v-if="entry.themes" :dash="dash" :group="entry.themes" />
     </div>
   </article>
 </template>
