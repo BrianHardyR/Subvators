@@ -12,13 +12,14 @@ export class ApiError extends Error {
   }
 }
 
-/** GET when body is undefined, otherwise POST it as JSON. Resolves with the reply as T. */
-export async function request<T>(path: string, body?: unknown): Promise<T> {
+/** GET when body is undefined, otherwise POST it as JSON. Resolves with the reply as T.
+ *  headers: extra ones, e.g. the phone form's enumerator token. */
+export async function request<T>(path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(path, body === undefined
-      ? { credentials: "same-origin" }
-      : { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      ? { credentials: "same-origin", headers }
+      : { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
   } catch {
     throw new ApiError("No connection. Check the signal and try again.", 0, {});
   }
