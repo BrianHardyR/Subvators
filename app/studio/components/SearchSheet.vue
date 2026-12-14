@@ -133,14 +133,17 @@ const text = computed(() => q.value.trim());
 const local = computed(() => localMatches(text.value));
 const inScope = (it: Item): boolean => scope.value === "all" || it.kind === scope.value || (scope.value === "forms" && it.kind === "questions");
 
-/** With nothing typed: recent searches and recent forms. Otherwise: full matches, then matches by meaning, then partial matches. */
+const searching = computed(() => remoteState.value === "loading" || remoteState.value === "slow");
+/** With nothing typed: recent searches and recent forms. Otherwise: things here that match every word, then
+ *  what the server found. Things that match only some of the words ("form" in "New form") are shown only
+ *  when nothing else is, once the server has answered: otherwise they bury real results. */
 const shown = computed<Item[]>(() => {
   if (!text.value) return [];
   const list = [
     ...local.value.filter((it) => it.all && inScope(it)),
     ...(remote.value ?? []).filter(inScope),
-    ...local.value.filter((it) => !it.all && inScope(it)),
   ];
+  if (!list.length && !searching.value) list.push(...local.value.filter((it) => !it.all && inScope(it)));
   const seen = new Set<string>();
   return list.filter((it) => { const k = `${it.kind}|${it.title}`; if (seen.has(k)) return false; seen.add(k); return true; });
 });
@@ -155,7 +158,6 @@ const state = computed<{ icon: IconName | "spin"; label: string; more?: string }
   if (remoteState.value === "failed") return { icon: "stop", label: plural(shown.value.length, "result", "results"), more: extra.value ?? undefined };
   return { icon: remoteState.value === "ok" ? "spark" : "search", label: plural(shown.value.length, "result", "results"), more: extra.value ?? undefined };
 });
-const searching = computed(() => remoteState.value === "loading" || remoteState.value === "slow");
 
 let seq = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;

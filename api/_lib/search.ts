@@ -162,19 +162,38 @@ export async function searchIndex(c: Client, query: string, scope: SearchScope, 
   const starts = (hay: string, t: string): boolean => new RegExp("(^|[^\\p{L}\\p{N}])" + esc(t), "iu").test(hay);
   const whole = (hay: string, t: string): boolean => new RegExp("(^|[^\\p{L}\\p{N}])" + esc(t) + "($|[^\\p{L}\\p{N}])", "iu").test(hay);
   const ids = terms.filter((t) => QNUM.test(t)), plain = terms.filter((t) => !QNUM.test(t));
+  const KIND_ORDER: Record<SearchKind, number> = { form: 0, question: 1, answer: 2 };
+  // A question number typed is a lookup, not a ranking: only what has it is shown, the question before
+  // its answers, and any other words typed (a form's name) put the best match first.
+  for (const r of byKey.values()) r.byNum = ids.length > 0 && ids.every((t) => whole(r.sub, t));
+  const numbered = [...byKey.values()].filter((r) => r.byNum);
+  if (numbered.length) {
+    for (const r of numbered) r.words = plain.filter((t) => starts(r.body, t) || starts(r.sub, t)).length;
+    return numbered
+      .filter((r) => !(r.kind === "answer" && isEmptyAnswer(r.text)))
+      .sort((a, b) => b.words - a.words || KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || b.sim - a.sim)
+      .slice(0, limit)
+      .map((r) => ({ kind: r.kind, text: r.text, sub: r.sub, form: r.form_id, q: questionOf(r), test: Boolean(Number(r.test)), more: r.more, score: 0 }));
+  }
+  // Words count by how rare they are (inverse document frequency, as in BM25): "the", "radio" or a form's
+  // name, found in nearly every text, count for almost nothing, so they can't carry weak matches up.
+  const N = Number((await all<{ n: number }>(c, `SELECT COUNT(*) AS n FROM search_index WHERE ${inKinds}`, kinds))[0]?.n ?? 0);
+  const dfs = plain.length ? await all<Record<string, number>>(c,
+    `SELECT ${plain.map((_, k) => `SUM(CASE WHEN body LIKE ? ESCAPE '\\' OR sub LIKE ? ESCAPE '\\' THEN 1 ELSE 0 END) AS t${k}`).join(", ")} FROM search_index WHERE ${inKinds}`,
+    [...plain.flatMap((t) => { const l = "%" + t.replace(/[\\%_]/g, (m) => "\\" + m) + "%"; return [l, l]; }), ...kinds]) : [];
+  const idf = plain.map((_, k) => { const df = Number(dfs[0]?.["t" + k] ?? 0); return df ? Math.log(1 + (N - df + 0.5) / (df + 0.5)) : 0; });
+  const total = idf.reduce((a, b) => a + b, 0);
   for (const r of byKey.values()) {
-    const idOk = ids.every((t) => whole(r.sub, t));
-    r.byNum = ids.length > 0 && idOk;
-    r.exact = terms.length > 0 && idOk && plain.every((t) => starts(r.body, t));
-    r.words = ids.filter((t) => whole(r.sub, t)).length * 2 + plain.filter((t) => starts(r.body, t)).length * 2 + plain.filter((t) => !starts(r.body, t) && starts(r.sub, t)).length;
+    r.exact = plain.length > 0 && plain.every((t) => starts(r.body, t));
+    // A word in the text counts in full, in its place (the question or form it belongs to) half.
+    r.words = plain.reduce((sum, t, k) => sum + (starts(r.body, t) ? idf[k]! : starts(r.sub, t) ? idf[k]! / 2 : 0), 0);
   }
   const cands = [...byKey.values()];
   if (!cands.length) return [];
-  // The three orderings. Meaning and the reranker only list results they find at least loosely relevant,
-  // so a query such as "Q4", which means nothing to them, is decided by the words.
-  const KIND_ORDER: Record<SearchKind, number> = { form: 0, question: 1, answer: 2 };
+  // The three orderings. Meaning and the reranker only list results they find at least loosely relevant;
+  // words list results holding at least half of what the words typed weigh.
   const byMeaning = cands.filter((r) => r.sim >= LOOSE).sort((a, b) => b.sim - a.sim);
-  const byWords = cands.filter((r) => r.words > 0).sort((a, b) => b.words - a.words || KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.body.length - b.body.length);
+  const byWords = cands.filter((r) => total > 0 && r.words >= total / 2).sort((a, b) => b.words - a.words || KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.body.length - b.body.length);
   const fuse = (lists: Candidate[][]): Map<Candidate, number> => {
     const f = new Map<Candidate, number>();
     for (const list of lists) list.forEach((r, i) => f.set(r, (f.get(r) ?? 0) + 1 / (RRF_K + i + 1)));
@@ -191,9 +210,8 @@ export async function searchIndex(c: Client, query: string, scope: SearchScope, 
   toRead.forEach((r) => { r.rank = fused.get(r) ?? 0; });
   return toRead
     .filter((r) => !(r.kind === "answer" && isEmptyAnswer(r.text)))
-    .filter((r) => r.exact || r.byNum || r.sim >= CLOSE || (r.score >= RERANK_SURE && r.sim >= LOOSE))
-    // A question number typed is a lookup: what has it comes first, ordered by the fusion.
-    .sort((a, b) => Number(b.byNum) - Number(a.byNum) || b.rank - a.rank)
+    .filter((r) => r.exact || r.sim >= CLOSE || (r.score >= RERANK_SURE && r.sim >= LOOSE))
+    .sort((a, b) => b.rank - a.rank)
     .slice(0, limit)
     .map((r) => ({ kind: r.kind, text: r.text, sub: r.sub, form: r.form_id, q: questionOf(r), test: Boolean(Number(r.test)), more: r.more, score: Math.round(r.score * 100) / 100 }));
 }

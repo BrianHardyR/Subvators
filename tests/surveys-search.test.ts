@@ -70,7 +70,8 @@ test("a question number (Q4, as Insights shows it) finds that question and its a
   assert.match(hits[0]?.sub ?? "", new RegExp("^" + q12 + " · Question in "));
   // Its written answers come next and link to it; nothing numbered Q1x is taken for Q1.
   assert.ok(hits.some((r) => r.kind === "answer" && r.q === "q12" && r.text.startsWith("We need clean water")));
-  assert.ok(hits.filter((r) => r.kind !== "form").every((r) => r.q === "q12" || !r.sub.startsWith(q12 + " ")));
+  // A number is a lookup: nothing without it is shown.
+  assert.ok(hits.every((r) => r.q === "q12"), JSON.stringify(hits));
   const q1 = await results("Q1", "forms");
   assert.ok(q1.every((r) => !/^Q1\d/.test(r.sub)), JSON.stringify(q1));
   // "Other, please specify" answers belong to their question; a number and words together narrow it.
