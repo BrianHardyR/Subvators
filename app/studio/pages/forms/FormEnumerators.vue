@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Who interviews for this form: each assignment, its numbers, and stopping or restarting it.
 import { computed, ref } from "vue";
+import EmptyState from "@/studio/components/EmptyState.vue";
 import type { FormEnumerator, FormEnumerators } from "@shared/api/forms.js";
 import ErrorLine from "@/studio/components/ErrorLine.vue";
 import ListRow from "@/studio/components/ListRow.vue";
@@ -52,7 +53,7 @@ async function toggle(e: FormEnumerator): Promise<void> {
   <PageIntro title="Enumerators" lead="People who interview for this form. Each enumerator has one code for all their forms." tour="form-enumerators" />
   <ErrorLine :error="problem" />
   <QueryState :loading="q.isPending.value" :error="q.error.value" label="Loading enumerators…" @retry="q.refetch()">
-    <p v-if="!rows.length" class="hint empty">Nobody is assigned yet. Use Assign to add enumerators.</p>
+    <EmptyState v-if="!rows.length" icon="phone" title="Nobody is assigned yet" body="Use Assign to add enumerators." />
     <SectionList v-else heading="Assigned" data-tour="assigned">
       <ListRow v-for="e in rows" :key="e.id" :title="e.name" icon="phone" :sub="busy === e.id ? 'Saving…' : line(e)" :tag="state(e) || undefined" :tag-off="Boolean(state(e))" @click="toggle(e)" />
     </SectionList>

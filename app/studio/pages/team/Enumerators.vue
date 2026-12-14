@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Enumerators: the field team. Each person has one code for every form they're assigned to.
 import { ref } from "vue";
+import EmptyState from "@/studio/components/EmptyState.vue";
 import ErrorLine from "@/studio/components/ErrorLine.vue";
 import ListRow from "@/studio/components/ListRow.vue";
 import PageIntro from "@/studio/components/PageIntro.vue";
@@ -37,7 +38,7 @@ async function moveOnto(o: OlderCode): Promise<void> {
   />
   <QueryState :loading="roster.isPending.value" :error="roster.error.value" label="Loading the field team…" @retry="roster.refetch()">
     <template v-if="roster.data.value">
-      <p v-if="!roster.data.value.people.length" class="hint empty">No enumerators yet. Choose Add enumerator to make someone's code and pick their forms.</p>
+      <EmptyState v-if="!roster.data.value.people.length" icon="phone" title="No enumerators yet" body="Choose Add enumerator to make someone's code and pick their forms." />
       <SectionList v-else data-tour="roster">
         <ListRow
           v-for="p in roster.data.value.people" :key="p.id"

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // One link: its QR code and address to share, its numbers, and renaming or stopping it.
 import { computed, ref } from "vue";
+import EmptyState from "@/studio/components/EmptyState.vue";
 import { useRoute } from "vue-router";
 import ErrorLine from "@/studio/components/ErrorLine.vue";
 import ListRow from "@/studio/components/ListRow.vue";
@@ -71,7 +72,7 @@ async function toggle(): Promise<void> {
 
 <template>
   <QueryState :loading="links.isPending.value" :error="links.error.value" label="Loading the link…" @retry="links.refetch()">
-    <p v-if="missing" class="hint empty">This link wasn't found.</p>
+    <EmptyState v-if="missing" icon="link" title="This link wasn't found" body="It may have been deleted." />
     <template v-else>
       <PageIntro :title="name" :lead="[numbers ? linkNumbers(numbers) : '', link ? `made ${ago(link.created)}` : ''].filter(Boolean).join(' · ')" tour="link">
         <span v-if="link && !link.active" class="tag off">Stopped: its answers count under the main link</span>

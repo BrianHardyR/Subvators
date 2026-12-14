@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // All the team's forms, newest change first, with a filter by status. Each opens the form's page.
 import { computed, ref } from "vue";
+import EmptyState from "@/studio/components/EmptyState.vue";
 import ListRow from "@/studio/components/ListRow.vue";
 import PageIntro from "@/studio/components/PageIntro.vue";
 import QueryState from "@/studio/components/QueryState.vue";
@@ -26,7 +27,7 @@ const matches = (f: FormSummary): boolean =>
 const shown = computed(() => (list.data.value?.forms ?? []).filter(matches));
 const sub = (f: FormSummary): string =>
   [statusOf(f).text, MODE_NAMES[f.mode], plural(f.responses, "answer", "answers"), f.updated ? ago(f.updated) : ""].filter(Boolean).join(" · ");
-const EMPTY: Record<Filter, string> = { all: "No forms yet. Choose New form to make one.", live: "No live forms.", draft: "No drafts.", closed: "No closed forms." };
+const EMPTY: Record<Filter, { title: string; body?: string }> = { all: { title: "No forms yet", body: "Choose New form to make one." }, live: { title: "No live forms" }, draft: { title: "No drafts" }, closed: { title: "No closed forms" } };
 </script>
 
 <template>
@@ -38,6 +39,6 @@ const EMPTY: Record<Filter, string> = { all: "No forms yet. Choose New form to m
     <SectionList v-if="shown.length" data-tour="forms-list">
       <ListRow v-for="f in shown" :key="f.id" :title="f.title" :sub="sub(f)" :icon="f.mode === 'self' ? 'forms' : 'team'" :tone="statusOf(f).live ? 'forest' : undefined" :to="{ name: 'form', params: { form: f.id } }" />
     </SectionList>
-    <p v-else class="hint empty">{{ EMPTY[filter] }}</p>
+    <EmptyState v-else icon="forms" :title="EMPTY[filter].title" :body="EMPTY[filter].body" />
   </QueryState>
 </template>

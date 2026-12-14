@@ -119,7 +119,13 @@ body.sheet-open { overflow: hidden; }
 .sect h2, .secthead h2 { font: 700 19px/1.2 var(--serif); margin: 0; }
 .secthead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .secthead a { color: var(--forest); font-weight: 600; font-size: 15px; }
-.hint.empty { padding: 24px 8px; text-align: center; }
+/* EmptyState.vue: nothing to show here, said with an icon, one line and the next step. */
+.emptystate { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-6) var(--space-4); text-align: center; }
+.emptyic { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; margin-bottom: var(--space-2); border-radius: 50%; background: var(--shade); color: var(--forest); }
+.emptyic .i { width: 26px; height: 26px; }
+.emptytitle { margin: 0; font: 700 18px/1.3 var(--serif); color: var(--ink); overflow-wrap: anywhere; }
+.emptybody { margin: 0; max-width: 34ch; color: var(--muted); font-size: 15px; }
+.emptyactions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-3); }
 
 .searchbar { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 18px; border-radius: 26px; border: 1px solid var(--line); background: var(--white); color: var(--muted); font: 16px var(--sans); text-align: left; cursor: pointer; box-shadow: 0 1px 2px rgba(17,22,17,.06); }
 .searchbar .i { color: var(--forest); width: 20px; height: 20px; }
@@ -237,7 +243,6 @@ body.sheet-open { overflow: hidden; }
 .searchstate .i, .searchstate .spin { flex: none; width: 16px; height: 16px; color: var(--forest); }
 .searchstate .stnow { color: var(--ink); font-weight: 600; }
 .searchstate .stmore { overflow: hidden; text-overflow: ellipsis; }
-.searchstate .stmore::before { content: "· "; }
 .results .group { font: 700 15px var(--serif); margin: 10px 0 0; }
 
 @media (min-width: 900px) {

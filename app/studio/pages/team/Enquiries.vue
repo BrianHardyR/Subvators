@@ -3,6 +3,7 @@
 // stage, kind and owner, and a search by name or organisation, are kept in the address, so Home can link to
 // "new" and the back button returns to the same view. New messages appear by themselves (live updates).
 import { saveFile } from "@/lib/save-file.js";
+import EmptyState from "@/studio/components/EmptyState.vue";
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter, type LocationQueryRaw } from "vue-router";
 import ListRow from "@/studio/components/ListRow.vue";
@@ -49,9 +50,9 @@ const owners = computed(() => list.data.value?.owners ?? []);
 const typeName = (e: EnquirySummary): string => e.typeLabel || "No kind given";
 const sub = (e: EnquirySummary): string => [e.organisation, typeName(e), ago(e.created), stageLabel(e.stage)].filter(Boolean).join(" · ");
 const empty = computed(() => {
-  if (q.value || type.value || owner.value) return "No enquiries match these filters.";
-  if (stage.value) return `No enquiries are ${stageLabel(stage.value as Stage).toLowerCase()}.`;
-  return "No enquiries yet. Messages sent with the website's contact form arrive here.";
+  if (q.value || type.value || owner.value) return { title: "No enquiries match these filters", body: "Clear a filter to see more." };
+  if (stage.value) return { title: `No enquiries are ${stageLabel(stage.value as Stage).toLowerCase()}` };
+  return { title: "No enquiries yet", body: "Messages sent with the website's contact form arrive here." };
 });
 
 const downloading = ref(false);
@@ -107,7 +108,7 @@ async function download(): Promise<void> {
           :to="{ name: 'enquiry', params: { id: e.id } }"
         />
       </SectionList>
-      <p v-else class="hint empty">{{ empty }}</p>
+      <EmptyState v-else icon="mail" :title="empty.title" :body="empty.body" />
       <p v-if="list.data.value.more" class="hint">Showing the newest {{ plural(list.data.value.enquiries.length, "enquiry", "enquiries") }}. Use the filters to find older ones.</p>
     </template>
   </QueryState>

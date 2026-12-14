@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // A form's page: its status and answers, the quick actions, and its sections, each on its own page.
 import { computed, ref } from "vue";
+import EmptyState from "@/studio/components/EmptyState.vue";
 import ErrorLine from "@/studio/components/ErrorLine.vue";
 import HowLink from "@/studio/components/HowLink.vue";
 import Icon from "@/studio/components/Icon.vue";
@@ -39,7 +40,7 @@ const publishingLine = computed(() => {
 
 <template>
   <QueryState :loading="list.isPending.value" :error="list.error.value" label="Loading the form…" @retry="list.refetch()">
-    <p v-if="missing" class="hint empty">This form wasn't found. It may have been deleted.</p>
+    <EmptyState v-if="missing" icon="forms" title="This form wasn't found" body="It may have been deleted." />
     <template v-else-if="form && status">
       <header class="fhead">
         <span class="badge" :class="{ live: status.live }">{{ status.text }}</span>

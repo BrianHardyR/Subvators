@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Publishing: putting a version up, closing (now or on a date), reopening, discarding a draft, deleting.
 import { computed, ref, watch } from "vue";
+import EmptyState from "@/studio/components/EmptyState.vue";
 import { useRouter } from "vue-router";
 import ErrorLine from "@/studio/components/ErrorLine.vue";
 import PageIntro from "@/studio/components/PageIntro.vue";
@@ -109,7 +110,7 @@ const showDelete = computed(() => !form.value?.responses || admin.value);
 
 <template>
   <QueryState :loading="list.isPending.value" :error="list.error.value" label="Loading the form…" @retry="list.refetch()">
-    <p v-if="missing" class="hint empty">This form wasn't found. It may have been deleted.</p>
+    <EmptyState v-if="missing" icon="forms" title="This form wasn't found" body="It may have been deleted." />
     <template v-else-if="form">
       <PageIntro title="Publishing" lead="Put a version up for answers, close it now or on a date, and delete the form." tour="publishing" />
 
