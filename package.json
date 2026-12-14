@@ -27,8 +27,14 @@
         "@google/design.md": "0.5.0",
         "@tanstack/query-persist-client-core": "5.108.4",
         "@tanstack/vue-query": "5.108.4",
+        "@types/d3": "7.4.3",
+        "@types/leaflet": "1.9.23",
         "@types/node": "24.19.4",
         "@vitejs/plugin-vue": "6.0.11",
+        "crossfilter2": "1.5.4",
+        "d3": "7.9.2",
+        "dc": "4.2.7",
+        "leaflet": "1.9.4",
         "qrcode-generator": "1.4.4",
         "tsx": "4.23.15",
         "typescript": "6.0.3",
@@ -42,5 +48,10 @@
         "@anthropic-ai/sdk": "1.20.0",
         "@huggingface/transformers": "4.3.2",
         "@libsql/client": "0.18.0"
+    },
+    "overrides": {
+        "dc": {
+            "d3": "7.9.2"
+        }
     }
 }

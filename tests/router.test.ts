@@ -72,8 +72,8 @@ test("with cleanUrls on, rewrites and the offline cache use clean addresses, nev
   const v = vercelJson();
   assert.equal(v.cleanUrls, true);
   for (const r of v.rewrites) assert.ok(!/\.html$/.test(r.destination), r.destination);
-  const sw = readFileSync("s/sw.js", "utf8");
-  assert.ok(!sw.includes("index.html"), "Vercel redirects /s/index.html to /s, and a service worker can't serve a redirected page");
+  const sw = readFileSync("app/s/sw.ts", "utf8") + readFileSync("app/build.ts", "utf8");
+  assert.ok(!sw.includes('"/s/index.html"'), "Vercel redirects /s/index.html to /s, and a service worker can't serve a redirected page");
 });
 
 test("vercel.json stays within Vercel's limits (a longer excludeFiles fails the whole deployment)", async () => {
@@ -101,25 +101,18 @@ test("production refuses any database but the live one, so an update can't point
 const appFiles = (dir = "app"): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
   d.isDirectory() ? appFiles(`${dir}/${d.name}`) : /\.(ts|vue)$/.test(d.name) ? [`${dir}/${d.name}`] : []);
 
-test("TanStack Query is the one data layer: Studio through Vue Query, the old pages through the vendored copy", () => {
+test("TanStack Query is the one data layer: every Vue page through Vue Query and app/lib/api.ts", () => {
   // Studio (Vue): every request goes through app/lib/api.ts, and reads and changes through app/lib/query.ts.
-  for (const f of appFiles()) if (f !== "app/lib/api.ts") assert.doesNotMatch(readFileSync(f, "utf8"), /\bfetch\(/, `${f} goes through app/lib/api.ts`);
+  // (The phone form's service worker is the exception: it passes the page's own requests through.)
+  for (const f of appFiles()) if (f !== "app/lib/api.ts" && f !== "app/s/sw.ts") assert.doesNotMatch(readFileSync(f, "utf8"), /\bfetch\(/, `${f} goes through app/lib/api.ts`);
   assert.match(readFileSync("app/lib/query.ts", "utf8"), /from "@tanstack\/vue-query"/);
-  // Insights and the phone form until they move: the vendored query-core, loaded before the code using it.
-  const lib = readFileSync("vendor/tanstack-query-core.min.js", "utf8");
-  assert.match(lib, /^\/\*! @tanstack\/query-core 5\.108\.7 \| MIT/);
-  assert.ok(existsSync("vendor/tanstack-query-core.LICENSE"));
-  const pages: [page: string, user: string][] = [["insights/index.html", "/insights/data.js"], ["s/index.html", "/s/app.js"]];
-  for (const [page, user] of pages) {
-    const html = readFileSync(page, "utf8");
-    const at = html.indexOf('src="/vendor/tanstack-query-core.min.js"');
-    assert.ok(at > 0 && at < html.indexOf(`src="${user}"`), `${page} loads TanStack before ${user}`);
-  }
-  assert.match(readFileSync("s/sw.js", "utf8"), /"\/vendor\/tanstack-query-core\.min\.js"/, "the phone keeps the library for offline use");
+  // The phone form: the form is a query and each interview a mutation in the same library, saved on the phone.
+  assert.match(readFileSync("app/s/outbox.ts", "utf8"), /from "@tanstack\/vue-query"/);
+  assert.match(readFileSync("app/s/outbox.ts", "utf8"), /setMutationDefaults\(\["submit"\]/, "interviews wait as TanStack mutations");
   assert.ok(!/fetch\(\s*path/.test(readFileSync("insights/insights.js", "utf8")), "insights/insights.js goes through insights/data.js");
 });
 test("Studio, Insights and the phone form ask with our own modals, never the browser's pop-ups", () => {
-  const files = [...appFiles(), "insights/insights.js", "insights/analysis.js", "s/app.js"];
+  const files = [...appFiles(), "insights/insights.js", "insights/analysis.js"];
   for (const f of files) {
     const src = readFileSync(new URL("../" + f, import.meta.url), "utf8");
     assert.doesNotMatch(src, /(^|[^.\w])(window\.)?(confirm|prompt|alert)\(/m, f + " uses a browser pop-up");

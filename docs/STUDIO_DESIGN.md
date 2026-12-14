@@ -90,7 +90,8 @@ and from the tab bar.
 A flow, not sections: privacy notice → (enumerator sign-in when needed) → questions →
 sent. Enumerators get a menu with: Let someone answer on their own phone (QR), Answers
 waiting to send, Sign out. Its guides (for enumerators and respondents) are on the
-screens they belong to.
+screens they belong to. It works offline after the first visit with signal: interviews
+wait on the phone and send themselves, and the start screen shows how many are waiting.
 
 ## 3. How-to guides
 

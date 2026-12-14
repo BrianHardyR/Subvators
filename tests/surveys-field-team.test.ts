@@ -156,11 +156,10 @@ test("the backup lists the team without codes", async () => {
   assert.ok(!("code_hash" in found(people[0], "a person")));
 });
 
-test("QR codes come from one share module, used by Studio and bundled for the phone form", () => {
+test("QR codes come from one share module, used by Studio and the phone form", () => {
   const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { devDependencies: Record<string, string> };
   assert.equal(pkg.devDependencies["qrcode-generator"], "1.4.4", "pinned: 2.x ships without its code");
   assert.match(readFileSync("app/lib/share.ts", "utf8"), /from "qrcode-generator"/);
-  assert.match(readFileSync("app/build.ts", "utf8"), /entry: "app\/legacy\/share\.ts", out: "s\/share\.js"/, "the phone form gets the same module");
-  assert.match(readFileSync("s/index.html", "utf8"), /src="\/s\/share\.js"/);
-  assert.match(readFileSync("s/sw.js", "utf8"), /"\/s\/share\.js"/, "phones keep it for offline use");
+  assert.match(readFileSync("app/s/screens/Home.vue", "utf8"), /from "@\/lib\/share\.js"/, "the phone form uses the same module");
+  assert.match(readFileSync("app/s/sw.ts", "utf8"), /addAll\(SHELL\)/, "phones keep every file the page loads (listed by app/build.ts) for offline use");
 });

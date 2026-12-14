@@ -1,14 +1,20 @@
 // What the phone remembers in localStorage. The keys are the old app's, so a phone that updates keeps its
-// sign-in, language, tracked link and the interview it was in the middle of.
+// sign-in, language, tracked link and the interview it was in the middle of. Reads are reactive: a screen
+// showing who is signed in updates when the phone signs out.
+import { ref } from "vue";
+
+const stamp = ref(0);
 
 export function remember(key: string, value: unknown): void {
   try {
     if (value === undefined) localStorage.removeItem(key);
     else localStorage.setItem(key, JSON.stringify(value));
   } catch { /* private mode: kept only while the page is open */ }
+  stamp.value++;
 }
 
 export function recall<T>(key: string): T | null {
+  void stamp.value;
   try {
     const v = localStorage.getItem(key);
     return v === null ? null : (JSON.parse(v) as T);

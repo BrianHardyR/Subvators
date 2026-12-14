@@ -6,22 +6,11 @@ import * as ai from "../api/_lib/ai.js";
 import { cleanAnalysis, DEFAULTS } from "../api/_routes/insights/analysis.js";
 import type { AiExplainReply, AiThemesReply } from "../shared/api/ai.js";
 import type { AnalysisValues, InsightsData } from "../shared/api/insights.js";
-import "../insights/stats.js";
+import * as SVStats from "../app/studio/insights/stats.js";
 
 const BREAKGLASS = "vercel-breakglass-value-0007";
 useTestDatabase("ana", { BREAKGLASS_PASSWORD: BREAKGLASS, ANTHROPIC_API_KEY: "sk-ant-test-not-real" });
 after(() => { ai.setFetchForTests(null); });
-
-// The browser statistics are a script that sets a global; the parts used here.
-type Stats = {
-  defaults(): AnalysisValues;
-  configure(values: Partial<AnalysisValues> | null): void;
-  alpha(): number;
-  stars(p: number): string;
-  gloss(p: number): string;
-  effectLabel(r: { test: string; effect: number; k?: number }): string;
-};
-const SVStats = (globalThis as unknown as { SVStats: Stats }).SVStats;
 
 let reply: unknown = {};
 const sent: { model: string; messages: unknown }[] = [];

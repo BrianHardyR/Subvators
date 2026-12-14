@@ -27,6 +27,16 @@ const ICONS = {
   history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   back: '<path d="m15 6-6 6 6 6"/>',
+  // Insights: clearing filters, downloading, and the chart views
+  "filter-x": '<path d="M3 5h13l-5 6.5V18l-3 2v-8.5z"/><path d="m17 10 4 4M21 10l-4 4"/>',
+  download: '<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>',
+  "v-bars": '<path d="M4 6h12M4 12h16M4 18h8"/>',
+  "v-pie": '<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/>',
+  "v-stack": '<rect x="3" y="8" width="18" height="8" rx="2"/><path d="M10 8v8M15 8v8"/>',
+  "v-groups": '<path d="M4 7h7M4 12h11M4 17h5"/><path d="M18 5v14"/>',
+  "v-summary": '<path d="M4 12h3M17 12h3"/><rect x="7" y="8" width="10" height="8" rx="1.5"/><path d="M12 8v8"/>',
+  "v-total": '<path d="M4 19 9 13l4 3 7-9"/><path d="M4 19h16"/>',
+  "v-table": '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 10h17M3.5 15h17M10 4.5v15"/>',
 } as const;
 export type IconName = keyof typeof ICONS;
 defineProps<{ name: IconName }>();

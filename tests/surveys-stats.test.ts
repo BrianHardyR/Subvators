@@ -3,26 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import "../insights/stats.js";
-
-// insights/stats.js is a browser script that sets window.SVStats; these are the parts tested here.
-type Test = { stat: number; p: number; effect: number; df: number; k: number };
-type Column = { id: string; kind: "binary" | "number" | "category"; yes?: string[] };
-type Design = { X: number[][]; y: number[]; cols: { name: string }[]; refs: Record<string, string>; n: number; dropped: number };
-type Fit = { coef: number[]; se: number[]; p: number[]; lo: number[]; warnings: string[]; ll: number; pseudoR2: number; lrP: number; r2: number; adjR2: number; fP: number };
-type Stats = {
-  chiSquare(table: number[][]): Test;
-  spearman(x: number[], y: number[]): { rho: number; p: number };
-  kruskal(groups: number[][]): Test;
-  bh(p: number[]): number[];
-  design(rows: Record<string, unknown>[], outcome: Column, predictors: Column[]): Design;
-  logistic(X: number[][], y: number[]): Fit;
-  ols(X: number[][], y: number[]): Fit;
-  effectLabel(r: { test: string; effect: number; k?: number }): string;
-  stars(p: number): string;
-  gloss(p: number): string;
-};
-const S = (globalThis as unknown as { SVStats: Stats }).SVStats;
+import * as S from "../app/studio/insights/stats.js";
 
 type Row = { gender: string } & Record<string, unknown>;
 type Reference = {
@@ -39,17 +20,20 @@ const close = (a: number, b: number, tol: number, what: string): void => assert.
 
 test("chi-square and Cramér's V match scipy", () => {
   const r = S.chiSquare(R.chi.table);
+  assert.ok(r);
   close(r.stat, R.chi.stat, 1e-9, "chi2"); close(r.p, R.chi.p, 1e-6, "p"); close(r.effect, R.chi.v, 1e-9, "V");
   assert.equal(r.df, R.chi.df);
 });
 
 test("Spearman matches scipy", () => {
   const r = S.spearman(R.sp.x, R.sp.y);
-  close(r.rho, R.sp.rho, 1e-9, "rho"); close(r.p, R.sp.p, 1e-6, "p");
+  assert.ok(r);
+  close(r.rho ?? NaN, R.sp.rho, 1e-9, "rho"); close(r.p, R.sp.p, 1e-6, "p");
 });
 
 test("Kruskal-Wallis matches scipy", () => {
   const r = S.kruskal(R.kw.groups);
+  assert.ok(r);
   close(r.stat, R.kw.stat, 1e-9, "H"); close(r.p, R.kw.p, 1e-6, "p");
 });
 
@@ -100,8 +84,8 @@ test("effect-size labels follow Cohen's cut-offs, with Cramér's V scaled to the
   // Five or more (k = 4): 0.05 / 0.15 / 0.25
   assert.equal(S.effectLabel({ test: "chi-square", effect: 0.26, k: 4 }), "strong");
   // The test result carries k, so a real table gets the right cut-offs
-  assert.equal(S.chiSquare([[30, 10, 5], [10, 30, 5]]).k, 1);
-  assert.equal(S.chiSquare([[10, 5, 5], [5, 10, 5], [5, 5, 10]]).k, 2);
+  assert.equal(S.chiSquare([[30, 10, 5], [10, 30, 5]])?.k, 1);
+  assert.equal(S.chiSquare([[10, 5, 5], [5, 10, 5], [5, 5, 10]])?.k, 2);
   assert.equal(S.effectLabel({ test: "Spearman", effect: 0.37 }), "moderate");
   assert.equal(S.effectLabel({ test: "Kruskal-Wallis", effect: 0.27 }), "strong");
   assert.equal(S.effectLabel({ test: "Kruskal-Wallis", effect: 0.005 }), "negligible");

@@ -1,7 +1,7 @@
 # Subvators Surveys: specification
 
-Status: in use, December 2026. Studio, the phone form and Insights are live. The server and Studio
-are TypeScript and Vue; Insights and the phone form move next.
+Status: in use, December 2026. Studio, the phone form and Insights are live. The server, Studio and the
+phone form are TypeScript and Vue; Insights moves next.
 
 Subvators Surveys adds questionnaires, live results and analysis to the
 Subvators website. It replaces the outside survey app used for the Bidibidi FM
@@ -46,8 +46,9 @@ Studio and Insights need a team login. Forms are reached by link.
 | `api/` | The two Vercel Functions (`router.ts`, `search.ts`); route handlers in `api/_routes/`, shared server code in `api/_lib/`. |
 | `shared/` | Types used by both the API and the pages: the form format (`form.ts`) and each route's reply (`api/*.ts`). |
 | `app/` | The Vue pages and `build.ts`, which builds the site into `dist/`. `app/studio/` is Studio (pages in `pages/<area>/`, the editor in `editor/`, one how-to guide per file in `help/`); `app/lib/` is code every page shares (requests, queries, live updates, modals, tours, the share sheet); `app/styles/base.css` is the shared look. |
-| `app/legacy/` | Small entry points that bundle shared code for the pages not yet moved (Insights, the phone form) to the addresses they load it from. They go when those pages move. |
-| `insights/`, `s/`, `vendor/` | Insights and the phone form, still plain JavaScript, copied into `dist/` as they are until they move to Vue. |
+| `app/s/` | The phone form (`/s/<form-id>`): its screens, the outbox that keeps interviews on the phone (`outbox.ts`), and its service worker (`sw.ts`, given its file list by `build.ts`). Its rules for one interview (what shows, what is sent) are in `shared/phone.ts`. |
+| `app/legacy/` | Small entry points that bundle shared code for Insights, which isn't moved yet, to the addresses it loads it from. They go when it moves. |
+| `insights/` | Insights, still plain JavaScript, copied into `dist/` as it is until it moves to Vue. |
 | `scripts/` | Local development only: the dev server (builds the site, then serves `dist/` with the API; `NO_BUILD=1` skips the build, `SV_OUT` picks another output folder), the fake AI, database migration. Never deployed. |
 | `tests/` | `node --test` suites, run through tsx. |
 
@@ -250,7 +251,7 @@ ease, listening frequency). Insights shows the rating's own range; Groups (0-6 /
    new code and brings every older code of the same name). **Sharing:** team members get their own link per
    form ("Shared by <name>", `POST /api/forms/links {mine}`), and enumerators on forms for both show theirs
    on their phone ("Let someone answer on their own phone", `POST /api/public/share-link`), kept on the
-   phone for offline use. Every share opens a sheet with a QR code (qrcode-generator 1.4.4, MIT, vendored),
+   phone for offline use. Every share opens a sheet with a QR code (qrcode-generator 1.4.4, MIT, `app/lib/share.ts`),
    Share, Copy link and Save QR image (PNG with the form's title); the Links panel has a QR button per link.
 10. **Publish.** Once answers exist, any edit creates a new version. Answers
    always record the version they came from, so results never mix two
@@ -506,12 +507,15 @@ the editor's "Standard respondent detail" list is the four built-ins plus those.
 **Data layer:** all data goes through TanStack Query. Studio uses TanStack Vue Query
 (`app/lib/query.ts`, requests through `app/lib/api.ts`): reads are keyed by area, live updates
 refresh the areas that changed (`app/lib/live.ts`), and every change marks the cache out of date,
-so the screens on show fetch again. Insights and the phone form use the vendored query-core
-(`insights/data.js`, `s/app.js`) until they move to Vue. On the phone the form is a query and each finished interview is a
-mutation, one at a time, paused with no signal and retried through network trouble. The whole
-cache is written to IndexedDB after each change, and an interview counts as saved only once that
-write is done. Reopening the form restores the cache and carries on sending. Interviews saved by
-the app before TanStack are moved across on first open.
+so the screens on show fetch again. The phone form uses the same library (`app/s/outbox.ts`): the
+form is a query and each finished interview a mutation, one at a time, paused with no signal and
+retried through network trouble. The whole cache is written to IndexedDB after each change, and an
+interview counts as saved only once that write is done. Reopening the form restores the cache and
+carries on sending. The database, key and mutation names are the ones the earlier phone app used,
+so interviews already waiting on a phone when it updates are sent as they are; interviews saved by
+the app before TanStack are moved across on first open. A service worker (`/s/sw.js`) keeps the
+page and its files on the phone, so the form opens without signal once it has been opened with signal.
+Insights still uses a vendored query-core (`insights/data.js`) until it moves to Vue.
 
 **Publishing settings (the form page's Publishing section):** publish a version, discard a draft
 version, set a closing date and time, close now, reopen, and delete.
@@ -588,7 +592,7 @@ SQLite host.
   controller), a contact for privacy requests, how long answers are kept, and optional extra
   text. Controller and contact are required together; until both are set, forms show no notice
   and Studio says so. Every form's first screen then shows a one-line notice with the full text a
-  tap away, written by `s/privacy-notice.js` from those settings in the form's language
+  tap away, written by `shared/privacy-notice.ts` from those settings in the form's language
   (English and Kiswahili; other languages use English): who is responsible, that answers are
   used only for this survey and stored in the EU (Ireland), how long they are kept, how to ask
   to see, correct or delete them, and the extra text. Studio previews exactly what respondents see.
@@ -663,7 +667,7 @@ SQLite host.
 | TypeScript 6.0.3, vue-tsc 3.3.14, tsx 4.23.15 | Apache-2.0 / MIT | Type checking; running TypeScript locally and in tests |
 | @tanstack/vue-query 5.108.4, @tanstack/query-persist-client-core 5.108.4 | MIT | The one data layer for the Vue pages, kept on the phone between visits |
 | @tanstack/query-core 5.108.7 | MIT | The data layer of the pages not yet moved to Vue (`vendor/`) |
-| qrcode-generator 1.4.4 | MIT | QR codes for form links (`vendor/`) |
+| qrcode-generator 1.4.4 | MIT | QR codes for form links (bundled from npm) |
 | dc.js 4.2.7 | Apache-2.0 | Linked dashboard charts |
 | crossfilter2 1.5.4 | Apache-2.0 | Filtering engine |
 | D3 7.9.2 | ISC | Chart drawing |
@@ -678,7 +682,7 @@ SQLite host.
 | bge-reranker-base (Xenova 8-bit build) | MIT | Search reranking |
 | Besley, Figtree | SIL Open Font License | Brand fonts, served from the site so forms work offline |
 
-Libraries are copied into the repository at pinned versions (`insights/vendor/`, `vendor/`,
+Libraries are copied into the repository at pinned versions (`insights/vendor/`,
 checked against cdnjs's published SHA-512 hashes; fonts in `fonts/`), so the
 site never depends on another site at run time. dc.js is looking for new maintainers; it
 is stable, and the pinned copy can be maintained here if needed.
