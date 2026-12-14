@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Home: what is happening across the surveys. Recent campaigns, live forms with today's answers,
+// Home: what is happening across the surveys. Recent forms, live forms with today's answers,
 // things that need attention, shortcuts, and recent searches. Counts update by themselves.
 import { computed, nextTick, ref, watch } from "vue";
 import { RouterLink, useRouter, type RouteLocationRaw } from "vue-router";
@@ -67,13 +67,13 @@ watch(() => home.data.value, async (d) => {
   runTour("home", [
     { title: "Welcome to Studio", text: "This is where the team makes survey forms, sends them out and sees the results. This short tour shows you around; it takes under a minute." },
     { target: ".a-search", title: "Search everything", text: "Find a form, a question, a team member, or what people wrote in their answers. It understands meaning, so searching “radio reception” also finds “signal problems”." },
-    { target: ".a-recent", title: "Your campaigns", text: "The forms worked on most recently. Tap one to open its page: answers, publishing, links and enumerators." },
+    { target: ".a-recent", title: "Your recent forms", text: "The forms worked on most recently. Tap one to open its page: answers, publishing, links and enumerators." },
     { target: ".a-tiles", title: "Make and run", text: "Start a form from scratch or let AI draft one from a brief, see every form, or look after the team and enumerators." },
     { target: '.tabbar a[href$="/forms"]', title: "Forms", text: "Every form in one list, with its status: draft, live or closed." },
     { target: '.tabbar a[href$="/insights"]', title: "Insights", text: "Charts for each form. Tap any chart to filter all the others, for example to see only women in Kakuma." },
     setup
       ? { target: '.tabbar a[href$="/team"]', title: "Add your team first", text: "You're using the setup account. Open Team › Members to add each person with their own email; they get a temporary password and choose their own when they first sign in." }
-      : { target: '.tabbar a[href$="/team"]', title: "Team and settings", text: "Your account, the team, enumerators and settings, each in its own section. The how-to guides and this tour are under Team › How-to guides." },
+      : { target: '.tabbar a[href$="/team"]', title: "Team and settings", text: "Your account, the team, enumerators and settings, each in its own section. The how-to guides and this tour are under Team › Help." },
   ], { label: "Studio tour", doneLabel: "Start using Studio" });
 }, { immediate: true });
 </script>
@@ -84,10 +84,10 @@ watch(() => home.data.value, async (d) => {
     <Icon name="search" /><span>Search forms, answers, people</span>
   </button>
 
-  <QueryState :loading="home.isPending.value" :error="home.error.value" label="Loading your campaigns…" @retry="home.refetch()">
+  <QueryState :loading="home.isPending.value" :error="home.error.value" label="Loading your forms…" @retry="home.refetch()">
     <template v-if="home.data.value">
       <div class="sect a-recent">
-        <div class="secthead"><h2>Recent campaigns</h2><RouterLink :to="{ name: 'forms' }">All forms</RouterLink></div>
+        <div class="secthead"><h2>Recent forms</h2><RouterLink :to="{ name: 'forms' }">All forms</RouterLink></div>
         <div class="recents" role="list">
           <div v-if="!home.data.value.recent.length" class="recent empty" role="listitem">
             <strong>No forms yet</strong><span>Start with New form below, or let AI draft one from a brief.</span>

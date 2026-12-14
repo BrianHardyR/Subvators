@@ -3,7 +3,7 @@
 // start from the sample, or start blank. New forms started on this device and not saved are listed
 // first, to continue or discard.
 import { computed, nextTick, onMounted, ref, useId } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { RouterLink, useRoute, useRouter } from "vue-router";
 import type { FormDefinition, Mode } from "@shared/form.js";
 import type { AiDraftReply } from "@shared/api/ai.js";
 import type { FormsList } from "@shared/api/forms.js";
@@ -28,6 +28,7 @@ const ids = { id: useId(), mode: useId(), brief: useId(), pdf: useId() };
 
 const id = ref("");
 const mode = ref<Mode>("interviewer");
+const modeHint = computed(() => MODE_CHOICES.find((m) => m.value === mode.value)?.long ?? "");
 const brief = ref("");
 const pdf = ref<HTMLInputElement | null>(null);
 const idBox = ref<HTMLInputElement | null>(null);
@@ -170,9 +171,11 @@ onMounted(async () => {
       </div>
       <div class="field">
         <label :for="ids.mode">Who fills it in</label>
-        <select :id="ids.mode" v-model="mode">
-          <option v-for="m in MODE_CHOICES" :key="m.value" :value="m.value">{{ m.long }}</option>
+        <select :id="ids.mode" v-model="mode" :aria-describedby="`${ids.mode}-hint`">
+          <option v-for="m in MODE_CHOICES" :key="m.value" :value="m.value">{{ m.short }}</option>
         </select>
+        <p :id="`${ids.mode}-hint`" class="hint">{{ modeHint }}</p>
+        <RouterLink class="how" :to="{ name: 'guide', params: { guide: 'who-answers' } }">How who answers works</RouterLink>
       </div>
     </section>
 
@@ -195,7 +198,7 @@ onMounted(async () => {
       <h2>Or write it yourself</h2>
       <p class="hint">Start blank and add questions one by one, or start from the sample listener survey (interviewer-led) and change it.</p>
       <ErrorLine v-if="from !== 'draft'" :error="error" />
-      <div class="row">
+      <div class="actions-row">
         <BusyButton class="button outline" :busy="busy === 'blank'" :disabled="busy !== ''" label="Start blank" busy-label="Starting…" @click="blank" />
         <BusyButton class="button outline" :busy="busy === 'sample'" :disabled="busy !== ''" label="Start from the sample" busy-label="Loading the sample…" @click="sample" />
       </div>

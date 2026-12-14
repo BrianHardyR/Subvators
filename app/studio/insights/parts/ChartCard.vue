@@ -12,7 +12,7 @@ import { interpolateRgb, line as d3line, quantile, quantize, rgb, scaleBand, sca
 import Icon, { type IconName } from "@/studio/components/Icon.vue";
 import { BarChart, PieChart, RowChart, units, type BarChartT, type PieChartT, type RowChartT } from "../charts.js";
 import type { Dashboard, Entry, View } from "../engine.js";
-import { pct, type Key } from "../labels.js";
+import { fitWords, pct, type Key } from "../labels.js";
 import { palette, paletteId } from "../palettes.js";
 import Crosstab from "./Crosstab.vue";
 import OthersList from "./OthersList.vue";
@@ -127,7 +127,9 @@ function makeBar(el: HTMLElement): void {
       .x(scaleLinear().domain([0, 100])).elasticX(false)
       .margins({ top: 0, right: 22, bottom: 22, left: 12 }).transitionDuration(200)
       .keyAccessor((d) => d.key).ordering(orderOf)
-      .label((d) => `${label(d.key)}  ·  ${pct(d.value, e.base())}`).title(title);
+      // The label fits the card on one line: the answer is shortened at a word, the % always shows; the full
+      // answer is in the bar's tooltip and the Table view.
+      .label((d) => { const p = pct(d.value, e.base()); const room = Math.floor((el.clientWidth - 46) / 7.6) - p.length - 3; return `${fitWords(label(d.key), Math.max(8, room))}  ·  ${p}`; }).title(title);
     c.xAxis().tickValues([0, 25, 50, 75, 100]).tickFormat((v: number) => `${v}%`);
     bar = c;
   } else {

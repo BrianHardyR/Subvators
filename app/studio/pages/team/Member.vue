@@ -13,6 +13,7 @@ import { usePage } from "@/studio/page.js";
 import { keys, useApi, useSend } from "@/lib/query.js";
 import { confirmDialog } from "@/lib/dialog.js";
 import type { MemberAction, MembersReply, MemberUpdated } from "@shared/api/team-members.js";
+import { roleName } from "@/lib/format.js";
 
 const route = useRoute();
 const email = computed(() => String(route.params.email ?? ""));
@@ -27,7 +28,7 @@ const temp = ref<string | null>(null);
 const status = computed(() => {
   const m = member.value;
   if (!m) return "";
-  const parts = [m.breakglass ? "Setup account (for getting back in)" : m.email, m.role === "admin" ? "Admin" : "Member"];
+  const parts = [m.breakglass ? "Setup account (for getting back in)" : m.email, roleName(m.role)];
   if (m.disabled) parts.push("disabled");
   else if (m.mustReset && !m.breakglass) parts.push("hasn't chosen a password yet");
   return parts.join(" · ");

@@ -49,6 +49,7 @@ onMounted(() => {
   <div class="editor">
     <h1>{{ title }}</h1>
     <p class="lead">{{ where }}</p>
+    <RouterLink class="how" :to="{ name: 'guide', params: { guide: 'writing-questions' } }">How this works</RouterLink>
 
     <CommentsBar />
     <LanguagesPanel />
@@ -63,6 +64,7 @@ onMounted(() => {
           <select :id="modeId" :value="st.def.mode" @change="setMode">
             <option v-for="m in MODE_CHOICES" :key="m.value" :value="m.value">{{ m.short }}</option>
           </select>
+          <RouterLink class="how" :to="{ name: 'guide', params: { guide: 'who-answers' } }">How who answers works</RouterLink>
         </div>
       </section>
     </CommentRow>
@@ -78,18 +80,20 @@ onMounted(() => {
     <ProblemsPanel />
 
     <div class="bar">
-      <BusyButton class="button" :busy="st.saving" label="Save draft" busy-label="Saving…" @click="ed.save()" />
-      <template v-if="st.version && !st.dirty">
-        <a class="button outline" :href="preview" target="_blank" rel="noopener" aria-label="Test on this phone">Test<span class="long"> on this phone</span></a>
-        <RouterLink class="button outline" :to="{ name: 'form-publishing', params: { form: st.def.id } }" aria-label="Go to Publishing"><span class="long">Go to </span>Publishing</RouterLink>
-      </template>
+      <div class="actions-row inline">
+        <BusyButton class="button" :busy="st.saving" label="Save draft" busy-label="Saving…" @click="ed.save()" />
+        <template v-if="st.version && !st.dirty">
+          <a class="button outline" :href="preview" target="_blank" rel="noopener" aria-label="Test on this phone">Test<span class="long"> on this phone</span></a>
+          <RouterLink class="button outline" :to="{ name: 'form-publishing', params: { form: st.def.id } }" aria-label="Go to Publishing"><span class="long">Go to </span>Publishing</RouterLink>
+        </template>
+      </div>
       <p class="ed-status" :class="st.message.kind" role="status">{{ st.message.text }}</p>
     </div>
   </div>
 </template>
 
 <style scoped>
-.bar a.button { display: inline-flex; align-items: center; text-decoration: none; }
+.bar .actions-row { flex-basis: 100%; }
 /* Flex drops the spaces at the joins; keep them. */
 .bar a.button .long { white-space: pre; }
 </style>

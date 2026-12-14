@@ -1,8 +1,10 @@
-// Reply of GET /api/health. Shows no data or secret values.
+// Reply of GET /api/health. Shows no data or secret values. The details of a reachable database are only
+// for signed-in team members; anyone else gets "hidden" (it works) and the setup problems.
 
 export type HealthReply =
   | { ok: false; database: "refused"; databaseId: string; problems: string[] }
   | { ok: false; database: "unreachable"; problems: string[] }
+  | { ok: boolean; database: "hidden"; problems: string[] }
   | {
       ok: boolean;
       database: "reachable";

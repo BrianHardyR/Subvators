@@ -14,7 +14,7 @@ import type { AnswerValue } from "@shared/form.js";
 /** A one-off request to the server, through TanStack like everything else (tried once, even offline). */
 const once = <T>(fn: () => Promise<T>): Promise<T> => new MutationObserver<T, Error, void>(queryClient, { mutationFn: fn, networkMode: "always" }).mutate();
 
-export type Screen = "loading" | "missing" | "cant-open" | "closed" | "home" | "sign-in" | "question" | "done" | "save-failed";
+export type Screen = "loading" | "missing" | "cant-open" | "closed" | "home" | "sign-in" | "question" | "done";
 /** What the phone remembers when the form has closed (from the 410 reply). */
 type Closed = { closed: true; title: string; mode: string };
 type Saved = PublicFormReply | Closed;
@@ -83,10 +83,17 @@ export async function boot(): Promise<void> {
   try {
     await restore();
     const saved = queryClient.getQueryData<Saved>(key);
-    const d = await queryClient.fetchQuery<Saved>({ queryKey: key, queryFn: () => getJson<PublicFormReply>(url), staleTime: 0 }).catch(async (err: unknown) => {
-      if (err instanceof ApiError && err.status) throw err; // the server answered (e.g. the form is closed): say what it said
+    const d = await queryClient.fetchQuery<Saved>({ queryKey: key, queryFn: async () => {
+      const r = await getJson<PublicFormReply>(url);
+      // Only a reply with a form is kept on this phone; anything else is treated like no signal.
+      if (!r || typeof r !== "object" || !r.form || !Array.isArray(r.form.questions)) throw new ApiError("No connection. Check the signal and try again.", 0, {});
+      return r;
+    }, staleTime: 0 }).catch(async (err: unknown) => {
+      // The form is gone or closed: say so. Any other trouble (a server error, no signal) uses the copy on this phone.
+      if (err instanceof ApiError && (err.status === 404 || err.status === 410)) throw err;
       if (saved) return saved; // no signal: the copy on this phone
       const old = await olderCopy(url);
+      if (!old && err instanceof ApiError && err.status) throw err;
       if (!old) throw new Error("This form hasn't been opened on this phone with signal yet. Open it once with signal, then it works offline.");
       queryClient.setQueryData(key, old);
       return old;
@@ -193,16 +200,12 @@ export async function finish(complete: boolean): Promise<void> {
   const st = phone.interview;
   if (!st || !phone.form) return;
   const item = outgoing(st, phone.formId, Boolean(phone.preview), complete, answersToSend(phone.form.questions, st.answers));
-  try {
-    await enqueue(item);
-    phone.lastUid = item.uid;
-    phone.lastBy = st.by;
-    phone.interview = null;
-    remember(draftKey(), undefined);
-    phone.screen = "done";
-  } catch {
-    phone.screen = "save-failed";
-  }
+  await enqueue(item); // sent from memory when the phone can't keep it (the frame says so)
+  phone.lastUid = item.uid;
+  phone.lastBy = st.by;
+  phone.interview = null;
+  remember(draftKey(), undefined);
+  phone.screen = "done";
 }
 
 export const shownQuestions = () => (phone.form && phone.interview ? visibleQuestions(phone.form.questions, phone.interview.answers) : []);

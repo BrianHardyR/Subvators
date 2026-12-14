@@ -1,12 +1,19 @@
 /* Studio's own parts, on top of app/styles/base.css: page intros, section lists and rows (docs/STUDIO_DESIGN.md). */
-.headacts { display: flex; align-items: center; gap: 10px; }
-.headacts .button { margin: 0; min-height: 40px; }
+.headacts { flex-shrink: 0; display: flex; align-items: center; gap: 10px; }
+.headacts .button { margin: 0; white-space: nowrap; }
 .avatar { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 
 .intro { display: grid; gap: 4px; }
 .intro h1 { margin: 0; }
 .intro .lead { margin: 0; }
-.how { justify-self: start; padding: 4px 0; color: var(--forest); font: 600 15px var(--sans); text-decoration: underline; text-underline-offset: 3px; }
+/* "Add" pages (Add member, New link, Add enumerator, Assign › Someone new): fields in one card, submit full width inside it. */
+.panel.addform { display: grid; gap: 6px; }
+.panel.addform h2 { margin: 0 0 4px; }
+.panel.addform label { margin: 8px 0 0; }
+.panel.addform .hint { margin: 0; }
+.panel.addform .rows { margin-top: 8px; }
+.panel.addform > .button { width: 100%; margin: 14px 0 0; }
+.how { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; padding: 0; color: var(--forest); font: 600 15px var(--sans); text-decoration: underline; text-underline-offset: 3px; }
 
 .rows { display: grid; gap: 8px; }
 .rowshead { margin: 6px 0 0; font: 600 14px/1.3 var(--sans); color: var(--muted); }
@@ -24,5 +31,15 @@
 .list .static small { color: var(--muted); font-size: 14px; }
 .list .check { padding: 12px 16px; margin: 0; }
 .problem { display: grid; gap: 8px; justify-items: start; }
-.actions-row { display: flex; flex-wrap: wrap; gap: 10px; }
-.actions-row .button { margin: 0; }
+/* Every group of buttons: a row of equal-height buttons; on phones they stack at full width, as in the
+   share sheet and dialogs. .inline keeps one row of equal widths (the editor's sticky bar). */
+.actions-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
+.actions-row > .button { margin: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-align: center; text-decoration: none; }
+.actions-row > .link { align-self: center; min-height: 44px; }
+.actions-row.inline { flex-wrap: nowrap; }
+.actions-row.inline > .button { flex: 1 1 0; padding-left: 10px; padding-right: 10px; }
+@media (max-width: 480px) {
+  .actions-row:not(.inline) { flex-direction: column; }
+  .actions-row:not(.inline) > .button { width: 100%; }
+}
+.hint a { color: var(--forest); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }

@@ -10,7 +10,10 @@ import { queryClient } from "../lib/query.js";
 
 router.beforeEach(async (to) => {
   if (to.meta.open) return true;
-  const me = await currentUser().catch(() => null);
+  // Only a "not signed in" answer (401) means signing in; when the check can't be made (offline, server
+  // trouble) the page opens and shows its own error with Try again, rather than a sign-in screen.
+  const me = await currentUser().catch(() => undefined);
+  if (me === undefined) return true;
   if (!me) return { name: "sign-in", query: to.fullPath === "/" ? {} : { next: to.fullPath } };
   if (me.mustReset) return { name: "new-password" };
   if (to.meta.admin && me.role !== "admin") return { name: "team" };

@@ -41,6 +41,8 @@ const meters = computed(() => {
   }
   return out;
 });
+// Progress counts every answer, so say so while filters are on (they still apply in the other sections).
+const filtered = computed(() => { const d = dash.value; return d ? (d.tick.value, d.anyFilter()) : false; });
 const share = (n: number, target: number): string => `${((target ? Math.min(1, n / target) : 0) * 100).toFixed(1)}%`;
 const sections = computed(() => {
   const d = D.value;
@@ -58,6 +60,7 @@ const sections = computed(() => {
 <template>
   <section v-if="D" class="panel" aria-labelledby="h-progress">
     <h2 id="h-progress">Fieldwork progress</h2>
+    <p v-if="filtered" class="muted">Progress counts every answer. Your filters still apply in the other sections.</p>
     <div class="stats">
       <div v-for="c in counts" :key="c.label" class="stat"><strong>{{ c.n }}</strong><span>{{ c.label }}</span></div>
     </div>

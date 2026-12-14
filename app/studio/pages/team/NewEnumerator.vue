@@ -52,11 +52,10 @@ function share(f: CodeForm): void {
       <RouterLink class="button outline small" :to="{ name: 'enumerator', params: { id: added.result.person.id } }">Open {{ added.result.person.name }}'s page</RouterLink>
     </ShownOnce>
   </template>
-  <form v-else class="addform" novalidate @submit.prevent="submit">
-    <div class="panel">
-      <label for="field-name">Name</label>
-      <input id="field-name" v-model="name" type="text" autocomplete="off" maxlength="80" required>
-    </div>
+  <form v-else class="panel addform" novalidate @submit.prevent="submit">
+    <h2>Their details</h2>
+    <label for="field-name">Name</label>
+    <input id="field-name" v-model="name" type="text" autocomplete="off" maxlength="80" required>
     <QueryState :loading="roster.isPending.value" :error="roster.error.value" :rows="2" @retry="roster.refetch()">
       <FormChecks v-if="roster.data.value" v-model="picked" :forms="roster.data.value.forms" heading="Forms they collect answers for" />
     </QueryState>
@@ -66,9 +65,6 @@ function share(f: CodeForm): void {
 </template>
 
 <style scoped>
-.addform { display: grid; gap: 14px; }
-.addform .panel { display: grid; gap: 6px; }
-.addform .button { margin: 0; justify-self: start; }
 .sharerow { display: flex !important; align-items: center; justify-content: space-between; gap: 12px; }
 .sharerow span { display: grid; gap: 2px; min-width: 0; }
 .sharerow small { color: var(--muted); overflow-wrap: anywhere; }

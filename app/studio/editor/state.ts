@@ -49,6 +49,7 @@ const KEY: InjectionKey<Editor> = Symbol("editor");
 export function createEditor(init: EditorInit): Editor {
   const st = reactive<EditorState>({ ...init, showResolved: false, saving: false, message: { text: "", kind: "" } });
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let edits = 0; // counts changes, so a save only clears "unsaved" for the form it sent
   const main = computed(() => st.def.languages[0] ?? "en");
   const say = (text: string, kind: StatusKind = ""): void => { st.message = { text, kind }; };
 
@@ -65,13 +66,20 @@ export function createEditor(init: EditorInit): Editor {
     dropEmptyAnswers(st.def);
     tidy(st.def);
     st.saving = true;
+    const at = edits; // the form as sent; edits made while it travels are not part of this save
     try {
       const r = await postJson<FormSaved>("/api/forms", { definition: st.def });
-      stop();
-      st.version = r.version; st.status = "draft"; st.dirty = false;
-      forget(st.def.id);
+      st.version = r.version; st.status = "draft";
       st.problems = { errors: [], warnings: r.warnings ?? [] };
-      say(`Saved as version ${r.version}. Test it on a phone, then publish it from the form's Publishing page.`, "ok");
+      if (edits === at) {
+        stop();
+        st.dirty = false;
+        forget(st.def.id);
+        say(`Saved as version ${r.version}. Test it on a phone, then publish it from the form's Publishing page.`, "ok");
+      } else {
+        keepNow();
+        say(`Saved as version ${r.version}. Changes made since are not saved yet.`, "muted");
+      }
       void queryClient.invalidateQueries();
       return true;
     } catch (e) {
@@ -89,6 +97,7 @@ export function createEditor(init: EditorInit): Editor {
     other: computed(() => st.lang !== main.value),
     name: (code) => langName(st.def, code),
     changed: () => {
+      edits++;
       st.dirty = true;
       say("");
       if (timer) clearTimeout(timer);

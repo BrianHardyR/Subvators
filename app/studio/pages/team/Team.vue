@@ -7,7 +7,7 @@ import SectionList from "@/studio/components/SectionList.vue";
 import { usePage } from "@/studio/page.js";
 import { useMe } from "@/studio/session.js";
 import { keys, useApi } from "@/lib/query.js";
-import { plural } from "@/lib/format.js";
+import { plural, roleName } from "@/lib/format.js";
 import { retentionWords } from "@shared/privacy-notice.js";
 import type { MembersReply } from "@shared/api/team-members.js";
 import type { FieldTeam, PrivacyReply } from "@shared/api/team.js";
@@ -40,7 +40,7 @@ const privacyLine = computed(() => {
 <template>
   <PageIntro title="Team" lead="You, the people you work with, and how Studio is set up." />
   <SectionList>
-    <ListRow title="You" :sub="me.data.value ? `${me.data.value.name} · ${me.data.value.role}` : ''" :to="{ name: 'you' }" />
+    <ListRow title="You" :sub="me.data.value ? `${me.data.value.name} · ${roleName(me.data.value.role)}` : ''" :to="{ name: 'you' }" />
   </SectionList>
   <SectionList heading="People">
     <ListRow v-if="admin" title="Members" :sub="memberLine" :to="{ name: 'members' }" />
@@ -51,7 +51,7 @@ const privacyLine = computed(() => {
     <ListRow title="Connections" sub="Database, AI help and search" :to="{ name: 'connections' }" />
     <ListRow v-if="admin" title="Your data" sub="What is stored, and a backup to download" :to="{ name: 'data' }" />
   </SectionList>
-  <SectionList heading="Help">
-    <ListRow title="How-to guides" sub="Every guide in one place, and the tours to replay" :to="{ name: 'help' }" />
+  <SectionList heading="Support">
+    <ListRow title="Help" sub="Every how-to guide in one place, and the tours to replay" :to="{ name: 'help' }" />
   </SectionList>
 </template>

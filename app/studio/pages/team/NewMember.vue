@@ -32,7 +32,8 @@ async function submit(): Promise<void> {
   >
     <RouterLink class="button outline small" :to="{ name: 'members' }">Back to Members</RouterLink>
   </ShownOnce>
-  <form v-else class="panel" novalidate @submit.prevent="submit">
+  <form v-else class="panel addform" novalidate @submit.prevent="submit">
+    <h2>Their details</h2>
     <label for="add-name">Name</label>
     <input id="add-name" v-model="name" type="text" autocomplete="off" required>
     <label for="add-email">Email</label>

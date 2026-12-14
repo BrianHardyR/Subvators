@@ -108,9 +108,12 @@ const canDelete = computed(() => !form.value?.responses || (closed.value && me.d
   <QueryState :loading="list.isPending.value" :error="list.error.value" label="Loading the form…" @retry="list.refetch()">
     <p v-if="missing" class="hint empty">This form wasn't found. It may have been deleted.</p>
     <template v-else-if="form">
-      <PageIntro title="Publishing" :lead="state" guide="publishing" />
+      <PageIntro title="Publishing" lead="Put a version up for answers, close it now or on a date, and delete the form." guide="publishing" />
 
-      <div class="actions-row">
+      <section class="panel">
+        <h2>Status</h2>
+        <p class="status-line">{{ state }}</p>
+        <div class="actions-row">
         <button v-if="form.published !== form.latest" class="button" type="button" :disabled="!!busy" @click="act('publish', () => publish())">
           {{ busy === "publish" ? "Publishing…" : `Publish version ${form.latest}` }}
         </button>
@@ -119,7 +122,8 @@ const canDelete = computed(() => !form.value?.responses || (closed.value && me.d
         </button>
         <button v-if="live" class="button outline" type="button" :disabled="!!busy" @click="closeNow">{{ busy === "close" ? "Closing…" : "Close it now" }}</button>
         <button v-if="closed" class="button" type="button" :disabled="!!busy" @click="reopen">{{ busy === "reopen" ? "Reopening…" : "Reopen it" }}</button>
-      </div>
+        </div>
+      </section>
 
       <section v-if="!closed" class="panel">
         <h2>Closing date</h2>
@@ -152,6 +156,7 @@ const canDelete = computed(() => !form.value?.responses || (closed.value && me.d
 
 <style scoped>
 .panel h2 { margin: 0 0 8px; }
+.status-line { margin: 0 0 12px; }
 .closeat { display: grid; gap: 8px; }
 .closeat input { font: 16px var(--sans); padding: 10px 12px; border: 1px solid var(--ink); border-radius: var(--radius); background: var(--white); color: var(--ink); max-width: 100%; }
 .closeat .button { margin: 0; }

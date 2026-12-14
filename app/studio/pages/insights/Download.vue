@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Download: every answer, or only those matching the filters, as a spreadsheet (CSV), with what each
 // column means. Names and phone numbers are never in the file.
+import { localDay } from "@/studio/insights/dates.js";
 import { computed } from "vue";
 import { useDash } from "@/studio/insights/context.js";
 import { COLUMNS, download, questionColumns, toCsv } from "@/studio/insights/csv.js";
@@ -9,7 +10,7 @@ import Icon from "@/studio/components/Icon.vue";
 
 const dash = useDash();
 const shown = computed(() => (dash.tick.value, dash.shown));
-const name = (part: string): string => `${dash.D.form.id}${dash.D.test ? "-test" : ""}-${part}-${new Date().toISOString().slice(0, 10)}.csv`;
+const name = (part: string): string => `${dash.D.form.id}${dash.D.test ? "-test" : ""}-${part}-${localDay(new Date())}.csv`;
 const all = (): void => download(name("all"), toCsv(dash.def, dash.rows.map((d) => d.r)));
 const filtered = (): void => download(name("filtered"), toCsv(dash.def, dash.filtered().map((d) => d.r)));
 const qcols = questionColumns(dash.def);
@@ -21,7 +22,7 @@ const qcols = questionColumns(dash.def);
       <h2 id="h-download">Download</h2>
       <p class="lead">One row per interview{{ dash.D.test ? " (test answers only)" : "" }}. Names and phone numbers are never included, and locations are rounded.</p>
     </header>
-    <div class="row">
+    <div class="dlrow">
       <button type="button" class="button" :disabled="!dash.size" @click="all"><Icon name="download" /> All {{ plural(dash.size, "interview", "interviews") }}</button>
       <button type="button" class="button outline" :disabled="!shown || shown === dash.size" @click="filtered"><Icon name="download" /> The {{ plural(shown, "interview", "interviews") }} matching your filters</button>
     </div>

@@ -40,3 +40,6 @@ export function statusOf(f: Pick<FormSummary, "status" | "published" | "latest">
 /** The address respondents open: the main link, or a tracked link with its code. */
 export const formLink = (formId: string, code?: string): string =>
   `${location.origin}/s/${encodeURIComponent(formId)}${code ? `?l=${code}` : ""}`;
+
+/** A team role as people read it. */
+export const roleName = (role: string): string => (role === "admin" ? "Admin" : "Member");

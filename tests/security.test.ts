@@ -69,6 +69,10 @@ test("temporary passwords from an admin expire after 7 days", async () => {
   assert.equal((await req("auth/login", { email: "amina@example.org", password: added.temporaryPassword }, { ip: "10.0.0.2" })).status, 200);
   const c = await db();
   await c.execute("UPDATE team_users SET updated_at = '2020-01-01T00:00:00.000Z' WHERE email = 'amina@example.org'");
+  // Changing their role or switching them off and on again doesn't give the old temporary password more time.
+  for (const action of ["make-admin", "make-member", "disable", "enable"]) {
+    assert.equal((await req("team/update", { email: "amina@example.org", action }, { cookie: admin })).status, 200);
+  }
   const res = await req("auth/login", { email: "amina@example.org", password: added.temporaryPassword }, { ip: "10.0.0.2" });
   assert.equal(res.status, 401);
   assert.match(await errorOf(res), /expired/);

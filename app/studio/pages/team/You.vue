@@ -9,6 +9,7 @@ import SectionList from "@/studio/components/SectionList.vue";
 import { usePage } from "@/studio/page.js";
 import { signOut as endSession, useMe } from "@/studio/session.js";
 import { resetTours } from "@/lib/tour.js";
+import { roleName } from "@/lib/format.js";
 
 usePage({ title: "You", back: { to: { name: "team" }, label: "Team" } });
 const router = useRouter();
@@ -36,17 +37,15 @@ async function signOut(): Promise<void> {
 </script>
 
 <template>
-  <PageIntro title="You" lead="Your own sign-in." />
+  <PageIntro title="You" lead="Your own sign-in." guide="your-account" />
   <SectionList>
     <li v-if="me.data.value" class="static">
       <b>{{ me.data.value.name }}</b>
-      <small>{{ me.data.value.email === "breakglass" ? "Setup account" : me.data.value.email }} · {{ me.data.value.role }}</small>
+      <small>{{ me.data.value.email === "breakglass" ? "Setup account" : me.data.value.email }} · {{ roleName(me.data.value.role) }}</small>
     </li>
     <ListRow title="Change your password" :to="{ name: 'new-password', query: { change: '' } }" />
     <ListRow title="Replay the tours" sub="Home and the form editor point out their parts again" @click="replayTours" />
+    <ListRow :title="busy ? 'Signing out…' : 'Sign out'" sub="End this session on this device" @click="busy || signOut()" />
   </SectionList>
   <ErrorLine :error="problem" />
-  <div class="actions-row">
-    <button class="button outline" type="button" :disabled="busy" @click="signOut">{{ busy ? "Signing out…" : "Sign out" }}</button>
-  </div>
 </template>

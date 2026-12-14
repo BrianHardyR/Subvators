@@ -47,3 +47,16 @@ test("sample targets are saved and validated", async () => {
   assert.deepEqual(d.targets?.groups, { female: 366, male: 366 });
   assert.equal(d.targets?.calc?.population, 50000);
 });
+
+test("the spreadsheet download can't carry formulas: text starting with = + - @ gets a ' in front", async () => {
+  const { csvCell } = await import("../shared/csv.js");
+  assert.equal(csvCell("=HYPERLINK(\"http://x\")"), "\"'=HYPERLINK(\"\"http://x\"\")\"");
+  assert.equal(csvCell("+1+1"), "'+1+1");
+  assert.equal(csvCell("-2+3"), "'-2+3");
+  assert.equal(csvCell("@SUM(A1)"), "'@SUM(A1)");
+  assert.equal(csvCell("\tx"), "'\tx");
+  assert.equal(csvCell("\rx"), "\"'\rx\"");
+  assert.equal(csvCell(-1.2833), "-1.2833");
+  assert.equal(csvCell("-36.82"), "-36.82");
+  assert.equal(csvCell("plain, text"), "\"plain, text\"");
+});

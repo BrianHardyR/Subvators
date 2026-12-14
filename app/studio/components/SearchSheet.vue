@@ -59,7 +59,7 @@ function commands(): Item[] {
     { kind: "team", icon: "key", title: "Change your password", sub: "Team · you", words: "password change account sign security", to: { name: "new-password", query: { change: "" } } },
     { kind: "team", icon: "team", title: "Enumerators", sub: "Team · the field team and their codes", words: "enumerators interviewers field team codes code", to: { name: "enumerators" } },
     { kind: "team", icon: "gear", title: "Connections", sub: "Team · database, AI help and search", words: "connections database ai status settings health claude search", to: { name: "connections" } },
-    { kind: "team", icon: "quote", title: "How-to guides", sub: "Team · help", words: "help guide guides how tour tutorial", to: { name: "help" } },
+    { kind: "team", icon: "quote", title: "Help", sub: "Team · how-to guides", words: "help guide guides how tour tutorial", to: { name: "help" } },
     { kind: "team", icon: "person", title: "Sign out", sub: "Team · you", words: "sign out log logout exit", run: signOut },
   ];
   if (admin.value) {

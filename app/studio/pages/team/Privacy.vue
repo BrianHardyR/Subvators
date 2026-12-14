@@ -107,7 +107,6 @@ usePage(() => ({ title: "Privacy notice", back: { to: { name: "team" }, label: "
         <p v-else class="hint">Forms show no notice until you name who is responsible for the answers.</p>
       </section>
       <ErrorLine :error="failure" />
-      <button class="button" type="submit" :disabled="save.isPending.value">{{ save.isPending.value ? "Saving…" : "Save" }}</button>
     </form>
   </QueryState>
 </template>
@@ -123,5 +122,4 @@ usePage(() => ({ title: "Privacy notice", back: { to: { name: "team" }, label: "
 .preview details { display: grid; gap: 8px; }
 .preview .panel details p + p, .preview .panel summary + p { margin-top: 8px; }
 .preview summary { cursor: pointer; color: var(--muted); }
-.privacy > .button { margin: 0; justify-self: start; }
 </style>

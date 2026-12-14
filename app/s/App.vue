@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The frame every screen shares: the form's name, whether the phone has signal, and progress through the questions.
 import { nextTick, onMounted, watch } from "vue";
-import { online } from "./outbox.js";
+import { online, storage } from "./outbox.js";
 import { boot, mainTitle, phone, shownQuestions } from "./phone.js";
 import Home from "./screens/Home.vue";
 import SignIn from "./screens/SignIn.vue";
@@ -35,6 +35,8 @@ onMounted(() => { void boot(); });
   </header>
   <div v-if="phone.screen === 'question'" class="progress"><i :style="{ width: `${progress()}%` }" /></div>
   <main class="wrap">
+    <p v-if="storage === 'blocked'" class="note error" role="status">This form is open in another tab. Close the other tabs of this form so answers can be kept on this phone. Until then they are sent, but not kept here.</p>
+    <p v-else-if="storage === 'none'" class="note error" role="status">This phone won't let the form keep answers. They are being sent, but can't be kept on this phone, so stay online until they're sent.</p>
     <p v-if="phone.screen === 'loading'" class="muted loading-line" role="status"><span class="spin" aria-hidden="true" />Opening the form…</p>
     <template v-else-if="phone.screen === 'missing'">
       <h1>Form not found</h1>
@@ -50,9 +52,5 @@ onMounted(() => { void boot(); });
     <SignIn v-else-if="phone.screen === 'sign-in'" />
     <QuestionScreen v-else-if="phone.screen === 'question' && phone.interview" :key="`${phone.interview.uid}-${phone.interview.at}`" />
     <Done v-else-if="phone.screen === 'done'" />
-    <template v-else-if="phone.screen === 'save-failed'">
-      <h1>Couldn't save</h1>
-      <p class="error">This phone wouldn't store the interview. Keep this screen open and contact your supervisor.</p>
-    </template>
   </main>
 </template>

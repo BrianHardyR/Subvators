@@ -2,6 +2,7 @@
 // filters live here (so they stay on while moving between sections), and every change is recounted
 // from the raw answers by a second route that doesn't use crossfilter (see check()).
 // Charts are drawn by the cards on screen; they read and change filters only through this object.
+import { dayLabel, daysBetween, localDay } from "./dates.js";
 import crossfilter from "crossfilter2";
 import { shallowRef } from "vue";
 import { bin, range } from "d3";
@@ -82,7 +83,7 @@ export class Dashboard {
   constructor(D: InsightsData) {
     this.D = D;
     this.def = D.definition;
-    this.rows = D.responses.map((r, i) => ({ i, r, day: (r.started || r.received || "").slice(0, 10), e: r.e || "(no enumerator)", done: r.complete ? "Finished" : "Stopped early", lang: r.lang }));
+    this.rows = D.responses.map((r, i) => ({ i, r, day: localDay(r.started || r.received), e: r.e || "(no enumerator)", done: r.complete ? "Finished" : "Stopped early", lang: r.lang }));
     this.ndx = crossfilter(this.rows);
     this.everyone = this.ndx.groupAll<number>().reduceCount();
     this.themeDim = this.ndx.dimension((d) => d.r.uid);
@@ -145,7 +146,14 @@ export class Dashboard {
   /** Puts back filters from an earlier load of the same answers (live updates bring new answers in). */
   restore(s: Snapshot): void {
     for (const [id, keys] of Object.entries(s.filters)) { const e = this.entry(id); if (e) { e.filters = keys; this.applyDim(e); } }
-    if (s.theme) { const uids = s.theme.uids; this.theme = s.theme; this.themeDim.filterFunction((u) => uids.has(u)); }
+    // A theme filter stays only while that theme is still there (themes can be worked out again), with its current people.
+    const at = s.theme ? s.theme.id.lastIndexOf(":") : -1;
+    const now = s.theme ? this.D.themes[s.theme.id.slice(0, at)]?.themes[Number(s.theme.id.slice(at + 1))] : undefined;
+    if (s.theme && now && now.name === s.theme.name) {
+      const uids = new Set(now.uids);
+      this.theme = { id: s.theme.id, name: now.name, uids };
+      this.themeDim.filterFunction((u) => uids.has(u as string));
+    }
     if (s.area) this.setArea(s.area); else this.changed(false);
   }
 
@@ -264,12 +272,10 @@ export class Dashboard {
   private addDays(): void {
     const dim = this.dim((d) => d.day);
     const ks = dim.group<Key, number>().all().map((g) => String(g.key)).filter(Boolean).sort();
-    const days: string[] = [];
-    const last = new Date(`${ks.at(-1)}T00:00:00Z`);
-    for (let t = new Date(`${ks[0]}T00:00:00Z`); t <= last; t.setUTCDate(t.getUTCDate() + 1)) days.push(t.toISOString().slice(0, 10));
+    const days = daysBetween(ks[0] ?? "", ks.at(-1) ?? "");
     const base = dim.groupAll<number>().reduceCount();
     const labels: Record<string, string> = {};
-    for (const d of days) labels[d] = new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
+    for (const d of days) labels[d] = dayLabel(d);
     this.add({
       id: "day", kind: "day", section: "collection", title: "Interviews per day", sub: "By the day the interview started; click days to filter", tile: "t-day",
       dim, group: fixedGroup(dim.group<Key, number>().reduceCount(), days), base: () => base.value(), labels, order: days, days,

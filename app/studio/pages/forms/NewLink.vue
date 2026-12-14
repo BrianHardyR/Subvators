@@ -35,7 +35,8 @@ async function make(): Promise<void> {
 
 <template>
   <PageIntro title="New link" lead="Name it after where you'll share it. Answers through it count under that name." guide="links" />
-  <form class="panel" novalidate @submit.prevent="make">
+  <form class="panel addform" novalidate @submit.prevent="make">
+    <h2>The link</h2>
     <label for="link-name">Where you'll share it</label>
     <input id="link-name" v-model="name" type="text" autocomplete="off" maxlength="80" placeholder="e.g. WhatsApp: Bidibidi leaders">
     <ErrorLine :error="problem" />

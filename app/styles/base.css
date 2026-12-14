@@ -47,6 +47,10 @@ input[type=text], input[type=email], input[type=password] { font: 16px var(--san
 a.button { display: inline-flex; align-items: center; text-decoration: none; }
 select, textarea, input[type=number] { font: 16px var(--sans); padding: 12px; border: 1px solid var(--ink); border-radius: var(--radius); background: var(--white); color: var(--ink); width: 100%; }
 textarea { resize: vertical; line-height: 1.4; }
+select { min-height: 48px; text-overflow: ellipsis; }
+input[type=file] { font: 15px var(--sans); width: 100%; padding: 8px; border: 1px solid var(--ink); border-radius: var(--radius); background: var(--white); color: var(--ink); }
+input[type=file]::file-selector-button { font: 600 15px var(--sans); min-height: 44px; padding: 0 16px; margin-right: 12px; border: 1px solid var(--forest); border-radius: 12px; background: var(--white); color: var(--forest); cursor: pointer; }
+input[type=file]::file-selector-button:hover { background: var(--shade); }
 .editor { display: grid; gap: 16px; padding-bottom: 96px; }
 .editor h1 { overflow-wrap: anywhere; }
 .editor .back { justify-self: start; }
@@ -69,6 +73,7 @@ textarea { resize: vertical; line-height: 1.4; }
 .qhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 8px; }
 .qhead .qid { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; flex: 1 1 140px; }
 .qtools { display: flex; gap: 0 14px; }
+.qtools .link { min-height: 44px; padding: 0 2px; }
 .link.danger { color: var(--burgundy); }
 .link[disabled] { opacity: .4; cursor: default; }
 .grid2 { display: grid; gap: 0 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
@@ -107,7 +112,7 @@ body.sheet-open { overflow: hidden; }
 .apphead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .appbrand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font: 700 22px var(--serif); }
 .appbrand img { width: 36px; height: 36px; object-fit: contain; }
-.avatar { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--white); color: var(--forest); font: 700 14px var(--sans); cursor: pointer; }
+.avatar { flex: 0 0 44px; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--white); color: var(--forest); font: 700 14px var(--sans); cursor: pointer; }
 .pane { display: grid; gap: 22px; align-content: start; }
 .pane h1 { margin: 0; }
 .sect { display: grid; gap: 10px; }
@@ -121,9 +126,9 @@ body.sheet-open { overflow: hidden; }
 .searchbar:hover { border-color: var(--forest); }
 
 /* recent campaigns: swipe on phones */
-.recents { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -16px; padding: 2px 16px 6px; scrollbar-width: none; }
+.recents { display: flex; align-items: stretch; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 16px; margin: 0 -16px; padding: 2px 16px 6px; scrollbar-width: none; }
 .recents::-webkit-scrollbar { display: none; }
-.recent { flex: 0 0 210px; scroll-snap-align: start; display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 16px; background: var(--white); border: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+.recent { flex: 0 0 210px; min-height: 132px; scroll-snap-align: start; display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 16px; background: var(--white); border: 1px solid var(--line); color: var(--ink); text-decoration: none; }
 .recent:hover { border-color: var(--forest); }
 .recent strong { font: 700 17px/1.25 var(--serif); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .recent .meta, .recent.empty span { font-size: 13px; color: var(--muted); margin-top: auto; }
@@ -181,7 +186,7 @@ body.sheet-open { overflow: hidden; }
 .tile:hover { border-color: var(--forest); }
 .tile .ic { flex-basis: 36px; width: 36px; height: 36px; border-radius: 10px; }
 .pills { display: flex; flex-wrap: wrap; gap: 8px; }
-.pills button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--line); background: var(--white); color: var(--ink); font: 14px var(--sans); cursor: pointer; }
+.pills button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid var(--line); background: var(--white); color: var(--ink); font: 14px var(--sans); cursor: pointer; }
 .pills button .i { width: 16px; height: 16px; color: var(--muted); }
 .pills button[aria-pressed=true] { background: var(--forest); border-color: var(--forest); color: var(--paper); font-weight: 600; }
 
@@ -299,7 +304,7 @@ a.avatar { display: inline-flex; align-items: center; justify-content: center; t
 .editor > h1 { overflow-wrap: anywhere; }
 /* Save / test / publish: a floating card above the tab bar */
 body.in-app .bar { bottom: calc(96px + env(safe-area-inset-bottom)); margin: 0; padding: 10px 12px; gap: 8px; border: 1px solid var(--line); border-radius: 18px; background: var(--white); box-shadow: 0 8px 24px rgba(17,22,17,.14); }
-body.in-app .bar .button { margin-top: 0; min-height: 44px; padding: 8px 16px; border-radius: 12px; }
+body.in-app .bar .button { margin-top: 0; min-height: 44px; border-radius: 12px; }
 body.in-app .bar .ed-status { margin: 2px 4px 0; }
 body.in-app .bar .ed-status:empty { margin: 0; }
 /* Insights needs the full width on tablets */
@@ -310,15 +315,13 @@ body.in-app.wide .wrap { width: 100%; }
 }
 /* app bar back: a round chevron and the parent's name, in the brand's place */
 .appback { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink); font: 700 20px var(--serif); text-decoration: none; cursor: pointer; }
-.appback .circ { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--white); color: var(--forest); display: inline-flex; align-items: center; justify-content: center; }
+.appback { min-width: 0; }
+.appback .backlabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.appback .circ { flex: 0 0 40px; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--white); color: var(--forest); display: inline-flex; align-items: center; justify-content: center; }
 .appback .circ .i { width: 20px; height: 20px; }
 .appback:hover .circ { border-color: var(--forest); }
-.bar .short { display: none; }
 @media (max-width: 480px) {
-  body.in-app .bar { flex-wrap: wrap; }
-  body.in-app .bar .button { flex: 1 1 auto; padding: 8px 12px; }
   .bar .long { display: none; }
-  .bar .short { display: inline; }
 }
 /* The app bar stays at the top while the page scrolls; paper colour runs the full width behind it. */
 body.in-app .apphead { position: sticky; top: 0; z-index: 550; padding: 8px 0; margin: -8px 0 0; background: var(--paper); box-shadow: 0 0 0 100vmax var(--paper); clip-path: inset(0 -100vmax -1px); border-bottom: 1px solid transparent; }
@@ -353,7 +356,6 @@ body.in-app .filterbar { top: 60px; }
 
 /* Loading states (studio/busy.js) */
 .spin { display: inline-block; flex: none; width: 1em; height: 1em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; vertical-align: -0.15em; }
-.button.is-busy[disabled] { opacity: .85; }
 .status .spin, .loading-line .spin { margin-right: 8px; color: var(--forest); }
 .loading-line { display: flex; align-items: center; gap: 4px; color: var(--muted); }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -384,7 +386,8 @@ body.in-app .filterbar { top: 60px; }
 /* A quieter destructive action: burgundy outline and text on white. */
 .button.outline.danger { background: var(--white); color: var(--burgundy); border-color: var(--burgundy); }
 .button.outline.danger:hover { background: var(--shade); }
-@media (max-width: 480px) { .svdialog-actions .button { flex: 1 1 auto; } }
+/* Phones: the dialog's buttons stack at full width, the main one on top (as in the share sheet). */
+@media (max-width: 480px) { .svdialog-actions { flex-direction: column-reverse; } .svdialog-actions .button { width: 100%; } }
 
 /* Privacy notice settings */
 

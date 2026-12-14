@@ -23,9 +23,16 @@ export async function request<T>(path: string, body?: unknown, headers: Record<s
   } catch {
     throw new ApiError("No connection. Check the signal and try again.", 0, {});
   }
-  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!res.ok) throw new ApiError(typeof data.error === "string" ? data.error : "Something went wrong. Try again.", res.status, data);
-  return data as T;
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    throw new ApiError(typeof data.error === "string" ? data.error : "Something went wrong. Try again.", res.status, data);
+  }
+  // A 2xx that isn't JSON (e.g. a Wi-Fi sign-in page answering instead of the website) is not a reply.
+  try {
+    return (await res.json()) as T;
+  } catch {
+    throw new ApiError("No connection. Check the signal and try again.", 0, {});
+  }
 }
 
 export const getJson = <T>(path: string): Promise<T> => request<T>(path);

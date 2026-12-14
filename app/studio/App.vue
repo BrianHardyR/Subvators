@@ -50,7 +50,7 @@ function runAction(): void {
     <section v-if="signedInPage" class="app">
       <header class="apphead">
         <RouterLink v-if="pageHead?.back" class="appback" :to="pageHead.back.to">
-          <span class="circ"><Icon name="back" /></span><span>{{ pageHead.back.label }}</span>
+          <span class="circ"><Icon name="back" /></span><span class="backlabel">{{ pageHead.back.label }}</span>
         </RouterLink>
         <a v-else class="appbrand" href="/" aria-label="Subvators Hub website"><img src="/images/logo.PNG" alt="" width="36" height="36"><span>Studio</span></a>
         <span class="headacts">

@@ -12,9 +12,10 @@ body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.5 va
 /* Headings get focus on each new screen for screen readers; no box for sighted users. */
 h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 .top { position: sticky; top: 0; z-index: 3; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: calc(10px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left)); background: var(--paper); border-bottom: 1px solid var(--line); }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; line-height: 1.2; }
+.brand { display: flex; min-width: 0; flex: 1 1 auto; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; line-height: 1.2; }
+.brand > span { overflow-wrap: anywhere; }
 .brand img { width: 36px; height: 36px; object-fit: contain; flex: none; }
-.net { font-size: 13px; font-weight: 600; flex: 0 1 auto; max-width: 9em; text-align: right; line-height: 1.2; }
+.net { font-size: 13px; font-weight: 600; flex: 0 0 auto; max-width: 9em; text-align: right; line-height: 1.2; }
 .net.off { color: var(--burgundy); }
 .progress { height: 4px; background: var(--line); }
 .progress i { display: block; height: 4px; background: var(--forest); width: 0; transition: width .3s; }
@@ -45,9 +46,10 @@ textarea { min-height: 140px; resize: vertical; }
 .button:hover { background: var(--forest-hover); }
 .button.outline { background: transparent; border-color: var(--ink); color: var(--ink); }
 .button[disabled] { opacity: .45; cursor: not-allowed; }
-.link { justify-self: start; background: none; border: 0; padding: 10px 0; color: var(--forest); font: 600 16px var(--sans); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.link { justify-self: start; min-height: 44px; background: none; border: 0; padding: 10px 0; color: var(--forest); font: 600 16px var(--sans); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .error { color: var(--burgundy); font-weight: 600; }
 .queue { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--white); }
+.queue .button { flex: none; white-space: nowrap; }
 .queue strong { font: 500 1.6rem/1 var(--serif); }
 .done-mark { width: 56px; height: 56px; border-radius: 50%; background: var(--forest); position: relative; }
 .done-mark::after { content: ""; position: absolute; left: 20px; top: 12px; width: 13px; height: 24px; border: solid var(--white); border-width: 0 4px 4px 0; transform: rotate(45deg); }

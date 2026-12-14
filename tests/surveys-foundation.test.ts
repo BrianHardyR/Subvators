@@ -18,17 +18,11 @@ const signIn = (email: string, pw: string): Promise<Response> => post("auth/logi
 const mustReset = async (res: Response): Promise<boolean> => (await reply<SignedIn>(res)).mustReset;
 const setCookie = (res: Response): string => res.headers.get("set-cookie") ?? "";
 
-test("health check applies every migration", async () => {
+test("health check applies every migration, and shows its details only to the team", async () => {
+  // Anyone (the sign-in page on a new deployment) sees whether it works and what the setup is missing.
   const res = await get("health");
   assert.equal(res.status, 200);
-  const h = await reply<HealthReply>(res);
-  assert.ok(h.database === "reachable");
-  const { databaseId, since, pinned, regions, warnings: _warnings, ...rest } = h;
-  assert.match(databaseId, /^[0-9a-f]{8}$/);
-  assert.match(since ?? "", /^\d{4}-\d\d-\d\dT/);
-  assert.equal(pinned, false);
-  assert.deepEqual(regions, { database: "local file", functions: "local" });
-  assert.deepEqual(rest, { ok: true, database: "reachable", schema: MIGRATIONS.length, expected: MIGRATIONS.length, problems: [] });
+  assert.deepEqual(await reply<HealthReply>(res), { ok: true, database: "hidden", problems: [] });
   const c = await db();
   const tables = (await all<{ name: string }>(c, "SELECT name FROM sqlite_master WHERE type = 'table'")).map((r) => r.name);
   for (const t of ["forms", "form_versions", "enumerators", "responses", "team_users", "login_attempts", "app_log"]) assert.ok(tables.includes(t), t);
@@ -66,6 +60,17 @@ test("break-glass: the Vercel password works once and forces a new password", as
   const again = await signIn("breakglass", ADMIN_PASSWORD);
   assert.equal(again.status, 200);
   assert.equal(await mustReset(again), false);
+});
+
+test("health check details for a signed-in team member", async () => {
+  const h = await reply<HealthReply>(await get("health", adminCookie));
+  assert.ok(h.database === "reachable");
+  const { databaseId, since, pinned, regions, warnings: _warnings, ...rest } = h;
+  assert.match(databaseId, /^[0-9a-f]{8}$/);
+  assert.match(since ?? "", /^\d{4}-\d\d-\d\dT/);
+  assert.equal(pinned, false);
+  assert.deepEqual(regions, { database: "local file", functions: "local" });
+  assert.deepEqual(rest, { ok: true, database: "reachable", schema: MIGRATIONS.length, expected: MIGRATIONS.length, problems: [] });
 });
 
 test("break-glass recovery: changing the Vercel value works once more", async () => {

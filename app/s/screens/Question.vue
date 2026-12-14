@@ -66,6 +66,6 @@ function onNumber(e: Event): void {
       <button type="button" class="button outline" @click="back">Back</button>
       <button type="button" class="button" :disabled="!canGoOn" @click="next">{{ last ? "Finish" : "Next" }}</button>
     </div>
-    <button v-if="st.at > 0" type="button" class="link" @click="stop">{{ sure ? "Tap again to stop and save what was answered" : "Stop the interview here" }}</button>
+    <button v-if="st.at > 0" type="button" class="link" @click="stop">{{ st.by === "respondent" ? (sure ? "Tap again to stop and send" : "Stop here and send what I've answered") : (sure ? "Tap again to stop and save what was answered" : "Stop the interview here") }}</button>
   </template>
 </template>

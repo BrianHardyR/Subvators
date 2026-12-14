@@ -3,6 +3,7 @@
 import type { FormDefinition } from "@shared/form.js";
 import type { ResponseRow } from "@shared/api/insights.js";
 import { answerLabels, hasOptions, tr } from "./labels.js";
+import { csvCell } from "@shared/csv.js";
 
 export const COLUMNS: [name: string, meaning: string][] = [
   ["interview_id", "A random id for the interview. It isn't linked to anyone's name or phone."],
@@ -38,7 +39,7 @@ export function toCsv(def: FormDefinition, rows: ResponseRow[]): string {
     }
     lines.push(row);
   }
-  return "﻿" + lines.map((l) => l.map((v) => { const s = String(v); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(",")).join("\r\n");
+  return "﻿" + lines.map((l) => l.map(csvCell).join(",")).join("\r\n");
 }
 
 /** One column per question: its id, the question and how it is written. */

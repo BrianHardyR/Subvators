@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Put people on this form: pick from the team's enumerators, or add someone new (their code shows once).
-import { computed, ref } from "vue";
+import { computed, ref, useId } from "vue";
 import { useRouter } from "vue-router";
 import type { EnumeratorIssued, FormEnumerators } from "@shared/api/forms.js";
 import ErrorLine from "@/studio/components/ErrorLine.vue";
@@ -21,6 +21,7 @@ const back = computed(() => ({ name: "form-enumerators", params: { form: id.valu
 
 const picked = ref<string[]>([]);
 const name = ref("");
+const nameId = useId();
 const busy = ref(false);
 const problem = ref<unknown>(null);
 const issued = ref<EnumeratorIssued | null>(null);
@@ -66,29 +67,26 @@ const share = (): Promise<void> => openShare({
     <PageIntro title="Assign enumerators" lead="Pick people already on the team, or add someone new." guide="field-team" />
     <ErrorLine :error="problem" />
     <QueryState :loading="q.isPending.value" :error="q.error.value" label="Loading the team…" @retry="q.refetch()">
-      <form v-if="others.length" class="panel" @submit.prevent="assign">
+      <form v-if="others.length" class="panel addform" @submit.prevent="assign">
         <h2>From your team</h2>
         <label v-for="o in others" :key="o.id" class="pick"><input v-model="picked" type="checkbox" :value="o.id" /> {{ o.name }}</label>
         <button class="button" type="submit" :disabled="busy || !picked.length">{{ busy && picked.length ? "Assigning…" : picked.length ? `Assign ${picked.length}` : "Assign" }}</button>
       </form>
       <p v-else class="hint">Everyone on the team is already on this form.</p>
     </QueryState>
-    <form class="panel" @submit.prevent="addNew">
+    <form class="panel addform" @submit.prevent="addNew">
       <h2>Someone new</h2>
-      <label class="field">Their name<input v-model="name" maxlength="80" autocomplete="off" placeholder="e.g. Grace A." /></label>
+      <label :for="nameId">Their name</label>
+      <input :id="nameId" v-model="name" type="text" maxlength="80" autocomplete="off" placeholder="e.g. Grace A.">
       <p class="hint">They get one code that works for every form you assign them.</p>
-      <button class="button outline" type="submit" :disabled="busy || !name.trim()">Add and make a code</button>
+      <button class="button" type="submit" :disabled="busy || !name.trim()">Add and make a code</button>
     </form>
   </template>
 </template>
 
 <style scoped>
-.panel { display: grid; gap: 10px; }
-.panel h2 { margin: 0; font-size: 1rem; }
-.pick { display: flex; gap: 10px; align-items: center; min-height: 40px; }
+.panel.addform .pick { display: flex; gap: 10px; align-items: center; min-height: 44px; margin: 0; font-weight: 400; font-size: 16px; }
 .pick input { width: 20px; height: 20px; }
-.field { display: grid; gap: 6px; font-weight: 600; }
-.field input { font: inherit; font-weight: 400; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
-.panel .button { justify-self: start; }
+.addform { margin-bottom: 16px; }
 .code { font-size: 1.6rem; letter-spacing: .12em; text-align: center; padding: 16px; user-select: all; }
 </style>

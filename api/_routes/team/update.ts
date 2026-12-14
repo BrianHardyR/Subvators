@@ -19,6 +19,8 @@ export async function POST(request: Request): Promise<Response> {
   if (!row) return error(404, "No team member with that email.");
   if (email === BREAKGLASS && action !== "disable" && action !== "enable") return error(400, "The setup account can only be switched on or off here. Its password is changed in the website's settings.");
   if (email === user.email && action !== "reset") return error(400, "You can't change your own access. Ask another admin.");
+  // updated_at is when the current temporary password was given: only a reset moves it, so switching a
+  // member on or changing their role doesn't stretch how long a temporary password works.
   const stamp = "updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
   let temp: string | null = null;
   if (action === "reset") {
@@ -29,9 +31,9 @@ export async function POST(request: Request): Promise<Response> {
       const admins = Number((await one<{ n: number }>(c, "SELECT COUNT(*) AS n FROM team_users WHERE role = 'admin' AND disabled = 0"))?.n ?? 0);
       if (admins <= 1) return error(400, "Keep at least one active admin.");
     }
-    await c.execute({ sql: `UPDATE team_users SET disabled = ?, pw_version = pw_version + 1, ${stamp} WHERE email = ?`, args: [action === "disable" ? 1 : 0, email] });
+    await c.execute({ sql: `UPDATE team_users SET disabled = ?, pw_version = pw_version + 1 WHERE email = ?`, args: [action === "disable" ? 1 : 0, email] });
   } else if (action === "make-admin" || action === "make-member") {
-    await c.execute({ sql: `UPDATE team_users SET role = ?, ${stamp} WHERE email = ?`, args: [action === "make-admin" ? "admin" : "member", email] });
+    await c.execute({ sql: `UPDATE team_users SET role = ? WHERE email = ?`, args: [action === "make-admin" ? "admin" : "member", email] });
   } else {
     return error(400, "Unknown action.");
   }

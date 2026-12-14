@@ -12,7 +12,7 @@ import { keys, useApi, useSend } from "@/lib/query.js";
 import { ago, plural } from "@/lib/format.js";
 import type { FieldPerson, FieldTeam, OlderCode, PersonAdded } from "@shared/api/team.js";
 
-usePage({ title: "Enumerators", back: { to: { name: "team" }, label: "Team" }, action: { label: "Add", to: { name: "enumerator-new" } } });
+usePage({ title: "Enumerators", back: { to: { name: "team" }, label: "Team" }, action: { label: "Add enumerator", to: { name: "enumerator-new" } } });
 const roster = useApi<FieldTeam>(keys.roster, "/api/enumerators");
 const adopt = useSend<PersonAdded, { adopt: string }>("/api/enumerators");
 const moved = ref<PersonAdded | null>(null);
@@ -37,7 +37,7 @@ async function moveOnto(o: OlderCode): Promise<void> {
   />
   <QueryState :loading="roster.isPending.value" :error="roster.error.value" label="Loading the field team…" @retry="roster.refetch()">
     <template v-if="roster.data.value">
-      <p v-if="!roster.data.value.people.length" class="hint empty">No enumerators yet. Choose Add to make someone's code and pick their forms.</p>
+      <p v-if="!roster.data.value.people.length" class="hint empty">No enumerators yet. Choose Add enumerator to make someone's code and pick their forms.</p>
       <SectionList v-else>
         <ListRow
           v-for="p in roster.data.value.people" :key="p.id"

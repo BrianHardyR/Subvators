@@ -8,6 +8,13 @@ export const tr = (def: FormDefinition, t: Record<string, string> | undefined | 
 export const pct = (v: number, base: number): string => (base ? `${Math.round((v / base) * 100)}%` : "0%");
 export const fmtDate = (iso: string | null | undefined): string =>
   iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "never";
+/** Cut at a word boundary to at most n characters, with "…" (a single long word is cut inside). */
+export const fitWords = (s: string, n: number): string => {
+  if (s.length <= n) return s;
+  const cut = s.slice(0, Math.max(1, n - 1));
+  const sp = cut.lastIndexOf(" ");
+  return `${(sp > n * 0.4 ? cut.slice(0, sp) : cut).replace(/[\s,;:–-]+$/, "")}…`;
+};
 export const short = (s: unknown, n = 60): string => { const t = String(s ?? ""); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
 export const hasOptions = (q: Question): boolean => q.type === "one" || q.type === "many" || q.type === "scale";
 

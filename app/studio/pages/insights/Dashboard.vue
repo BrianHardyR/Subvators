@@ -98,7 +98,7 @@ onUnmounted(() => document.body.classList.remove("wide"));
           </option>
         </select>
         <select v-model="paletteId" aria-label="Chart colours" title="Chart colours">
-          <option v-for="(p, id) in PALETTES" :key="id" :value="id">{{ p.name }}</option>
+          <option v-for="(p, id) in PALETTES" :key="id" :value="id">Colours: {{ p.name }}</option>
         </select>
       </div>
       <p v-if="D.test" class="note">Showing test answers from team members trying the form. They are never mixed with real results.</p>

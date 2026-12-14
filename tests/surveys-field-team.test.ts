@@ -93,7 +93,15 @@ test("removing from one form, withdrawing everywhere, and a new code", async () 
   assert.notEqual(fresh.code, code);
   assert.equal((await signIn(FORMS.b, code)).status, 401, "the old code stops working");
   assert.equal((await signIn(FORMS.b, fresh.code)).status, 200);
+  const replaced = await send(FORMS.a, "field-a-old-code", t);
+  assert.equal(replaced.status, 401, "a phone still holding the old code is signed out (a lost phone stops working)");
   code = fresh.code;
+  assert.equal((await send(FORMS.a, "field-a-new-code", await tokenFor(FORMS.a, code))).status, 200);
+  // Tokens from before codes were fingerprinted are refused: the enumerator signs in again.
+  const { signToken } = await import("../api/_lib/auth.js");
+  const c = await db();
+  const row = await c.execute({ sql: "SELECT id FROM enumerators WHERE form_id = ? AND person_id = ?", args: [FORMS.a, amina] });
+  assert.equal((await send(FORMS.a, "field-a-old-token", signToken({ kind: "enumerator", e: String(row.rows[0]?.id), f: FORMS.a }))).status, 401);
 
   assert.equal((await post("enumerators", { id: amina, name: "Amina A." })).status, 200);
   assert.equal((await insights(FORMS.c)).responses[0]?.e, "Amina A.", "renaming follows into results");
@@ -105,12 +113,14 @@ test("older form-only codes keep working, and move onto the list with one new co
   for (const [id, form] of older) {
     await c.execute({ sql: "INSERT INTO enumerators (id, form_id, name, code_hash) VALUES (?, ?, 'Grace', ?)", args: [id, form, await hashCode("gr4-ce" + form.slice(-1))] });
   }
-  assert.equal((await signIn(FORMS.a, "gr4-cea")).status, 200);
+  const olderToken = await tokenFor(FORMS.a, "gr4-cea");
+  assert.equal((await send(FORMS.a, "field-a-older-code", olderToken)).status, 200);
   const list = await reply<FieldTeam>(await get("enumerators"));
   assert.deepEqual(list.older.map((o) => o.form).sort(), [FORMS.a, FORMS.c]);
   const r = await reply<PersonAdded>(await post("enumerators", { adopt: "old-row-a" }));
   assert.equal(r.forms, 2);
   assert.equal((await signIn(FORMS.a, "gr4-cea")).status, 401, "older codes stop working once moved");
+  assert.equal((await send(FORMS.a, "field-a-older-moved", olderToken)).status, 401, "and phones signed in with them sign in again");
   assert.equal((await signIn(FORMS.a, r.code)).status, 200);
   assert.equal((await signIn(FORMS.c, r.code)).status, 200);
   assert.equal((await reply<FieldTeam>(await get("enumerators"))).older.length, 0);
@@ -162,4 +172,24 @@ test("QR codes come from one share module, used by Studio and the phone form", (
   assert.match(readFileSync("app/lib/share.ts", "utf8"), /from "qrcode-generator"/);
   assert.match(readFileSync("app/s/screens/Home.vue", "utf8"), /from "@\/lib\/share\.js"/, "the phone form uses the same module");
   assert.match(readFileSync("app/s/sw.ts", "utf8"), /addAll\(SHELL\)/, "phones keep every file the page loads (listed by app/build.ts) for offline use");
+});
+
+test("a closed form still takes an enumerator's interview started before the close, even days later", async () => {
+  const t = await tokenFor(FORMS.c, code);
+  assert.equal((await post("forms/close", { id: FORMS.c })).status, 200);
+  const c = await db();
+  await c.execute({ sql: "UPDATE forms SET closed_at = ? WHERE id = ?", args: [new Date(Date.now() - 3 * 86400e3).toISOString(), FORMS.c] });
+  const r = await send(FORMS.c, "field-c-late-upload", t, { started: new Date(Date.now() - 4 * 86400e3).toISOString() });
+  assert.equal(r.status, 200);
+  assert.equal((await reply<{ accepted: string[] }>(r)).accepted[0], "field-c-late-upload");
+});
+
+test("wrong codes are limited per address, and can't lock a form's field team out", async () => {
+  const from = (ip: string, form: string, c: string): Promise<Response> => post("public/enumerator", { form, code: c }, "", { "x-forwarded-for": ip });
+  for (let i = 0; i < 40; i++) assert.equal((await from("192.0.2." + i, FORMS.b, "zzz-00" + (i % 10))).status, 401);
+  assert.equal((await from("198.51.100.7", FORMS.b, code)).status, 200, "the real enumerator still signs in");
+  let last: Response | undefined;
+  for (let i = 0; i < 11; i++) last = await from("203.0.113.9", FORMS.b, "zzz-11" + i);
+  assert.equal(last?.status, 429, "one address guessing again and again is stopped");
+  assert.equal((await from("198.51.100.8", "no-such-form", "abc-123")).status, 401);
 });

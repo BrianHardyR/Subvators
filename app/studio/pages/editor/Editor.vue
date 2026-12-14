@@ -2,8 +2,8 @@
 // The form editor (/forms/:form/edit). Opens the latest version from Studio, or a new form kept on this
 // device, and offers to restore unsaved changes kept here. Ctrl/Cmd+S saves; leaving with unsaved
 // changes asks first (they stay kept on this device either way). Publishing is on the form's Publishing page.
-import { computed, onMounted, onUnmounted, shallowRef, ref } from "vue";
-import { onBeforeRouteLeave, useRoute } from "vue-router";
+import { computed, onMounted, onUnmounted, shallowRef, ref, watch } from "vue";
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from "vue-router";
 import type { FormDetail, FormsList } from "@shared/api/forms.js";
 import { ApiError, getJson } from "@/lib/api.js";
 import { confirmDialog } from "@/lib/dialog.js";
@@ -17,17 +17,17 @@ import { normNotes } from "@/studio/editor/model.js";
 import { createEditor, takeHandoff, type Editor } from "@/studio/editor/state.js";
 
 const route = useRoute();
-const formId = String(route.params.form ?? "");
+const formId = computed(() => String(route.params.form ?? ""));
 const ed = shallowRef<Editor | null>(null);
 const loading = ref(true);
 const error = ref<unknown>(null);
 
 usePage(() => {
   const e = ed.value;
-  const title = e ? e.st.def.title[e.main.value] || formId : "Edit form";
+  const title = e ? e.st.def.title[e.main.value] || formId.value : "Edit form";
   // A form never saved has no page yet: back goes to the list.
   if (!e || !e.st.version) return { title, back: { to: { name: "forms" }, label: "Forms" } };
-  return { title, back: { to: { name: "form", params: { form: formId } }, label: "Form" } };
+  return { title, back: { to: { name: "form", params: { form: formId.value } }, label: "Form" } };
 });
 
 /** Whether Studio has a form with this id (from the form list, so a new form costs no failed request). */
@@ -38,12 +38,12 @@ async function inStudio(id: string): Promise<boolean> {
 
 async function open(): Promise<void> {
   loading.value = true; error.value = null;
-  const k = kept(formId);
-  const h = takeHandoff(formId);
+  const k = kept(formId.value);
+  const h = takeHandoff(formId.value);
   let r: FormDetail;
   try {
     // A new form, just started on New form or kept on this device and not saved to Studio yet.
-    if ((h || (k && !k.base)) && !(await inStudio(formId))) {
+    if ((h || (k && !k.base)) && !(await inStudio(formId.value))) {
       if (h) {
         ed.value = createEditor({ def: h.def, version: null, status: "new", notes: h.notes, lang: h.def.languages[0] ?? "en", dirty: true, problems: h.problems });
         ed.value.keepNow();
@@ -55,7 +55,7 @@ async function open(): Promise<void> {
       loading.value = false;
       return;
     }
-    r = await getJson<FormDetail>(`/api/forms/get?id=${encodeURIComponent(formId)}`);
+    r = await getJson<FormDetail>(`/api/forms/get?id=${encodeURIComponent(formId.value)}`);
   } catch (e) {
     error.value = e instanceof ApiError && e.status === 404 ? new Error("No form with that id. It may never have been saved to Studio.") : e;
     loading.value = false;
@@ -81,7 +81,7 @@ async function open(): Promise<void> {
     e.st.lang = k.def.languages.includes(k.lang) ? k.lang : k.def.languages[0] ?? "en";
     e.st.dirty = true;
     e.say("Your unsaved changes are back. Save to keep them in Studio.", "ok");
-  } else forget(formId);
+  } else forget(formId.value);
 }
 
 const dirty = computed(() => Boolean(ed.value?.st.dirty));
@@ -115,8 +115,19 @@ onUnmounted(() => {
   document.removeEventListener("keydown", onKey);
 });
 
+// Another form's editor at the same page (from search, say): keep this one's work, then open that one.
+watch(formId, (id, old) => {
+  if (id === old || !id || route.name !== "form-edit") return; // leaving the editor unmounts it instead
+  ed.value?.keepNow();
+  ed.value?.stop();
+  ed.value = null;
+  void open();
+});
+
 // Leaving doesn't lose the work (it's kept on this device), but it isn't in Studio yet.
-onBeforeRouteLeave(async () => {
+onBeforeRouteUpdate((to, from) => (to.params.form === from.params.form ? true : askToLeave()));
+onBeforeRouteLeave(askToLeave);
+async function askToLeave(): Promise<boolean> {
   if (!dirty.value) return true;
   const leave = await confirmDialog({
     title: "Leave this form?",
@@ -125,7 +136,7 @@ onBeforeRouteLeave(async () => {
   });
   if (leave) ed.value?.keepNow();
   return leave;
-});
+}
 </script>
 
 <template>

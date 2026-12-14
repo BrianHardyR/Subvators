@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The filters in force on every section: how many respondents match, one pill per filter, clear all,
 // download what is shown, and (on Questions) "Break down by".
+import { localDay } from "../dates.js";
 import { computed } from "vue";
 import Icon from "@/studio/components/Icon.vue";
 import type { Dashboard, Entry } from "../engine.js";
@@ -52,7 +53,7 @@ const pills = computed(() => {
 const breakdownChoices = computed(() => ctx.vars.value.filter((v) => v.kind === "category" && (v.order ?? []).length >= 2 && (v.order ?? []).length <= 12));
 function downloadShown(): void {
   const D = props.dash.D;
-  download(`${D.form.id}${D.test ? "-test" : ""}-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(props.dash.def, props.dash.filtered().map((d) => d.r)));
+  download(`${D.form.id}${D.test ? "-test" : ""}-${localDay(new Date())}.csv`, toCsv(props.dash.def, props.dash.filtered().map((d) => d.r)));
 }
 </script>
 

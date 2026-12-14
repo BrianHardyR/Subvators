@@ -255,6 +255,13 @@ test("publishing settings: close now, close on a date, reopen, and delete a form
   assert.deepEqual((await reply<Submitted>(await send(2, before))).rejected, [], "started before it closed: accepted");
   const late = await reply<Submitted>(await send(3, new Date(Date.now() + 1000).toISOString()));
   assert.match(late.rejected[0]?.reason ?? "", /closed before/);
+  // A day after closing, respondents' phones can't send any more, whatever "started" they claim.
+  const cc = await db();
+  const closedAt = (await cc.execute("SELECT closed_at FROM forms WHERE id = 'closing-form'")).rows[0]?.closed_at;
+  await cc.execute({ sql: "UPDATE forms SET closed_at = ? WHERE id = 'closing-form'", args: [new Date(Date.now() - 25 * 3600e3).toISOString()] });
+  const stale = await send(4, new Date(Date.now() - 26 * 3600e3).toISOString());
+  assert.equal(stale.status, 410, "more than a day after closing: refused");
+  await cc.execute({ sql: "UPDATE forms SET closed_at = ? WHERE id = 'closing-form'", args: [closedAt ?? null] });
   assert.equal((await list()).status, "closed");
   // Publishing a new version doesn't reopen it by accident.
   await post("forms", { definition: { ...def, title: { en: "Closing v2" } } }, admin);

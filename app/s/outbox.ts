@@ -21,6 +21,9 @@ export const queryClient = new QueryClient({ defaultOptions: { queries: { retry:
 /** Bumped whenever something about the waiting interviews changes, so screens re-read them. */
 export const changed = ref(0);
 export const online = ref(onlineManager.isOnline());
+/** Whether this phone can keep the interviews: "ok", "blocked" (an older tab of the form holds the storage),
+ *  or "none" (the browser won't store anything, e.g. some private modes). Interviews still send either way. */
+export const storage = ref<"ok" | "blocked" | "none">("ok");
 
 // Signal problems, overloaded or busy servers: keep trying. A refusal (withdrawn code, sign in again): stop and say so.
 const worthAnotherTry = (err: unknown): boolean => !(err instanceof ApiError) || err.status === 0 || err.status === 429 || err.status >= 500;
@@ -60,7 +63,13 @@ function database(): Promise<IDBDatabase> {
       for (const name of ["queue", "refused"]) if (!d.objectStoreNames.contains(name)) d.createObjectStore(name, { keyPath: "uid" });
       if (!d.objectStoreNames.contains("cache")) d.createObjectStore("cache");
     };
-    r.onsuccess = () => resolve(r.result);
+    // Another tab still has the older version of the storage open: work from memory rather than wait.
+    r.onblocked = () => { storage.value = "blocked"; reject(new Error("blocked")); };
+    r.onsuccess = () => {
+      // Let a newer version of the form, opened in another tab, take over the storage.
+      r.result.onversionchange = () => { r.result.close(); opening = null; };
+      resolve(r.result);
+    };
     r.onerror = () => reject(r.error);
   });
   return opening;
@@ -90,8 +99,12 @@ function snapshot(): DehydratedState {
   return JSON.parse(JSON.stringify(saved)) as DehydratedState; // plain data only
 }
 let writing: Promise<unknown> = Promise.resolve();
-/** Writes the cache to the phone; resolves once it is stored. */
+// Nothing is written until the saved copy has been read back: writing first would replace interviews
+// still waiting on this phone with an empty list.
+let restored = false;
+/** Writes the cache to the phone; resolves once it is stored (at once, without writing, when it can't be). */
 export function persist(): Promise<void> {
+  if (!restored) return Promise.resolve();
   const w = writing.then(() => inStore("cache", "readwrite", (s) => { s.put(snapshot(), "state"); })).then(() => undefined);
   writing = w.catch(() => undefined);
   return w;
@@ -107,8 +120,14 @@ export async function restore(): Promise<void> {
       }
       hydrate(queryClient, saved);
     }
+    restored = true;
+    storage.value = "ok";
     await moveOldQueue();
-  } catch { /* no storage on this phone: work from memory */ }
+    await persist(); // anything saved while the copy was being read
+  } catch {
+    // No storage on this phone (or another tab holds it): work from memory, and never overwrite the copy.
+    if (!restored && storage.value === "ok") storage.value = "none";
+  }
 }
 
 const have = (id: string): boolean => submits().some((m) => m.state.variables?.uid === id);
@@ -140,10 +159,16 @@ function start(item: Outgoing): Sending {
   m.execute(item).catch(() => undefined);
   return m;
 }
-/** Saves a finished interview: resolves once it is stored on this phone (and it starts sending if it can). */
-export function enqueue(item: Outgoing): Promise<void> {
+/** Saves a finished interview: resolves once it is stored on this phone (and it starts sending if it can).
+ *  When the phone can't store it, it is still sent from memory and `storage` says so. */
+export async function enqueue(item: Outgoing): Promise<void> {
   start(item);
-  return persist();
+  if (!restored) return;
+  try {
+    await persist();
+  } catch {
+    storage.value = "none";
+  }
 }
 /** "Send now", coming back online, signing in again: retry the ones that stopped for a fixable reason too. */
 export function sendAll(): void {
