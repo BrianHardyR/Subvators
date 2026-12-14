@@ -20,7 +20,7 @@ added, it goes into an existing section or gets a section of its own here first.
    chevron. Actions on an item live on the item's page, except one obvious quick action
    per row at most (for example Share on a link).
 5. **Rights decide what is shown.** Sections a person can't use are not shown (members
-   who aren't admins see You, Enumerators if allowed, and Help). Nothing is shown greyed
+   who aren't admins see You, Enumerators, Connections and Help). Nothing is shown greyed
    out without saying why.
 6. **How-to guides live where the job is.** Every section page starts with one plain
    sentence saying what it is for, and a "How this works" link that opens that section's
@@ -54,7 +54,7 @@ and from the tab bar.
   | Edit form | `/forms/:form/edit` | The editor: details (including who answers), questions, languages, problems to check |
   | Publishing | `/forms/:form/publishing` | Publish a version, discard a draft, close now or on a date, reopen, delete |
   | Links | `/forms/:form/links` | Tracked links with opens and answers; **New link** |
-  | Link | `/forms/:form/links/:code` | QR, copy, share, rename, stop/restart, its numbers |
+  | Link | `/forms/:form/links/:link` | QR, copy, share, rename, stop/restart, its numbers |
   | Enumerators | `/forms/:form/enumerators` | Who is assigned; **Assign** from the team list or add someone new |
   | Test answers | `/forms/:form/test` | Add made-up answers, see them in Insights, remove them |
   | Insights | link to `/insights/:form` | Opens the form's dashboard |
@@ -85,18 +85,18 @@ and from the tab bar.
 |---|---|---|---|
 | You | `/team/you` | everyone | Name, email, change password, sign out |
 | Members | `/team/members` | admins | Team list; **Add member** |
-| Member | `/team/members/new`, `/team/members/:id` | admins | Name, role, temporary password, remove |
-| Enumerators | `/team/enumerators` | admins | Field team list with forms per person; **Add enumerator**; older form-only codes |
-| Enumerator | `/team/enumerators/new`, `/team/enumerators/:id` | admins | Name, forms assigned, new code, share link, stop/restart |
+| Member | `/team/members/new`, `/team/members/:email` | admins | Name, role, temporary password, remove |
+| Enumerators | `/team/enumerators` | everyone | Field team list with forms per person; **Add enumerator**; older form-only codes |
+| Enumerator | `/team/enumerators/new`, `/team/enumerators/:id` | everyone | Name, forms assigned, new code, share link, stop/restart |
 | Privacy notice | `/team/privacy` | admins | Controller, contact, retention, preview |
-| Connections | `/team/connections` | admins | Database, AI help, search status |
+| Connections | `/team/connections` | everyone | Database, AI help, search status |
 | Your data | `/team/data` | admins | Backup download, database warning |
 | Help | `/team/help`, `/team/help/:guide` | everyone | Every how-to guide; replay the tours |
 
 ### Phone form `/s/:form`
 A flow, not sections: privacy notice → (enumerator sign-in when needed) → questions →
-sent. Enumerators get a menu with: Let someone answer on their own phone (QR), Answers
-waiting to send, Sign out. Its guides (for enumerators and respondents) are on the
+sent. A signed-in enumerator's start screen has: Let someone answer on their own phone (QR),
+Answers waiting to send (with Send now), and Sign out this phone. Its guides (for enumerators and respondents) are on the
 screens they belong to. It works offline after the first visit with signal: interviews
 wait on the phone and send themselves, and the start screen shows how many are waiting.
 

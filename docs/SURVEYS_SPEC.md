@@ -64,7 +64,7 @@ Vercel Hobby, checked against Vercel's documentation in December 2026:
 | Function calls | 1,000,000 | No concern |
 | Function CPU | 4 hours | Statistics run in the browser where possible; models run on demand only |
 | Function length | 5 minutes per call | AI drafting streams its reply |
-| Scheduled jobs | Once a day at most | Nightly tidy-up only |
+| Scheduled jobs | Once a day at most | None: the retention tidy-up runs when team pages load (see Retention) |
 | Logs | 1 hour | The app records its own errors in the database |
 | Functions per deployment | 12 | Two functions: `api/router.ts` serves every `/api/*` address (handlers live in `api/_routes/`), and `api/search.ts` runs search. A test fails if this passes 12. |
 
@@ -160,7 +160,7 @@ ease, listening frequency). Insights shows the rating's own range; Groups (0-6 /
 - **Search** opens as a sheet (the "/" key on a laptop). It matches forms, people and
   settings instantly on the device. It also asks `/api/search` for matches by meaning
   in forms, questions and written answers:
-  - **Its own function**, `api/search.js`, because the model runtime is large. It
+  - **Its own function**, `api/search.ts`, because the model runtime is large. It
     runs two open-source models inside the function, so no outside service sees the
     text: embeddings from paraphrase-multilingual-MiniLM-L12-v2 (384 numbers per text)
     and a cross-encoder reranker, bge-reranker-base. Both are 8-bit and downloaded
@@ -606,7 +606,7 @@ SQLite host.
   first); a stale number is refused again. Studio shows when deletion last ran and what it removed.
 
 - **Deployment guard.** The Turso integration gives each deployment a new database, so
-  production only accepts the live one: `LIVE_DATABASE_ID` in `api/_lib/db.js` (or
+  production only accepts the live one: `LIVE_DATABASE_ID` in `api/_lib/db.ts` (or
   `SUBVATORS_DATABASE_ID`), unless `SUBVATORS_DATABASE_URL`/`TOKEN` pin a database by
   hand. Vercel's build step (`npm run vercel-build` → `api/_lib/deploy-guard.ts`) fails a
   production deployment whose database is different, empty or has no team accounts, so
