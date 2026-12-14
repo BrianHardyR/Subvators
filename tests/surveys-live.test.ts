@@ -36,10 +36,11 @@ test("each kind of write moves its own area's number, and only that one", async 
   assert.equal(now.forms, before.forms, "answers don't touch the forms area");
 
   await post("forms/links", { form: "live-a", name: "Radio" });
+  const made = await changes();
   await post("public/open", { form: "live-a", link: null }, "");
   const after1 = await changes();
-  assert.ok(n(after1["links:live-a"]) >= 1);
-  assert.ok(n(after1.forms) > n(now.forms), "a main-link open updates the form's count");
+  assert.equal(after1["links:live-a"], n(made["links:live-a"]) + 1, "a main-link open counts under the form's links");
+  assert.equal(after1.forms, made.forms, "and leaves every page's form list alone");
 
   now = after1;
   await post("enumerators", { name: "Amina" });

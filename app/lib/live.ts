@@ -1,5 +1,5 @@
 // Live updates: while a page is on screen and someone is signed in, ask /api/changes every 8 seconds
-// and refresh only the reads whose area changed (database triggers count every change; see migration 12).
+// and refresh only the reads whose area changed (database triggers count every change; see migrations 12 and 13).
 import { onScopeDispose, watch } from "vue";
 import type { QueryClient } from "@tanstack/vue-query";
 import type { Changes } from "../../shared/api/changes.js";
@@ -14,9 +14,9 @@ export function keysForArea(area: string): (readonly unknown[])[] {
   switch (kind) {
     // A new answer: that form's counts everywhere, people's answer counts, and what a backup or retention would hold.
     case "responses": return [keys.home, keys.forms, keys.links(form), keys.formEnumerators(form), keys.insights(form), keys.roster, keys.backup, keys.privacy];
-    // Forms change often (each main-link open counts there), so no dashboard is refetched for it: an open
-    // dashboard keeps its answers, and picks up a new title or version the next time it is opened.
-    case "forms": return [keys.home, keys.forms, keys.roster, ["links"]];
+    // A form made, edited, published or stopped. No dashboard is refetched for it: an open dashboard keeps
+    // its answers, and picks up a new title or version the next time it is opened. (Opens count under "links".)
+    case "forms": return [keys.home, keys.forms, keys.roster];
     case "enumerators": return [keys.home, keys.roster, ["form-enumerators"], keys.insights()];
     case "links": return [keys.links(form), keys.home, keys.insights(form)];
     case "themes": return [keys.insights(form)];

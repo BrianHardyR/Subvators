@@ -572,7 +572,7 @@ Tables:
 **Live updates:** `GET /api/changes` (team only) returns every area's counter. Pages ask for it
 every 8 seconds while they are on screen, and refresh only the queries of areas whose counter
 moved, so new answers, links and enumerators appear without a reload. The counters are kept by
-triggers (migration 12), so no route can forget to raise them, and reading them is one small
+triggers (migrations 12 and 13; a main-link open counts under `links:<form>`), so no route can forget to raise them, and reading them is one small
 table, which keeps Turso's row reads low. Polling is used instead of a held-open connection
 because Vercel Hobby functions are billed and cut off by run time.
 

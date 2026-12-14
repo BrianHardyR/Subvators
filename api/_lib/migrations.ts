@@ -259,6 +259,17 @@ export const MIGRATIONS: Migration[] = [
       `CREATE TRIGGER chg_ai_cache_delete AFTER DELETE ON ai_cache WHEN OLD.kind = 'themes-saved' BEGIN INSERT INTO app_changes (key, v, at) VALUES ('themes:' || COALESCE(OLD.form_id, ''), 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
     ],
   },
+  {
+    id: 13,
+    name: "a main-link open counts under that form's links, not under every form",
+    sql: [
+      // Each respondent opening the main link adds one to forms.opens. Counting that under "forms" made every
+      // open page refetch its form lists; it belongs with the form's links, which show the opens.
+      "DROP TRIGGER chg_forms_update",
+      `CREATE TRIGGER chg_forms_update AFTER UPDATE ON forms WHEN NEW.opens IS OLD.opens BEGIN INSERT INTO app_changes (key, v, at) VALUES ('forms', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_forms_opens AFTER UPDATE OF opens ON forms WHEN NEW.opens IS NOT OLD.opens BEGIN INSERT INTO app_changes (key, v, at) VALUES ('links:' || NEW.id, 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+    ],
+  },
 ];
 
 export async function migrate(client: Client): Promise<number> {
