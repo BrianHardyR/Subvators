@@ -1,18 +1,19 @@
 <script setup lang="ts">
-// Web settings: the public website's buttons, contact email, social links and footer links (the "website"
-// scope). Saved settings show on the homepage within about 5 minutes (its CDN copy; see api/_lib/website.ts).
+// Web settings: the public website's buttons, contact email, social links, footer links and contact form (the
+// "website" scope). Saved settings show on the homepage within about 5 minutes (its CDN copy; see api/_lib/website.ts).
 // The rules for each field are shared with the server (checkWebSettings), so problems show beside the field.
 import { computed, reactive, ref, watch } from "vue";
 import ErrorLine from "@/studio/components/ErrorLine.vue";
 import PageIntro from "@/studio/components/PageIntro.vue";
 import QueryState from "@/studio/components/QueryState.vue";
 import TargetField from "@/studio/components/team/TargetField.vue";
+import ContactFormFields from "@/studio/components/team/ContactFormFields.vue";
 import { usePage } from "@/studio/page.js";
 import { keys, useApi, useSend } from "@/lib/query.js";
 import { ApiError } from "@/lib/api.js";
 import { alertDialog } from "@/lib/dialog.js";
 import { when } from "@/lib/format.js";
-import { checkWebSettings, socialLinks, DEFAULT_WEB_SETTINGS, MAX_FOOTER_LINKS, MAX_LABEL, SOCIALS, type WebProblem, type WebSettings } from "@shared/web-settings.js";
+import { checkWebSettings, socialLinks, typeIdFor, CONTACT_FIELDS, DEFAULT_WEB_SETTINGS, MAX_FOOTER_LINKS, MAX_LABEL, SOCIALS, type WebProblem, type WebSettings } from "@shared/web-settings.js";
 import type { WebSettingsReply, WebSettingsSaved } from "@shared/api/website.js";
 
 const reply = useApi<WebSettingsReply>(keys.website, "/api/website/settings");
@@ -51,6 +52,8 @@ async function submit(): Promise<void> {
   failure.value = null;
   serverProblems.value = [];
   tried.value = true;
+  // A kind typed and saved straight away (Enter) gets its id now.
+  for (const t of form.contactForm.types) if (!t.id && t.label.trim()) t.id = typeIdFor(t.label, form.contactForm.types.map((x) => x.id));
   if (!check.value.ok) return;
   try {
     const saved = await save.mutateAsync({ settings: check.value.settings });
@@ -75,6 +78,7 @@ const BUTTONS = [
 ] as const;
 
 const preview = computed(() => ({ links: [...form.footerLinks.filter((l) => l.label), ...socialLinks(form)] }));
+const previewFields = computed(() => CONTACT_FIELDS.filter((f) => form.contactForm.fields[f.id].shown).map((f) => ({ id: f.id, ...form.contactForm.fields[f.id] })));
 const savedLine = computed(() => {
   const d = reply.data.value;
   return d?.updatedAt ? `Last saved ${when(d.updatedAt)}${d.updatedBy ? ` by ${d.updatedBy}` : ""}.` : "Not changed yet: the website shows its original buttons and links.";
@@ -84,7 +88,7 @@ usePage(() => ({ title: "Web settings", back: { to: { name: "team" }, label: "Te
 </script>
 
 <template>
-  <PageIntro title="Web settings" lead="The buttons, contact email and links on the public website." guide="website">
+  <PageIntro title="Web settings" lead="The buttons, contact email, links and contact form on the public website." guide="website">
     <p class="live">
       <a class="button small outline" href="/" target="_blank" rel="noopener">View the website</a>
       <span class="hint">Changes show on the website within about 5 minutes.</span>
@@ -159,6 +163,8 @@ usePage(() => ({ title: "Web settings", back: { to: { name: "team" }, label: "Te
         <button v-if="form.footerLinks.length < MAX_FOOTER_LINKS" class="button small outline add" type="button" @click="addLink">Add a link</button>
       </section>
 
+      <ContactFormFields :cf="form.contactForm" :problem="problem" />
+
       <section class="preview" aria-labelledby="ws-preview">
         <h2 id="ws-preview">How it looks</h2>
         <div class="panel shots">
@@ -172,6 +178,13 @@ usePage(() => ({ title: "Web settings", back: { to: { name: "team" }, label: "Te
           </div>
           <p class="hint">Footer</p>
           <div class="row forest">
+            <div v-if="form.contactForm.enabled" class="pv-form">
+              <strong>{{ form.contactForm.heading || "…" }}</strong>
+              <span v-if="form.contactForm.intro" class="pv-intro">{{ form.contactForm.intro }}</span>
+              <span v-for="f in previewFields" :key="f.id" class="pv-field">{{ f.label }}<em v-if="!f.required"> (optional)</em></span>
+              <span class="pv-consent">☐ {{ form.contactForm.consent || "…" }}</span>
+              <span class="pv pv-paper">{{ form.contactForm.submitLabel || "…" }}</span>
+            </div>
             <span class="pv pv-paper">{{ form.contactButtonLabel || "…" }}</span>
             <span v-for="(l, i) in preview.links" :key="i" class="pv-link">{{ l.label }}</span>
           </div>
@@ -208,5 +221,12 @@ usePage(() => ({ title: "Web settings", back: { to: { name: "team" }, label: "Te
 .pv-primary { background: var(--forest); color: var(--white); }
 .pv-outline { border: 1px solid var(--forest); color: var(--forest); }
 .pv-paper { background: var(--paper); color: var(--forest); }
+.pv-form { display: grid; gap: 6px; width: 100%; padding-bottom: 10px; margin-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,.22); color: var(--paper); font-size: 14px; }
+.pv-form strong { font-size: 16px; }
+.pv-intro { opacity: .85; }
+.pv-field { display: block; padding: 8px 10px; border-radius: 8px; background: var(--paper); color: var(--ink); overflow-wrap: anywhere; }
+.pv-field em { color: var(--muted); font-style: normal; }
+.pv-consent { overflow-wrap: anywhere; }
+.pv-form .pv { justify-self: start; }
 .pv-link { color: var(--paper); text-decoration: underline; text-underline-offset: 3px; font-size: 14px; overflow-wrap: anywhere; }
 </style>

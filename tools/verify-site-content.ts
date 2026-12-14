@@ -138,10 +138,17 @@ requireIncludes('advisory headline', 'Turn community priorities into fundable pa
 requireNotIncludes('old advisory headline removed', 'Build the concept, prove the case, connect the coalition.');
 requireIncludes('contact headline', 'Make grassroots innovation visible, credible and fundable.');
 // The parts Studio's web settings fill in on the server (api/_lib/website.ts) keep their markers.
-for (const name of ['header-button', 'hero-buttons', 'footer-actions']) {
+for (const name of ['header-button', 'hero-buttons', 'footer-actions', 'contact-form']) {
   requireIncludes('web settings marker ' + name, '<!-- web:' + name + ' -->');
   requireIncludes('web settings end marker ' + name, '<!-- /web:' + name + ' -->');
 }
+// The contact form: a real form that posts without the script, with its trap field and token, inside the footer.
+requireIncludes('contact form posts to the API', '<form class="contact-form" method="post" action="/api/public/contact"');
+requireIncludes('contact form trap field', 'name="website" type="text" tabindex="-1"');
+requireIncludes('contact form token field', '<input type="hidden" name="t" value="">');
+requireIncludes('contact form consent box', 'name="consent" type="checkbox" value="yes"');
+if (/<footer[^>]*id="contact"[\s\S]*<!-- web:contact-form -->[\s\S]*<\/footer>/.test(html)) pass.push('contact form in the footer');
+else failures.push('contact form: expected its marked block inside the #contact footer');
 requireIncludes('site script', '<script type="module" src="./site/site.ts"></script>');
 requireNotIncludes('old platform eyebrow', 'Kenya-based grassroots innovation platform');
 requireNotIncludes('old platform meta', 'partnership platform for health, wealth and Earth');

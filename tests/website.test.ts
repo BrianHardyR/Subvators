@@ -9,7 +9,8 @@ import { useTestDatabase, post as send, get as fetchGet, reply, errorOf, cookieO
 import { db, resetForTests } from "../api/_lib/db.js";
 import { GET, HEAD } from "../api/router.js";
 import { PAGE_CACHE, FALLBACK_CACHE, PAGE_HEADERS, escapeHtml, renderHome } from "../api/_lib/website.js";
-import { checkWebSettings, homeTemplateFile, DEFAULT_WEB_SETTINGS, MAX_FOOTER_LINKS, SECTIONS, type WebSettings } from "../shared/web-settings.js";
+import { checkWebSettings, homeTemplateFile, DEFAULT_CONTACT_FORM, DEFAULT_WEB_SETTINGS, MAX_FOOTER_LINKS, SECTIONS, type WebSettings } from "../shared/web-settings.js";
+import { formTokenTime } from "../api/_lib/auth.js";
 import { SCOPES, type Scope } from "../shared/scopes.js";
 import type { WebSettingsRefused, WebSettingsReply, WebSettingsSaved } from "../shared/api/website.js";
 import type { MemberAdded } from "../shared/api/team-members.js";
@@ -41,6 +42,9 @@ const jsonLd = (html: string): { "@graph": Record<string, unknown>[] } => {
   assert.ok(m, "the page has its JSON-LD");
   return JSON.parse(m[1] ?? "") as { "@graph": Record<string, unknown>[] };
 };
+/** The page with its contact form token taken out: the token (when the page was made) is the one part that differs per render. */
+const withoutToken = (html: string): string => html.replace(/(<input type="hidden" name="t" value=")[^"]*(">)/, "$1$2");
+const tokenOf = (html: string): string => /<input type="hidden" name="t" value="([^"]*)">/.exec(html)?.[1] ?? "";
 const org = (html: string): Record<string, unknown> => jsonLd(html)["@graph"].find((n) => n["@type"] === "NGO") ?? {};
 
 async function give(scopes: Scope[]): Promise<void> {
@@ -57,7 +61,7 @@ test("setup: an admin and a member", async () => {
 });
 
 test("the source page is exactly what the defaults make, with every section a button can go to", () => {
-  for (const name of ["header-button", "hero-buttons", "footer-actions"]) {
+  for (const name of ["header-button", "hero-buttons", "footer-actions", "contact-form"]) {
     assert.ok(source.includes(`<!-- web:${name} -->`) && source.includes(`<!-- /web:${name} -->`), `marker ${name}`);
   }
   assert.equal(renderHome(source, DEFAULT_WEB_SETTINGS), source);
@@ -123,7 +127,7 @@ test("the rules: https, mailto, tel and the page's sections only; real emails; s
   assert.ok(ok.ok, problemsOf(ok).join("; "));
   assert.equal(ok.settings.headerButton.label, "Talk to us");
   assert.equal(ok.settings.headerButton.target, "mailto:team@example.org");
-  assert.equal(ok.settings.contactForm, null);
+  assert.deepEqual(ok.settings.contactForm, DEFAULT_CONTACT_FORM, "no contact form sent: the default one");
 });
 
 test("bad settings are refused by the server with every problem by field, and nothing is stored", async () => {
@@ -138,7 +142,11 @@ test("bad settings are refused by the server with every problem by field, and no
 test("with nothing saved, / is the built page unchanged, cached by the CDN, with the page's headers and no cookies", async () => {
   const r = await page();
   assert.equal(r.status, 200);
-  assert.equal(await r.text(), source);
+  const html = await r.text();
+  assert.equal(withoutToken(html), source);
+  // The contact form carries a token saying when this copy was made; nothing else differs.
+  const made = formTokenTime(tokenOf(html));
+  assert.ok(made !== null && Math.abs(Date.now() - made) < 60_000, "a fresh, signed token");
   assert.match(r.headers.get("content-type") ?? "", /^text\/html/);
   assert.equal(r.headers.get("cache-control"), PAGE_CACHE);
   assert.match(PAGE_CACHE, /public/);
@@ -147,7 +155,7 @@ test("with nothing saved, / is the built page unchanged, cached by the CDN, with
   for (const [k, v] of Object.entries(PAGE_HEADERS)) assert.equal(r.headers.get(k), v, k);
   // A signed-in visitor gets the same page and no cookie either: nothing per person is read or set.
   const signedIn = await GET(new Request(`${BASE}/api/router?__path=website/page`, { headers: { cookie: admin } }));
-  assert.equal(await signedIn.text(), source);
+  assert.equal(withoutToken(await signedIn.text()), source);
   assert.equal(signedIn.headers.get("set-cookie"), null);
   const head = await page("HEAD");
   assert.equal(head.status, 200);
@@ -230,21 +238,27 @@ test("Studio's view refreshes through the settings area of the change feed", asy
   assert.match(readFileSync("app/lib/live.ts", "utf8"), /case "settings": return \[[^\]]*keys\.website/);
 });
 
-test("saving keeps the contact form's stored settings (the next step) as they are", async () => {
+test("saving without a contact form keeps the stored one; a contact form sent is checked and saved", async () => {
   const c = await db();
-  await c.execute({ sql: "UPDATE app_settings SET value = json_set(value, '$.contactForm', json('{\"on\":true}')) WHERE key = 'website'", args: [] });
-  assert.equal((await save(settingsWith({ contactButtonLabel: "Write to us" }))).status, 200);
+  const custom = { ...structuredClone(DEFAULT_CONTACT_FORM), heading: "Write to the hub" };
+  assert.equal((await save(settingsWith({ contactForm: custom }))).status, 200);
+  const { contactForm: _drop, ...withoutForm } = settingsWith({ contactButtonLabel: "Write to us" });
+  assert.equal((await save(withoutForm)).status, 200);
   const row = (await c.execute("SELECT value FROM app_settings WHERE key = 'website'")).rows[0];
-  const stored = JSON.parse(String(row?.value)) as { contactForm: unknown; contactButtonLabel: string };
-  assert.deepEqual(stored.contactForm, { on: true });
+  const stored = JSON.parse(String(row?.value)) as WebSettings;
+  assert.equal(stored.contactForm.heading, "Write to the hub");
   assert.equal(stored.contactButtonLabel, "Write to us");
+  const bad = await save(settingsWith({ contactForm: { ...custom, heading: "" } }));
+  assert.equal(bad.status, 400);
+  assert.deepEqual((await reply<WebSettingsRefused>(bad)).problems.map((p) => p.field), ["contactForm.heading"]);
+  assert.equal((await save(DEFAULT_WEB_SETTINGS)).status, 200);
 });
 
 test("damaged settings, or a database that can't be read, serve the built page as it is", async () => {
   const c = await db();
   await c.execute({ sql: "UPDATE app_settings SET value = '{\"headerButton\":{\"label\":\"x\",\"target\":\"javascript:alert(1)\"}}' WHERE key = 'website'", args: [] });
   const damaged = await page();
-  assert.equal(await damaged.text(), source);
+  assert.equal(withoutToken(await damaged.text()), source);
   assert.equal(damaged.headers.get("cache-control"), PAGE_CACHE);
   // The database refused (here: a production deployment pointed at the wrong database).
   const saved = { ...process.env };
@@ -253,7 +267,7 @@ test("damaged settings, or a database that can't be read, serve the built page a
   try {
     const r = await page();
     assert.equal(r.status, 200);
-    assert.equal(await r.text(), source);
+    assert.equal(withoutToken(await r.text()), source);
     assert.equal(r.headers.get("cache-control"), FALLBACK_CACHE);
     assert.equal(r.headers.get("set-cookie"), null);
   } finally {

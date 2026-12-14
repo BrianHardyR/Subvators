@@ -48,8 +48,8 @@ are set in Studio under Team › Website › Web settings, with the `website` sc
 `app_settings` under `website`; the rules for each field are in `shared/web-settings.ts`
 (`checkWebSettings`, used by the server and by Studio): `https://` addresses only, except `mailto:`,
 `tel:` and the page's own sections (`#contact` and the others listed there), real email addresses,
-and labels of at most 40 characters. The same object has a `contactForm` entry kept for the
-website's contact form (the next step), which saving web settings leaves as it is.
+and labels of at most 40 characters. The same object holds `contactForm`, the website's contact form
+(see below); saving web settings without it keeps the stored one.
 
 `/` is not a file. `app/build.ts` moves the page Vite built from `dist/index.html` to
 `build/<out>/home.html` (a `dist/index.html` would be served for `/` as a file, before any rewrite),
@@ -66,13 +66,54 @@ works without JavaScript either way. The function sends the same security header
 gives `/` (a test keeps them equal). The local dev server does the same: files first, then the
 rewrites, a rewrite to `/api/...` running the function.
 
+### The contact form and Enquiries
+
+The footer's `#contact` holds the website's own contact form (no third party: the page's CSP
+stays `'self'`). Studio sets it under Web settings › Contact form (`contactForm`, checked by
+`checkContactForm` in `shared/web-settings.ts`): on or off, heading, intro, which of name,
+organisation, email, phone, kind of enquiry and message show and which are required (name and
+email always), their labels, up to 8 kinds (each keeps a fixed id, so renaming one keeps earlier
+enquiries under it), the consent sentence, the send button, the thank-you text, and how long
+"Not a fit" enquiries are kept (3 to 36 months, default 12). The form is filled into the page's
+`<!-- web:contact-form -->` part like the other settings, so it works without JavaScript: it
+posts to `POST /api/public/contact`, which answers `303` to `/?sent=1#contact` (the thank-you
+text in place of the form), or shows the page again with the values kept and each problem by its
+question. With JavaScript (`app/site/contact.ts`) the same request is sent as JSON and the result
+shows in place; the rules and messages are shared (`shared/enquiries.ts`, `checkEnquiry`).
+
+Spam protection, all on our side:
+- a hidden `website` field (honeypot): if filled, the reply looks like success and nothing is kept;
+- a timestamp token signed with `SESSION_SECRET` (purpose `contact-form`) in the page: refused if
+  under 3 seconds old, forged, from the future or older than 3 days (the page is cached for up to
+  5 minutes and served stale for a day). `GET /api/public/contact` gives a fresh token, which the
+  script fetches when someone starts typing;
+- per address (`clientKey`, IPv6 by /64): 30 tries and 5 sent messages an hour; at most 200 enquiries
+  a day in all;
+- length limits per field (message 5,000 characters), at most 3 web addresses, and a same-origin
+  `Origin` check.
+
+Each enquiry keeps where it came from: the page, the button that led to the form (`via`), the
+same-site referrer and `utm_*` values from the page address. Nobody is emailed: new enquiries show
+in Studio only (Home card, the Enquiries list, live updates).
+
+**Enquiries in Studio** (Team › Website › Enquiries): a list filtered by stage (New, Contacted, In
+conversation, Won, Not a fit), kind, owner and name, with an unread dot; each enquiry's page has
+Reply by email, Call, the details and source, stage, owner (members with `enquiries`), a follow-up
+date, notes and a history of changes; and a dashboard (totals, conversion, average time to first
+reply, overdue follow-ups, charts by stage, kind, source and month, using the Insights chart
+views). Moving an enquiry to Contacted or In conversation the first time sets its
+`first_reply_at`. Routes, each checking its scope: `GET /api/enquiries` (list), `/api/enquiries/get`
+(marks it read), `/api/enquiries/dashboard` (`enquiries`); `POST /api/enquiries/update`,
+`/api/enquiries/delete` and `GET /api/enquiries/export` (CSV, cells that start like a formula are
+made safe) (`enquiries.manage`).
+
 ### Code layout
 
 | Folder | What is in it |
 | --- | --- |
 | `api/` | The two Vercel Functions (`router.ts`, `search.ts`); route handlers in `api/_routes/`, shared server code in `api/_lib/`. `router.ts` also serves the homepage `/` (`api/_routes/website/page.ts`). |
 | `shared/` | Types used by both the API and the pages: the form format (`form.ts`) and each route's reply (`api/*.ts`). |
-| `app/` | The pages Vite builds and `build.ts`, which builds the site into `dist/`. `app/studio/` is Studio (pages in `pages/<area>/`, the editor in `editor/`, the Insights dashboard's engine, statistics and chart parts in `insights/`, one how-to guide per file in `help/`); `app/lib/` is code every page shares (requests, queries, live updates, modals, tours, the share sheet); `app/styles/base.css` is the shared look. The public website is `app/index.html` (plain HTML, so it reads without scripts) with `app/site/site.ts` and `site.css`. |
+| `app/` | The pages Vite builds and `build.ts`, which builds the site into `dist/`. `app/studio/` is Studio (pages in `pages/<area>/`, the editor in `editor/`, the Insights dashboard's engine, statistics and chart parts in `insights/`, one how-to guide per file in `help/`); `app/lib/` is code every page shares (requests, queries, live updates, modals, tours, the share sheet); `app/styles/base.css` is the shared look. The public website is `app/index.html` (plain HTML, so it reads without scripts) with `app/site/site.ts` (and `contact.ts`, the contact form) and `site.css`. |
 | `images/`, `shared/photos.ts` | The media library (originals, never deployed) and the list of photos the site uses: the build makes each into WebP at 480, 960 and 1440 px at `/img/<id>-s.webp`, `-m`, `-l`, plus PNG logos, app icons and the link-preview image `/img/og.jpg`. `robots.txt`, `sitemap.xml`, `404.html`, `favicon.ico` and `apple-touch-icon.png` are copied as they are. Studio, `/s` and `/api` send `X-Robots-Tag: noindex`; only the website is indexed. |
 | `app/s/` | The phone form (`/s/<form-id>`): its screens, the outbox that keeps interviews on the phone (`outbox.ts`), and its service worker (`sw.ts`, given its file list by `build.ts`). Its rules for one interview (what shows, what is sent) are in `shared/phone.ts`. |
 | `tools/` | Checks for the public website against `DESIGN.md` and `docs/WEBSITE_CONTENT.md` (`npm run verify`). |
@@ -610,13 +651,15 @@ Tables:
 | `team_users` | Team members: name, role, what they can do (`scopes`, a JSON list; empty means the member defaults), password hash, must-change-password flag |
 | `login_attempts` | Recent failed sign-ins, used to slow down password guessing |
 | `app_log` | Errors and notable events, since Vercel keeps logs for one hour only |
-| `app_settings` | Organisation-wide settings as JSON by key: `privacy` (the notice and retention period), `retention-run` (when deletion last ran and how many answers it removed) and `website` (Web settings, see section 2) |
-| `app_changes` | A counter per area that database triggers raise on every change: `responses:<form>`, `forms`, `enumerators`, `links:<form>`, `team`, `settings`, `themes:<form>` |
+| `app_settings` | Organisation-wide settings as JSON by key: `privacy` (the notice and retention period), `retention-run` (when deletion last ran and how many answers and "Not a fit" enquiries it removed) and `website` (Web settings, see section 2) |
+| `enquiries` | Messages from the website's contact form (migration 17): name, organisation, email, phone, kind, message, consent time, where it came from (page, `via`, referrer, `utm_*`), stage and when it was set, owner, follow-up date, first reply and read times |
+| `enquiry_notes` | Notes and recorded changes per enquiry (`kind` note or event), with who and when |
+| `app_changes` | A counter per area that database triggers raise on every change: `responses:<form>`, `forms`, `enumerators`, `links:<form>`, `team`, `settings`, `themes:<form>`, `enquiries` |
 
 **Live updates:** `GET /api/changes` (anyone signed in: they are only numbers) returns every area's counter. Pages ask for it
 every 8 seconds while they are on screen, and refresh only the queries of areas whose counter
 moved, so new answers, links and enumerators appear without a reload. The counters are kept by
-triggers (migrations 12 and 13; a main-link open counts under `links:<form>`), so no route can forget to raise them, and reading them is one small
+triggers (migrations 12, 13 and 17; a main-link open counts under `links:<form>`), so no route can forget to raise them, and reading them is one small
 table, which keeps Turso's row reads low. Polling is used instead of a held-open connection
 because Vercel Hobby functions are billed and cut off by run time.
 
@@ -649,6 +692,10 @@ SQLite host.
   needed; saving the setting runs it at once. Saving a period that would delete answers is
   refused until the admin confirms the exact number (shown in a dialog that suggests a backup
   first); a stale number is refused again. Studio shows when deletion last ran and what it removed.
+- **Enquiries** are partner contacts, kept apart from survey answers: they are not in search or
+  Insights, and only members with `enquiries` see them. "Not a fit" enquiries are deleted with their
+  notes once they have been in that stage longer than the period set on the contact form (default
+  12 months), by the same once-every-20-hours run. The admin backup includes enquiries and notes.
 
 - **Deployment guard.** The Turso integration gives each deployment a new database, so
   production only accepts the live one: `LIVE_DATABASE_ID` in `api/_lib/db.ts` (or
@@ -704,8 +751,8 @@ SQLite host.
   | `results` | Results | Insights (data, targets, models, analysis), downloads, AI themes and explanations; searching written answers |
   | `enumerators` | Enumerators | Team › Enumerators: adding, editing and removing enumerators and their codes (also needed, with `forms`, to add someone new from a form's Assign page, since that makes a code) |
   | `website` | Website | Team › Web settings: the public website's buttons, contact email, social and footer links |
-  | `enquiries` | Enquiries | Seeing website enquiries (built later) |
-  | `enquiries.manage` | Work on enquiries | Stage, owner, notes, delete and export enquiries (built later); includes `enquiries` |
+  | `enquiries` | Enquiries | Seeing website enquiries |
+  | `enquiries.manage` | Work on enquiries | Stage, owner, notes, delete and export enquiries; includes `enquiries` |
   | `team` | Team and setup | Members and their scopes, the privacy notice, backups, deleting a form with real answers |
 
   **Admins have every scope, always.** A member has the scopes stored for

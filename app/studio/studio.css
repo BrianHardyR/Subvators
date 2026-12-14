@@ -22,6 +22,7 @@
 .lrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; width: 100%; min-height: 56px; padding: 12px 16px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
 .lrow:hover { background: var(--shade); }
 .lrow b { font-weight: 600; overflow-wrap: anywhere; }
+.lrow .dot { display: inline-block; width: 10px; height: 10px; margin: 0 8px 1px 0; border-radius: 50%; background: var(--burgundy); vertical-align: middle; }
 .lrow small { grid-column: 1; color: var(--muted); font-size: 14px; line-height: 1.4; }
 .lrow > .i, .lrow > .tag { grid-row: 1 / span 2; grid-column: 2; }
 .lrow > .i { color: var(--muted); width: 18px; height: 18px; }

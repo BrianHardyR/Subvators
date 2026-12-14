@@ -246,6 +246,13 @@ mobile menu. The sticky header has a hairline, not a shadow.
   rises on a solid strip under the pointer (always shown on touch screens), and
   selecting a photo opens it large in place with arrows to the rest.
 - **Quote:** serif, burgundy rule on the left. One style.
+- **Contact form:** in the forest footer, under the lead and above the footer
+  buttons, ruled above with the dark hairline. Sans labels in white over paper
+  fields (48px tall, 16px text, the 8px radius); optional questions say so in
+  the label. One required consent box. Problems are gold text under the field,
+  with a gold border on it, and are announced. One paper button sends; the
+  thank-you replaces the form in place. Its words and questions are set in
+  Studio's Web settings, and it works without the script.
 
 ## Motion
 

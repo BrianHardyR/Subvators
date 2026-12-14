@@ -26,6 +26,8 @@ export type BackupSummary = {
   firstAnswer: string | null;
   lastAnswer: string | null;
   since: string | null;
+  /** Messages sent with the website's contact form (Team › Enquiries). */
+  enquiries: number;
 };
 
 /** GET /api/team/backup?download=1: every table's rows (no password or code hashes). */

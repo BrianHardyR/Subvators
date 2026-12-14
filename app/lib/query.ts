@@ -24,6 +24,8 @@ export const keys = {
   privacy: ["privacy"] as const,
   website: ["website"] as const,
   backup: ["backup"] as const,
+  /** Enquiries: ["enquiries", "list", filters], ["enquiries", "one", id], ["enquiries", "dashboard"]; the prefix refreshes them all. */
+  enquiries: ["enquiries"] as const,
   /** Insights data: ["insights", form, version, "live" | "test"]; a shorter prefix refreshes every view. */
   insights: (form?: string, ...scope: string[]) => (form === undefined ? ["insights"] : ["insights", form, ...scope]) as readonly string[],
 };

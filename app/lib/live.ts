@@ -22,8 +22,12 @@ export function keysForArea(area: string): (readonly unknown[])[] {
     case "themes": return [keys.insights(form)];
     // Members, and what each can do: the signed-in person's own scopes are read again with them.
     case "team": return [keys.team, keys.me];
-    // Organisation settings (app_settings): the privacy notice and the website's settings.
-    case "settings": return [keys.privacy, keys.website, keys.home];
+    // Organisation settings (app_settings): the privacy notice and the website's settings (the contact form's
+    // kinds of enquiry are shown in the enquiries lists).
+    case "settings": return [keys.privacy, keys.website, keys.home, keys.enquiries];
+    // A new enquiry from the website, or a teammate working on one: the inbox, the open enquiry, the dashboard,
+    // Home's card and what a backup would hold.
+    case "enquiries": return [keys.enquiries, keys.home, keys.backup];
     default: return [];
   }
 }

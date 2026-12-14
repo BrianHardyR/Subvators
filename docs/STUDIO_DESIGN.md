@@ -51,7 +51,8 @@ Recent forms, forms in progress, needs attention, recent searches. Search opens 
 and from the tab bar. Everyone signed in sees Home, but each part follows their scopes:
 recent forms and reminders need `forms`, forms in progress `forms` or `results`, the
 shortcuts only offer what they can open, and search finds written answers only with
-`results`.
+`results`. With `enquiries`, an Enquiries card shows how many website messages are new and
+any follow-ups that are due or overdue (each opens the enquiry).
 
 ### Forms `/forms`
 Every page here needs the `forms` scope.
@@ -101,13 +102,16 @@ Every page here needs the `results` scope.
 | Enumerators | `/team/enumerators` | `enumerators` | Field team list with forms per person; **Add enumerator**; older form-only codes |
 | Enumerator | `/team/enumerators/new`, `/team/enumerators/:id` | `enumerators` | Name, forms assigned, new code, share link, stop/restart |
 | Privacy notice | `/team/privacy` | `team` (admins) | Controller, contact, retention, preview |
-| Web settings (under Website) | `/team/website` | `website` | The public website's buttons, contact email, social links and footer links, a preview, View the website; changes show within about 5 minutes |
+| Web settings (under Website) | `/team/website` | `website` | The public website's buttons, contact email, social links and footer links, the contact form (on/off, which questions show and are required, their labels, the kinds of enquiry, heading, intro, consent, send and thank-you text, how long "Not a fit" enquiries are kept), a preview, View the website; changes show within about 5 minutes |
+| Enquiries (under Website) | `/team/enquiries` | `enquiries` | Messages from the website's contact form: filter by stage, kind, owner and name; unread dot; **Download all (CSV)** with `enquiries.manage` |
+| Enquiry | `/team/enquiries/:id` | `enquiries` | Reply by email or call, the message, details and where it came from; stage, owner, follow-up date, notes and delete with `enquiries.manage`; history of changes. Opening it marks it read |
+| Enquiries dashboard | `/team/enquiries/dashboard` | `enquiries` | Totals, conversion, average time to first reply, overdue follow-ups; charts by stage, kind, source and month (the Insights chart views) |
 | Connections | `/team/connections` | everyone | Database, AI help, search status |
 | Your data | `/team/data` | `team` (admins) | Backup download, database warning |
 | Help | `/team/help`, `/team/help/:guide` | everyone | Every how-to guide; replay the tours |
 
-The Team page groups its sections: You; People (Members, Enumerators); Website (Web settings,
-and later Enquiries; shown only with `website`); Setup (Privacy notice, Connections, Your data);
+The Team page groups its sections: You; People (Members, Enumerators); Website (Web settings
+with `website`, Enquiries with `enquiries`; the group shows with either); Setup (Privacy notice, Connections, Your data);
 Support (Help).
 
 `team` comes only with the admin role, so there is one way to be an admin; the other
@@ -139,5 +143,7 @@ Guides are short (a title, when you'd use it, 3-6 steps). One file per guide in
 | Testing a form with made-up answers | Test answers |
 | What respondents are told (privacy) | Privacy notice |
 | Changing the website's buttons and links | Web settings |
+| Setting up the website's contact form | Web settings |
+| Working on enquiries from the website | Enquiries, Enquiry, Enquiries dashboard |
 | Keeping a backup | Your data |
 | First-time setup (breakglass) | Sign-in screen |

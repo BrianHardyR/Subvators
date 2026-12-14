@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Home: what is happening across the surveys. Recent forms, live forms with today's answers,
 // things that need attention, shortcuts, and recent searches. Counts update by themselves.
-// Each part shows only for those whose scopes cover it (the server leaves out the rest, see api/_routes/home.ts).
+// Each part shows only for those whose scopes cover it (the server leaves out the rest, see api/_routes/home.ts);
+// people who can see enquiries get a card with how many are new and the follow-ups that are overdue.
 import { computed, nextTick, ref, watch } from "vue";
 import { RouterLink, useRouter, type RouteLocationRaw } from "vue-router";
 import Icon, { type IconName } from "@/studio/components/Icon.vue";
@@ -36,6 +37,8 @@ function attentionTo(a: Attention): RouteLocationRaw {
   }
 }
 const attention = computed(() => home.data.value?.attention ?? []);
+const enquiries = computed(() => home.data.value?.enquiries);
+const dueDay = (d: string): string => new Date(d + "T00:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
 
 const sparkLabel = (f: InProgress): string => `Answers per day over the last 7 days: ${f.week.join(", ")}`;
 const sparkHeights = (f: InProgress): number[] => { const max = Math.max(1, ...f.week); return f.week.map((n) => Math.max(4, Math.round((n / max) * 100))); };
@@ -70,6 +73,7 @@ const tiles = computed(() => [
   ] : []),
   ...(!can("forms") && can("results") ? [{ key: "insights", to: { name: "insights" }, icon: "chart" as IconName, label: "Insights" }] : []),
   ...(!can("forms") && can("enumerators") ? [{ key: "enumerators", to: { name: "enumerators" }, icon: "person" as IconName, label: "Enumerators" }] : []),
+  ...(!can("forms") && can("enquiries") ? [{ key: "enquiries", to: { name: "enquiries" }, icon: "mail" as IconName, label: "Enquiries" }] : []),
   { key: "team", to: { name: "team" }, icon: "team" as IconName, label: "Team" },
 ] satisfies { key: string; to: RouteLocationRaw; icon: IconName; label: string; gold?: boolean }[]);
 
@@ -136,6 +140,24 @@ watch(() => home.data.value, async (d) => {
             </div>
           </article>
         </div>
+      </div>
+
+      <div v-if="enquiries" class="sect a-enquiries">
+        <div class="secthead"><h2>Enquiries</h2><RouterLink :to="{ name: 'enquiries' }">All enquiries</RouterLink></div>
+        <ul class="attention">
+          <li>
+            <RouterLink class="row-card" :to="{ name: 'enquiries', query: enquiries.fresh ? { stage: 'new' } : {} }">
+              <span class="ic" :class="{ gold: enquiries.fresh > 0 }"><Icon name="mail" /></span>
+              <span class="txt"><strong>{{ enquiries.fresh ? plural(enquiries.fresh, "new enquiry", "new enquiries") : "No new enquiries" }}</strong><span>From the website's contact form</span></span><Icon name="chevron" />
+            </RouterLink>
+          </li>
+          <li v-for="o in enquiries.overdue" :key="o.id">
+            <RouterLink class="row-card" :to="{ name: 'enquiry', params: { id: o.id } }">
+              <span class="ic warn"><Icon name="clock" /></span>
+              <span class="txt"><strong>Follow up with {{ o.name }}</strong><span>{{ o.organisation ? `${o.organisation} · ` : "" }}was due {{ dueDay(o.followUp) }}</span></span><Icon name="chevron" />
+            </RouterLink>
+          </li>
+        </ul>
       </div>
 
       <div v-if="attention.length" class="sect a-attention">

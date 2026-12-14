@@ -3,6 +3,7 @@
 // and the few interactive parts.
 
 import { photo, photoSet, type PhotoId } from "@shared/photos.js";
+import "./contact.js";
 
 const root = document.documentElement;
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;

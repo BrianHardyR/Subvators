@@ -25,4 +25,7 @@ export type InProgress = Pick<HomeForm, "id" | "title" | "mode" | "responses" | 
 export type AttentionKind = "translation" | "quiet" | "publish" | "empty" | "target" | "team";
 export type Attention = { kind: AttentionKind; form?: string; title: string; sub: string };
 
-export type HomeReply = { recent: HomeForm[]; inProgress: InProgress[]; attention: Attention[] };
+/** For people who can see enquiries: how many are new, and open ones whose follow-up day has passed. */
+export type HomeEnquiries = { fresh: number; overdue: { id: string; name: string; organisation: string; followUp: string }[] };
+
+export type HomeReply = { recent: HomeForm[]; inProgress: InProgress[]; attention: Attention[]; enquiries?: HomeEnquiries };

@@ -3,7 +3,8 @@
 // answers, edits by teammates and enumerator changes show up without reloading. Areas:
 //   responses:<form>  answers to a form        forms        forms, versions and their settings
 //   links:<form>      a form's tracked links   enumerators  the field team and assignments
-//   themes:<form>     saved AI theme groupings team         team members      settings   privacy and retention
+//   themes:<form>     saved AI theme groupings team         team members      settings   privacy, retention, website
+//   enquiries         enquiries from the website's contact form, their notes and history
 // It reads one small table, so asking often stays cheap.
 import { requireUser } from "../_lib/auth.js";
 import { all, db } from "../_lib/db.js";

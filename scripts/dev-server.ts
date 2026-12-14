@@ -42,6 +42,8 @@ createServer(async (req, res): Promise<void> => {
     // with the headers of the address asked for.
     const toApi = !asked.pathname.startsWith("/api/") && !(await isFile(asked.pathname)) ? rewrites.find((r) => r.re.test(asked.pathname) && r.to.startsWith("/api/"))?.to : undefined;
     const url = toApi ? new URL(toApi, asked) : asked;
+    // Like Vercel, a rewrite keeps the query the page was asked with ("/?sent=1" reaches the homepage function).
+    if (toApi) for (const [k, v] of asked.searchParams) if (!url.searchParams.has(k)) url.searchParams.append(k, v);
     if (url.pathname.startsWith("/api/")) {
       // Same single function Vercel runs (see api/router.ts).
       // Search is its own function on Vercel too (api/search.ts).

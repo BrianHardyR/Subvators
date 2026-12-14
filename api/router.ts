@@ -29,6 +29,7 @@ import * as publicForm from "./_routes/public/form.js";
 import * as publicEnumerator from "./_routes/public/enumerator.js";
 import * as publicSubmit from "./_routes/public/submit.js";
 import * as publicOpen from "./_routes/public/open.js";
+import * as publicContact from "./_routes/public/contact.js";
 import * as insightsData from "./_routes/insights/data.js";
 import * as insightsTargets from "./_routes/insights/targets.js";
 import * as insightsModels from "./_routes/insights/models.js";
@@ -39,6 +40,12 @@ import * as teamBackup from "./_routes/team/backup.js";
 import * as teamPrivacy from "./_routes/team/privacy.js";
 import * as websiteSettings from "./_routes/website/settings.js";
 import * as websitePage from "./_routes/website/page.js";
+import * as enquiries from "./_routes/enquiries/index.js";
+import * as enquiryGet from "./_routes/enquiries/get.js";
+import * as enquiryUpdate from "./_routes/enquiries/update.js";
+import * as enquiryDelete from "./_routes/enquiries/delete.js";
+import * as enquiryExport from "./_routes/enquiries/export.js";
+import * as enquiryDashboard from "./_routes/enquiries/dashboard.js";
 
 type Route = Partial<Record<"GET" | "POST" | "HEAD", Handler>>;
 
@@ -70,6 +77,8 @@ const ROUTES: Record<string, Route> = {
   "public/enumerator": publicEnumerator,
   "public/submit": publicSubmit,
   "public/open": publicOpen,
+  // The website's contact form (a plain form post, or the site's script).
+  "public/contact": publicContact,
   "insights/data": insightsData,
   "insights/targets": insightsTargets,
   "insights/models": insightsModels,
@@ -81,6 +90,12 @@ const ROUTES: Record<string, Route> = {
   "website/settings": websiteSettings,
   // The public homepage: vercel.json rewrites "/" here.
   "website/page": websitePage,
+  "enquiries": enquiries,
+  "enquiries/get": enquiryGet,
+  "enquiries/update": enquiryUpdate,
+  "enquiries/delete": enquiryDelete,
+  "enquiries/export": enquiryExport,
+  "enquiries/dashboard": enquiryDashboard,
 };
 
 export function routeFor(request: Request): Route | null {

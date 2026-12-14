@@ -10,6 +10,7 @@ export default {
     "Under Buttons, change the words on each button and choose where it goes: a part of the homepage, a web address, an email or a phone number.",
     "Under Contact, set the email address the footer's button writes to. Search engines show it too.",
     "Add the social networks you use under Social links; leave the others empty and they are hidden. Add up to four more footer links.",
+    "Under Contact form, choose what the footer's form asks and its words, or switch it off (its own guide, Setting up the website's contact form, has the details).",
     "Check How it looks, then Save. The website shows the changes within about 5 minutes; open it with View the website.",
   ],
 } satisfies Guide;

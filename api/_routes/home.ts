@@ -3,7 +3,8 @@
 // tz is the browser's getTimezoneOffset(), so "today" means the team's own day.
 // Any signed-in member may ask, but each part is there only for those whose scopes cover it: recent forms
 // and the reminders about forms need "forms"; live surveys and their answer counts need "forms" or
-// "results"; the reminder about members' passwords needs "team". Someone with none of these gets empty lists.
+// "results"; the reminder about members' passwords needs "team"; new enquiries and overdue follow-ups need
+// "enquiries" (and are left out otherwise). Someone with none of these gets empty lists.
 import { all, db, one } from "../_lib/db.js";
 import { applyRetention } from "../_lib/privacy.js";
 import { requireUser } from "../_lib/auth.js";
@@ -11,7 +12,7 @@ import { can } from "../../shared/scopes.js";
 import { json } from "../_lib/http.js";
 import { closedState, modeSql, usesCodes } from "../_lib/forms.js";
 import type { Mode } from "../../shared/form.js";
-import type { Attention, AttentionKind, HomeForm, HomeReply, InProgress } from "../../shared/api/home.js";
+import type { Attention, AttentionKind, HomeEnquiries, HomeForm, HomeReply, InProgress } from "../../shared/api/home.js";
 
 const DAY = 86_400_000;
 const QUIET_DAYS = 3;
@@ -128,5 +129,16 @@ export async function GET(request: Request): Promise<Response> {
 
   const order: Record<AttentionKind, number> = { translation: 0, quiet: 1, publish: 2, empty: 3, target: 4, team: 5 };
   attention.sort((a, b) => order[a.kind] - order[b.kind]);
-  return json({ recent: seesForms ? forms.slice(0, 8) : [], inProgress, attention } satisfies HomeReply, 200, { "cache-control": "private, no-store" });
+
+  // Enquiries: how many are new, and open ones whose follow-up day (the team's own day) has passed.
+  let enquiries: HomeEnquiries | undefined;
+  if (can(user, "enquiries")) {
+    const today = new Date(now - tz * 60_000).toISOString().slice(0, 10);
+    const fresh = Number((await one<{ n: number }>(c, "SELECT COUNT(*) AS n FROM enquiries WHERE stage = 'new'"))?.n ?? 0);
+    const overdue = (await all<{ id: string; name: string; organisation: string; follow_up_on: string }>(c,
+      `SELECT id, name, organisation, follow_up_on FROM enquiries WHERE follow_up_on IS NOT NULL AND follow_up_on < ? AND stage IN ('new', 'contacted', 'in_conversation')
+       ORDER BY follow_up_on LIMIT 6`, [today])).map((r) => ({ id: r.id, name: r.name, organisation: r.organisation, followUp: r.follow_up_on }));
+    enquiries = { fresh, overdue };
+  }
+  return json({ recent: seesForms ? forms.slice(0, 8) : [], inProgress, attention, ...(enquiries ? { enquiries } : {}) } satisfies HomeReply, 200, { "cache-control": "private, no-store" });
 }

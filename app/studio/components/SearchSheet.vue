@@ -66,7 +66,11 @@ function commands(): Item[] {
     ...(can("forms") ? [{ kind: "team", icon: "plus", title: "New form", sub: "Start blank or draft with AI", words: "new form create make start survey questionnaire blank draft ai write", to: { name: "form-new" } } satisfies Item] : []),
     { kind: "team", icon: "key", title: "Change your password", sub: "Team · you", words: "password change account sign security", to: { name: "new-password", query: { change: "" } } },
     ...(can("enumerators") ? [{ kind: "team", icon: "team", title: "Enumerators", sub: "Team · the field team and their codes", words: "enumerators interviewers field team codes code", to: { name: "enumerators" } } satisfies Item] : []),
-    ...(can("website") ? [{ kind: "team", icon: "open", title: "Web settings", sub: "Team · website · buttons, contact email, social links", words: "website web site settings homepage home page buttons button contact email social instagram linkedin facebook x twitter youtube whatsapp tiktok footer links", to: { name: "web-settings" } } satisfies Item] : []),
+    ...(can("enquiries") ? [
+      { kind: "team", icon: "mail", title: "Enquiries", sub: "Team · website · messages from the contact form", words: "enquiries enquiry inquiries contact form messages message partners partner leads crm inbox", to: { name: "enquiries" } } satisfies Item,
+      { kind: "team", icon: "chart", title: "Enquiries dashboard", sub: "Team · website · sources, conversion, reply times", words: "enquiries dashboard sources conversion won reply time pipeline crm", to: { name: "enquiries-dashboard" } } satisfies Item,
+    ] : []),
+    ...(can("website") ? [{ kind: "team", icon: "open", title: "Web settings", sub: "Team · website · buttons, contact email, social links", words: "website web site settings homepage home page buttons button contact email social instagram linkedin facebook x twitter youtube whatsapp tiktok footer links contact form", to: { name: "web-settings" } } satisfies Item] : []),
     { kind: "team", icon: "gear", title: "Connections", sub: "Team · database, AI help and search", words: "connections database ai status settings health claude search", to: { name: "connections" } },
     { kind: "team", icon: "quote", title: "Help", sub: "Team · how-to guides", words: "help guide guides how tour tutorial", to: { name: "help" } },
     { kind: "team", icon: "person", title: "Sign out", sub: "Team · you", words: "sign out log logout exit", run: signOut },

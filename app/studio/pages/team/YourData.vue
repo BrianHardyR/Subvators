@@ -27,6 +27,7 @@ const rows = computed(() => {
     { label: "Forms", value: s.forms.toLocaleString() },
     { label: "Real answers", value: s.answers.toLocaleString() },
     { label: "Test answers", value: s.testAnswers.toLocaleString() },
+    { label: "Enquiries", value: s.enquiries.toLocaleString() },
     { label: "Latest answer received", value: s.lastAnswer ? ago(s.lastAnswer) : "None yet" },
     { label: "Kept since", value: s.since ? when(s.since) : s.firstAnswer ? when(s.firstAnswer) : "Not known" },
   ];

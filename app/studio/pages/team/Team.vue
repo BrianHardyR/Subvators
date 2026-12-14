@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Team: you, the people you work with, and how Studio is set up. Each section opens its own page.
 // Only the sections the person's scopes cover are listed (Members, Privacy notice and Your data are for
-// admins; Enumerators needs the enumerators scope; Website needs the website scope).
+// admins; Enumerators needs the enumerators scope; Web settings needs website and Enquiries needs enquiries).
 import { computed } from "vue";
 import ListRow from "@/studio/components/ListRow.vue";
 import PageIntro from "@/studio/components/PageIntro.vue";
@@ -13,6 +13,7 @@ import { plural, roleName } from "@/lib/format.js";
 import { retentionWords } from "@shared/privacy-notice.js";
 import type { MembersReply } from "@shared/api/team-members.js";
 import type { FieldTeam, PrivacyReply } from "@shared/api/team.js";
+import type { EnquiriesList } from "@shared/api/enquiries.js";
 
 usePage({ title: "Team" });
 const me = useMe();
@@ -20,9 +21,16 @@ const can = useCan();
 const admin = computed(() => can("team"));
 const field = computed(() => can("enumerators"));
 const web = computed(() => can("website"));
+const enq = computed(() => can("enquiries"));
 const members = useApi<MembersReply>(keys.team, "/api/team", { enabled: admin });
 const roster = useApi<FieldTeam>(keys.roster, "/api/enumerators", { enabled: field });
 const privacy = useApi<PrivacyReply>(keys.privacy, "/api/team/privacy", { enabled: admin });
+const enquiries = useApi<EnquiriesList>([...keys.enquiries, "list", ""], "/api/enquiries", { enabled: enq });
+const enquiryLine = computed(() => {
+  const d = enquiries.data.value;
+  if (!d) return "Messages from the website's contact form";
+  return d.counts.new ? `${plural(d.counts.new, "new enquiry", "new enquiries")} · ${d.counts.all.toLocaleString()} in all` : `${plural(d.counts.all, "enquiry", "enquiries")} · none new`;
+});
 
 const memberLine = computed(() => {
   const list = members.data.value?.members.filter((m) => !m.breakglass && !m.disabled);
@@ -51,8 +59,9 @@ const privacyLine = computed(() => {
     <ListRow v-if="admin" title="Members" :sub="memberLine" :to="{ name: 'members' }" />
     <ListRow v-if="field" title="Enumerators" :sub="rosterLine" :to="{ name: 'enumerators' }" />
   </SectionList>
-  <SectionList v-if="web" heading="Website">
-    <ListRow title="Web settings" sub="Buttons, contact email, social and footer links" :to="{ name: 'web-settings' }" />
+  <SectionList v-if="web || enq" heading="Website">
+    <ListRow v-if="web" title="Web settings" sub="Buttons, contact email, links and the contact form" :to="{ name: 'web-settings' }" />
+    <ListRow v-if="enq" title="Enquiries" :sub="enquiryLine" :to="{ name: 'enquiries' }" />
   </SectionList>
   <SectionList heading="Setup">
     <ListRow v-if="admin" title="Privacy notice" :sub="privacyLine" :to="{ name: 'privacy' }" />

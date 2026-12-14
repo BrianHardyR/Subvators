@@ -7,6 +7,8 @@
 import type { Client, InStatement } from "@libsql/client";
 import { HttpError, logEvent, messageOf } from "./http.js";
 import { all, one } from "./db.js";
+import { getWebSettings } from "./website.js";
+import { deleteOldNotAFit } from "./enquiries.js";
 import type { PrivacyInfo, PrivacySettings, RetentionRun } from "../../shared/api/team.js";
 
 export const RETENTION_CHOICES = [6, 12, 18, 24, 36, 48, 60, 84, 120];
@@ -62,29 +64,38 @@ export async function countExpired(c: Client, months: number | null): Promise<nu
 }
 
 // Deletes answers older than the retention period, with what was worked out from them (search entries,
-// AI theme groupings). Runs at most once a day, from busy team pages; force runs it now.
+// AI theme groupings), and enquiries marked "Not a fit" longer ago than the contact form's settings keep
+// them (api/_lib/enquiries.ts). Runs at most once a day, from busy team pages; force runs it now.
 export async function applyRetention(c: Client, { force = false, now = new Date() } = {}): Promise<RetentionRun> {
   try {
     const p = await getPrivacy(c);
-    if (!p.retentionMonths) return { deleted: 0, skipped: "no retention period" };
+    const keepNotAFit = (await getWebSettings(c)).settings.contactForm.keepNotAFitMonths;
+    if (!p.retentionMonths && !keepNotAFit) return { deleted: 0, skipped: "no retention period" };
     if (!force) {
       const last = await one<{ value: string | null }>(c, "SELECT value FROM app_settings WHERE key = 'retention-run'");
       const at = last && last.value ? (JSON.parse(last.value) as { at?: string }).at : null;
       if (at && now.getTime() - new Date(at).getTime() < 20 * 3600e3) return { deleted: 0, skipped: "ran today" };
     }
-    const before = cutoff(p.retentionMonths, now);
-    const forms = (await all<{ form_id: string }>(c, "SELECT DISTINCT form_id FROM responses WHERE received_at < ?", [before])).map((r) => r.form_id);
-    const res = await c.execute({ sql: "DELETE FROM responses WHERE received_at < ?", args: [before] });
-    const deleted = Number(res.rowsAffected || 0);
-    const stmts: InStatement[] = [{ sql: "INSERT INTO app_settings (key, value, updated_by) VALUES ('retention-run', ?, 'retention') ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')", args: [JSON.stringify({ at: now.toISOString(), deleted, before })] }];
-    if (deleted) {
-      // Search entries of answers that no longer exist ("a:<uid>:<question>"), and AI themes of those forms.
-      stmts.push({ sql: "DELETE FROM search_index WHERE kind = 'answer' AND substr(id, 3, instr(substr(id, 3), ':') - 1) NOT IN (SELECT uid FROM responses)", args: [] });
-      for (const f of forms) stmts.push({ sql: "DELETE FROM ai_cache WHERE form_id = ? AND kind LIKE 'themes%'", args: [f] });
+    const enquiries = await deleteOldNotAFit(c, keepNotAFit, now);
+    if (enquiries) await logEvent(c, "info", "'Not a fit' enquiries deleted after the retention period", { deleted: enquiries, months: keepNotAFit });
+    let deleted = 0, before: string | undefined;
+    const stmts: InStatement[] = [];
+    if (p.retentionMonths) {
+      before = cutoff(p.retentionMonths, now);
+      const cut = before;
+      const forms = (await all<{ form_id: string }>(c, "SELECT DISTINCT form_id FROM responses WHERE received_at < ?", [cut])).map((r) => r.form_id);
+      const res = await c.execute({ sql: "DELETE FROM responses WHERE received_at < ?", args: [cut] });
+      deleted = Number(res.rowsAffected || 0);
+      if (deleted) {
+        // Search entries of answers that no longer exist ("a:<uid>:<question>"), and AI themes of those forms.
+        stmts.push({ sql: "DELETE FROM search_index WHERE kind = 'answer' AND substr(id, 3, instr(substr(id, 3), ':') - 1) NOT IN (SELECT uid FROM responses)", args: [] });
+        for (const f of forms) stmts.push({ sql: "DELETE FROM ai_cache WHERE form_id = ? AND kind LIKE 'themes%'", args: [f] });
+        await logEvent(c, "info", "answers deleted after the retention period", { deleted, months: p.retentionMonths, before: cut, forms });
+      }
     }
+    stmts.push({ sql: "INSERT INTO app_settings (key, value, updated_by) VALUES ('retention-run', ?, 'retention') ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')", args: [JSON.stringify({ at: now.toISOString(), deleted, before: before ?? null, enquiries })] });
     await c.batch(stmts, "write");
-    if (deleted) await logEvent(c, "info", "answers deleted after the retention period", { deleted, months: p.retentionMonths, before, forms });
-    return { deleted, before };
+    return { deleted, enquiries, ...(before ? { before } : {}) };
   } catch (err) {
     console.error("retention run failed", err);
     return { deleted: 0, error: messageOf(err) };

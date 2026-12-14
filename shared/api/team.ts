@@ -13,10 +13,10 @@ export type PrivacySettings = {
 };
 export type PrivacyInfo = PrivacySettings & { updatedBy: string | null; updatedAt: string | null };
 
-/** The result of one retention run (deleting answers past the retention period). */
-export type RetentionRun = { deleted: number; before?: string; skipped?: string; error?: string };
-/** What the last retention run recorded. */
-export type LastRetentionRun = { at: string; deleted: number; before: string };
+/** The result of one retention run: answers past the retention period, and "Not a fit" enquiries past theirs. */
+export type RetentionRun = { deleted: number; enquiries?: number; before?: string; skipped?: string; error?: string };
+/** What the last retention run recorded (before is null when answers are kept until the team deletes them). */
+export type LastRetentionRun = { at: string; deleted: number; before: string | null; enquiries?: number };
 
 /** GET /api/team/privacy */
 export type PrivacyReply = { privacy: PrivacyInfo; choices: number[]; wouldDelete?: number; lastRun: LastRetentionRun | null };
