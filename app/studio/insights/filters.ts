@@ -30,12 +30,14 @@ export class Filters<R> {
   /** Goes up by one on every change. */
   version = 0;
 
-  constructor(
-    private readonly all: readonly R[],
-    private readonly uidOf: (r: R) => string,
-    private readonly placeOf: (r: R) => [number, number] | null,
-    private readonly onChange: () => void = () => {},
-  ) {}
+  private readonly all: readonly R[];
+  private readonly uidOf: (r: R) => string;
+  private readonly placeOf: (r: R) => [number, number] | null;
+  private readonly onChange: () => void;
+
+  constructor(all: readonly R[], uidOf: (r: R) => string, placeOf: (r: R) => [number, number] | null, onChange: () => void = () => {}) {
+    this.all = all; this.uidOf = uidOf; this.placeOf = placeOf; this.onChange = onChange;
+  }
 
   add(f: Facet<R>): void { this.facets.set(f.id, f); }
 

@@ -107,7 +107,7 @@ onUnmounted(() => document.body.classList.remove("wide"));
         <RouterLink v-for="s in SECTIONS" :key="s.name" :to="{ name: s.name, params: { form }, query: route.query }" :aria-current="route.name === s.name ? 'page' : undefined">{{ s.label }}</RouterLink>
       </nav>
       <RouterView v-slot="{ Component }">
-        <component :is="Component" :key="isHome ? 'progress' : dash.chartGroup" />
+        <component :is="Component" :key="isHome ? 'progress' : dash.id" />
       </RouterView>
       <TermLayer />
     </div>

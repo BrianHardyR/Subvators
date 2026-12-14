@@ -5,33 +5,40 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { Dashboard } from "../engine.js";
+import { inArea } from "../filters.js";
 
 const props = defineProps<{ dash: Dashboard }>();
 const host = ref<HTMLElement | null>(null);
 const selecting = ref(true);
 const self = props.dash.D.form.mode !== "interviewer";
 const hasArea = computed(() => (props.dash.tick.value, props.dash.area !== null));
-const mismatch = ref("");
 let map: L.Map | null = null;
 let layer: L.LayerGroup | null = null;
 let box: L.Rectangle | null = null;
 let fitted = false;
 let ro: ResizeObserver | null = null;
 
+// Points follow every filter except the map's own area; with an area drawn, the points outside it are greyed.
 function drawPoints(): void {
   if (!map || !layer) return;
   layer.clearLayers();
-  const pts: L.LatLngTuple[] = [];
-  for (const d of props.dash.filtered()) {
+  const pts: L.LatLngTuple[] = [], a = props.dash.area;
+  for (const d of props.dash.rowsExcept("area")) {
     if (d.r.lat == null || d.r.lng == null) continue;
     pts.push([d.r.lat, d.r.lng]);
-    L.circleMarker([d.r.lat, d.r.lng], { radius: 6, weight: 2, color: "#ffffff", fillColor: "#1B4E21", fillOpacity: 0.85 }).addTo(layer);
+    const inside = !a || inArea(a, d.r.lat, d.r.lng);
+    L.circleMarker([d.r.lat, d.r.lng], { radius: 6, weight: 2, color: "#ffffff", fillColor: inside ? "#1B4E21" : "#9aa39c", fillOpacity: inside ? 0.85 : 0.5 }).addTo(layer);
   }
   if (!fitted && pts.length) { map.fitBounds(pts, { padding: [24, 24], maxZoom: 15 }); fitted = true; }
-  // The points drawn must match a recount of the raw answers.
-  const want = props.dash.rowsExcept(null).filter((d) => d.r.lat != null).length;
-  mismatch.value = want === pts.length ? "" : `points ${pts.length}, recount ${want}`;
-  if (mismatch.value) console.error("Insights map didn't match a recount:", mismatch.value);
+}
+const boxStyle = { color: "#701011", weight: 2, fillColor: "#701011", fillOpacity: 0.08, interactive: false };
+/** The drawn box follows the area filter, wherever it was changed (a pill, Clear filters, a live update). */
+function showArea(): void {
+  if (!map) return;
+  const a = props.dash.area;
+  if (!a) { if (box) map.removeLayer(box); box = null; return; }
+  const b = L.latLngBounds([a.s, a.w], [a.n, a.e]);
+  if (box) box.setBounds(b); else box = L.rectangle(b, boxStyle).addTo(map);
 }
 function clearArea(): void {
   if (box && map) map.removeLayer(box);
@@ -49,13 +56,12 @@ onMounted(() => {
   map = L.map(el, { scrollWheelZoom: false, boxZoom: false, dragging: false });
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "© OpenStreetMap contributors" }).addTo(map);
   layer = L.layerGroup().addTo(map);
-  const a = props.dash.area;
-  if (a) box = L.rectangle([[a.s, a.w], [a.n, a.e]], { color: "#701011", weight: 2, fillColor: "#701011", fillOpacity: 0.08, interactive: false }).addTo(map);
+  showArea();
   let start: L.LatLng | null = null, startPx: [number, number] = [0, 0], drawn: L.Rectangle | null = null;
   el.addEventListener("pointerdown", (e) => {
     if (!map || !selecting.value || e.button !== 0 || (e.target instanceof Element && e.target.closest(".leaflet-control"))) return;
     start = map.mouseEventToLatLng(e); startPx = [e.clientX, e.clientY];
-    drawn = L.rectangle(L.latLngBounds(start, start), { color: "#701011", weight: 2, fillColor: "#701011", fillOpacity: 0.08, interactive: false }).addTo(map);
+    drawn = L.rectangle(L.latLngBounds(start, start), boxStyle).addTo(map);
     el.setPointerCapture(e.pointerId);
     e.preventDefault();
   });
@@ -77,10 +83,7 @@ onMounted(() => {
   ro.observe(el);
 });
 onUnmounted(() => { ro?.disconnect(); map?.remove(); map = null; });
-watch(() => props.dash.tick.value, () => {
-  if (!props.dash.area && box && map) { map.removeLayer(box); box = null; }
-  drawPoints();
-});
+watch(() => props.dash.tick.value, () => { showArea(); drawPoints(); });
 </script>
 
 <template>
@@ -88,7 +91,6 @@ watch(() => props.dash.tick.value, () => {
     <header class="cardhead">
       <h3>{{ self ? "Where answers were given" : "Where interviews took place" }}</h3>
       <p class="sub">{{ self ? "From phones whose owners allowed their location, rounded to about 100 m. Drag across the map to show only the answers in that area." : "Locations rounded to about 100 m. Drag across the map to show only the interviews in that area." }}</p>
-      <p v-if="mismatch" class="checkfail" role="alert">These figures didn't match a recount of the raw answers, so they may be wrong. Reload the page; if this stays, tell the team.</p>
     </header>
     <div class="cardtools" role="group" aria-label="Chart controls">
       <button type="button" class="button outline small" :aria-pressed="!selecting" @click="toggleMode">{{ selecting ? "Move map" : "Select an area" }}</button>

@@ -23,7 +23,7 @@ const tip = (g: Count): string => (props.days ? `${props.label(g.key)}: ${g.valu
       <span v-for="t in yTicks" :key="t" class="cgrid" :style="{ bottom: `${(100 * t) / top}%` }" aria-hidden="true" />
       <button v-for="g in groups" :key="g.key" type="button" class="pickable col" :class="{ on: on(g.key), off: picked.length > 0 && !on(g.key) }" :aria-pressed="on(g.key)"
         :aria-label="tip(g)" :title="tip(g)" @click="$emit('pick', g.key)">
-        <span class="cbar" :style="{ height: `${(100 * g.value) / top}%` }" />
+        <span class="colbar" :style="{ height: `${(100 * g.value) / top}%` }" />
       </button>
     </div>
     <div class="cx" aria-hidden="true"><span v-for="(g, i) in groups" :key="g.key">{{ i % every === 0 ? label(g.key) : "" }}</span></div>

@@ -37,13 +37,12 @@ const pills = computed(() => {
   props.dash.tick.value;
   const out: { key: string; name: string; value?: string; answers: { label: string; remove: () => void }[]; clear: () => void }[] = [];
   if (props.dash.area) out.push({ key: "map", name: "Map area", answers: [], clear: () => props.dash.setArea(null) });
-  for (const e of props.dash.entries) {
-    if (!e.filters.length) continue;
-    const vals = ordered(e, e.filters);
+  for (const e of props.dash.filteredEntries()) {
+    const vals = ordered(e, [...props.dash.selected(e)]);
     out.push({
       key: e.id, name: short(e.title, 32), value: summary(e, vals),
       answers: vals.length > 1 ? vals.map((v) => ({ label: e.labels[v] ?? String(v), remove: () => props.dash.toggle(e, v) })) : [],
-      clear: () => props.dash.setFilters(e, []),
+      clear: () => props.dash.clear(e),
     });
   }
   const t = props.dash.theme;

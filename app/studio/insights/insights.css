@@ -89,7 +89,6 @@ button.fpbody { cursor: pointer; }
 .card h3 { font: 600 16px/1.3 var(--sans); margin: 0; }
 .card .sub, .card .base { font-size: 13px; color: var(--muted); margin: 0; }
 .card .base { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
-.checkfail { margin: 6px 0 0; padding: 8px 10px; border-radius: 10px; background: #f8e7e7; color: var(--burgundy); font-size: 13px; font-weight: 600; }
 .cardtools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .cardtools:not(:has(> :not([hidden]))) { display: none; }
 .cardtools .reset { margin: 0 0 0 auto; min-height: 36px; padding: 6px 12px; font-size: 13px; color: var(--burgundy); border-color: var(--burgundy); }
@@ -117,7 +116,6 @@ button.fpbody { cursor: pointer; }
 .viewseg button:not([aria-pressed=true]):hover { background: rgba(255, 255, 255, .6); }
 .viewtable { font-size: 14px; }
 .piebox { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; }
-.piebox .piechart { flex: 0 0 auto; }
 .pielegend { list-style: none; margin: 0; padding: 0; flex: 1 1 220px; display: grid; gap: 2px; }
 .pieitem { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto 3.5em; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 4px 6px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: 14px var(--sans); text-align: left; cursor: pointer; }
 .pieitem:hover { background: var(--shade); }
@@ -126,8 +124,6 @@ button.fpbody { cursor: pointer; }
 .pieitem .pn { color: var(--muted); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
 .pieitem[aria-pressed=true] { background: var(--shade); box-shadow: inset 3px 0 0 var(--viz-sel, var(--burgundy)); }
 .pieitem.off { opacity: .45; }
-.dc-chart g.pie-slice path { stroke: var(--white); stroke-width: 2px; cursor: pointer; }
-.dc-chart g.pie-slice.deselected path { fill: #e5e4de; }
 .bento > .t-map { display: flex; flex-direction: column; }
 .t-map > .cardbody { flex: 1 1 auto; display: flex; flex-direction: column; }
 .t-map .chart.map { flex: 1 1 auto; min-height: 340px; }
@@ -142,19 +138,41 @@ button.fpbody { cursor: pointer; }
 .quotes .who { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
 .quotes.small li { padding: 4px 0; font-size: 14px; }
 
-/* dc.js marks: thin bars, rounded ends, recessive axes; burgundy marks the selected answer */
-.dc-chart g.row rect { fill: var(--viz-soft, #cfdfd2); rx: 4px; cursor: pointer; }
-.dc-chart g.row rect:hover { fill: color-mix(in srgb, var(--viz-soft, #cfdfd2) 80%, var(--viz-main, #1b4e21)); }
-.dc-chart g.row rect.selected { fill: var(--viz-sel, var(--burgundy)); }
-.dc-chart g.row rect.deselected { fill: #e5e4de; }
-.dc-chart g.row text { fill: var(--ink); font: 14px var(--sans); pointer-events: none; }
-.dc-chart g.row rect.selected + text { fill: var(--white); }
-.dc-chart rect.bar { fill: var(--viz-main, var(--forest-hover)); rx: 3px; cursor: pointer; }
-.dc-chart rect.bar:hover { fill-opacity: .75; }
-.dc-chart rect.bar.deselected { fill: #e5e4de; }
-.dc-chart rect.bar.selected { fill: var(--viz-sel, var(--burgundy)); }
-.dc-chart .axis path, .dc-chart .axis line { stroke: var(--line); fill: none; }
-.dc-chart .axis text { font: 12px var(--sans); fill: var(--muted); }
+/* Chart marks. Every view picks answers the same way: picked marks are highlighted, the rest dimmed. */
+.pickable { cursor: pointer; }
+.pickable:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
+.hbars { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.hbar { display: grid; grid-template-columns: minmax(0, 1fr) 3.2em; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--ink); font: 14px var(--sans); text-align: left; }
+.htrack { position: relative; display: block; height: 30px; border-radius: 6px; background: var(--shade); overflow: hidden; }
+.hfill { position: absolute; inset: 0 auto 0 0; background: var(--viz-soft, #cfdfd2); border-radius: 6px; transition: width .2s; }
+.hlab { position: absolute; inset: 0 8px; display: flex; align-items: center; white-space: nowrap; overflow: hidden; }
+.hpct { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.hbar:hover .hfill { background: color-mix(in srgb, var(--viz-soft, #cfdfd2) 75%, var(--viz-main, #1b4e21)); }
+.hbar.on .htrack { box-shadow: inset 0 0 0 2px var(--viz-sel, var(--burgundy)); }
+.hbar.on .hfill { background: color-mix(in srgb, var(--viz-sel, var(--burgundy)) 35%, var(--white)); }
+.hbar.on .hlab { font-weight: 600; }
+.hbar.off .hfill { background: #e5e4de; }
+.hbar.off .hlab, .hbar.off .hpct { color: var(--muted); }
+.cols { display: grid; grid-template-columns: 34px minmax(0, 1fr); grid-template-rows: 180px auto; column-gap: 6px; }
+.cy { position: relative; font: 12px var(--sans); color: var(--muted); }
+.cy span { position: absolute; right: 0; transform: translateY(50%); font-variant-numeric: tabular-nums; }
+.cplot { position: relative; display: flex; align-items: stretch; gap: 2px; border-bottom: 1px solid var(--line); }
+.cgrid { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--shade); pointer-events: none; }
+.col { position: relative; flex: 1 1 0; min-width: 0; display: flex; align-items: flex-end; padding: 0; border: 0; background: none; border-radius: 3px 3px 0 0; }
+.col:hover { background: var(--shade); }
+.colbar { display: block; width: 100%; min-height: 0; background: var(--viz-main, var(--forest-hover)); border-radius: 3px 3px 0 0; transition: height .2s; }
+.col.on .colbar { background: var(--viz-sel, var(--burgundy)); }
+.col.off .colbar { background: #d9d8d1; }
+.cx { grid-column: 2; display: flex; gap: 2px; font: 12px var(--sans); color: var(--muted); padding-top: 4px; }
+.cx span { flex: 1 1 0; min-width: 0; text-align: center; white-space: nowrap; overflow: visible; }
+svg.pie { flex: 0 0 auto; }
+.pie .slice { stroke: var(--white); stroke-width: 2px; cursor: pointer; }
+.pie .slice.off { fill: #e5e4de; }
+.pie .slice:hover { opacity: .85; }
+.stackseg.on { box-shadow: inset 0 0 0 3px var(--viz-sel, var(--burgundy)); }
+.grouprow.off .gbar { background: #d9d8d1; }
+.plaintable tr.on td { background: var(--shade); font-weight: 600; }
+.plaintable tr.off td { color: var(--muted); }
 
 @media (max-width: 1000px) {
   .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }

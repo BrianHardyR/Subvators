@@ -48,7 +48,7 @@ const model = computed(() => {
       }),
     }));
   }
-  const total = props.dash.size, ownFilter = props.entry.filters.length > 0;
+  const total = props.dash.size, ownFilter = props.dash.selected(props.entry).length > 0;
   const who = recs.length < total || ownFilter
     ? `${recs.length < total ? `${recs.length} of ${total} respondents match your filters` : `All ${total} respondents`}${ownFilter ? ". This question's own filter isn't applied here, so every answer still shows" : ""}.`
     : "";

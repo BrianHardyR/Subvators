@@ -3,8 +3,8 @@
 // plain views: they read counts from here and change filters through here, nothing else.
 import { dayLabel, daysBetween, localDay } from "./dates.js";
 import { shallowRef } from "vue";
-import type { FormDefinition, Question } from "@shared/form.js";
-import type { InsightsData, ResponseRow } from "@shared/api/insights.js";
+import type { FormDefinition, Question } from "../../../shared/form.js";
+import type { InsightsData, ResponseRow } from "../../../shared/api/insights.js";
 import { AREA, Filters, THEME, tally, type Area, type Count, type Saved, type Theme } from "./filters.js";
 import { answerLabels, answerOrder, keepsOrder, tr, type Key } from "./labels.js";
 import { bins } from "./scale.js";

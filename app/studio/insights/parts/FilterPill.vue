@@ -25,9 +25,12 @@ async function show(): Promise<void> {
   const nav = document.querySelector(".tabbar"), limit = innerHeight - (nav && getComputedStyle(nav).position === "fixed" ? nav.getBoundingClientRect().height + 16 : 12);
   if (r.bottom > limit && me.top - r.height - 6 > 8) up.value = true;
 }
-function hide(focusBody = false): void { open.value = false; if (focusBody) body.value?.focus({ preventScroll: true }); }
+function hide(focusBody = false): void { open.value = false; pinned = false; if (focusBody) body.value?.focus({ preventScroll: true }); }
+// A click keeps the list open (hovering may already have opened it); a second click closes it.
+let pinned = false;
+function press(): void { if (pinned) hide(true); else { pinned = true; void show(); } }
 function enter(): void { if (!hoverable) return; clearTimeout(timer); void show(); }
-function leave(): void { if (!hoverable) return; clearTimeout(timer); timer = setTimeout(() => { if (!root.value?.contains(document.activeElement)) hide(); }, 180); }
+function leave(): void { if (!hoverable) return; clearTimeout(timer); timer = setTimeout(() => { if (!pinned && !root.value?.contains(document.activeElement)) hide(); }, 180); }
 const outside = (e: MouseEvent): void => { if (open.value && !root.value?.contains(e.target as Node)) hide(); };
 const esc = (e: KeyboardEvent): void => { if (open.value && e.key === "Escape") hide(true); };
 onMounted(() => { document.addEventListener("click", outside); document.addEventListener("keydown", esc); });
@@ -38,7 +41,7 @@ const label = (): string => props.name + (props.value ? `: ${props.value}` : "")
 <template>
   <span ref="root" class="fpill" :class="{ many: answers.length > 1 }" @mouseenter="enter" @mouseleave="leave">
     <button v-if="answers.length > 1" ref="body" type="button" class="fpbody" aria-haspopup="dialog" :aria-expanded="open" :title="name"
-      :aria-label="`${label()}. ${answers.length} answers; open to remove one`" @click="open ? hide(true) : show()">
+      :aria-label="`${label()}. ${answers.length} answers; open to remove one`" @click="press">
       <span class="fpq">{{ name }}</span><span v-if="value" class="fpv">{{ value }}</span>
     </button>
     <span v-else class="fpbody" :title="name"><span class="fpq">{{ name }}</span><span v-if="value" class="fpv">{{ value }}</span></span>
