@@ -49,16 +49,16 @@ const sections = computed(() => {
   if (!d) return [];
   const n = d.responses.length, qs = d.definition.questions.filter((q) => q.type !== "consent").length;
   return [
-    { name: "insights-collection", title: "The collection", sub: "When, where and by whom, and which links" },
-    { name: "insights-questions", title: "Questions", sub: `${plural(qs, "question", "questions")}, each with its chart` },
-    { name: "insights-analysis", title: "Analysis", sub: "What's related, and models" },
-    { name: "insights-download", title: "Download", sub: n ? `${plural(n, "interview", "interviews")} as a spreadsheet` : "No answers yet" },
+    { name: "insights-collection", icon: "pin" as const, title: "The collection", sub: "When, where and by whom, and which links" },
+    { name: "insights-questions", icon: "quote" as const, title: "Questions", sub: `${plural(qs, "question", "questions")}, each with its chart` },
+    { name: "insights-analysis", icon: "spark" as const, title: "Analysis", sub: "What's related, and models" },
+    { name: "insights-download", icon: "download" as const, title: "Download", sub: n ? `${plural(n, "interview", "interviews")} as a spreadsheet` : "No answers yet" },
   ];
 });
 </script>
 
 <template>
-  <section v-if="D" class="panel" aria-labelledby="h-progress">
+  <section v-if="D" class="panel" aria-labelledby="h-progress" data-tour="ins-progress">
     <h2 id="h-progress">Fieldwork progress</h2>
     <p v-if="filtered" class="muted">Progress counts every answer. Your filters still apply in the other sections.</p>
     <div class="stats">
@@ -85,7 +85,7 @@ const sections = computed(() => {
   <section v-if="D && !D.responses.length" class="panel"><h2>No answers yet</h2><p class="lead">Charts appear here as interviews are sent.</p></section>
   <div class="inslist">
     <SectionList heading="Sections">
-      <ListRow v-for="s in sections" :key="s.name" :title="s.title" :sub="s.sub" :to="{ name: s.name, params: { form: route.params.form }, query: route.query }" />
+      <ListRow v-for="s in sections" :key="s.name" :title="s.title" :icon="s.icon" :sub="s.sub" :to="{ name: s.name, params: { form: route.params.form }, query: route.query }" />
     </SectionList>
   </div>
 </template>

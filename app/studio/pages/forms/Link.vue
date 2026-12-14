@@ -73,20 +73,20 @@ async function toggle(): Promise<void> {
   <QueryState :loading="links.isPending.value" :error="links.error.value" label="Loading the link…" @retry="links.refetch()">
     <p v-if="missing" class="hint empty">This link wasn't found.</p>
     <template v-else>
-      <PageIntro :title="name" :lead="[numbers ? linkNumbers(numbers) : '', link ? `made ${ago(link.created)}` : ''].filter(Boolean).join(' · ')" guide="links">
+      <PageIntro :title="name" :lead="[numbers ? linkNumbers(numbers) : '', link ? `made ${ago(link.created)}` : ''].filter(Boolean).join(' · ')" tour="link">
         <span v-if="link && !link.active" class="tag off">Stopped: its answers count under the main link</span>
       </PageIntro>
       <!-- eslint-disable-next-line vue/no-v-html -- the QR is drawn from the link address, which is escaped -->
       <div class="qr" v-html="qr" />
       <p class="url">{{ url.replace(/^https?:\/\//, "") }}</p>
-      <div class="actions-row center">
+      <div class="actions-row center" data-tour="link-actions">
         <button class="button" type="button" @click="share">Share or save the QR…</button>
         <button class="button outline" type="button" @click="copy">{{ copied ? "Copied" : "Copy link" }}</button>
       </div>
       <ErrorLine :error="problem" />
-      <SectionList v-if="link && !link.personal" heading="Manage">
-        <ListRow title="Rename" :sub="busy === 'rename' ? 'Renaming…' : 'The name the dashboard shows'" @click="rename" />
-        <ListRow :title="link.active ? 'Stop this link' : 'Restart this link'" :sub="busy === 'toggle' ? 'Saving…' : link.active ? 'It still opens the form; its answers then count under the main link' : 'Its answers count under its own name again'" @click="toggle" />
+      <SectionList v-if="link && !link.personal" heading="Manage" data-tour="link-manage">
+        <ListRow title="Rename" icon="edit" :sub="busy === 'rename' ? 'Renaming…' : 'The name the dashboard shows'" @click="rename" />
+        <ListRow :title="link.active ? 'Stop this link' : 'Restart this link'" :icon="link.active ? 'stop' : 'play'" :sub="busy === 'toggle' ? 'Saving…' : link.active ? 'It still opens the form; its answers then count under the main link' : 'Its answers count under its own name again'" @click="toggle" />
       </SectionList>
       <p v-else-if="link?.personal" class="hint">A personal link is made for whoever shares it, and keeps their name.</p>
     </template>

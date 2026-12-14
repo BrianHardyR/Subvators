@@ -16,9 +16,18 @@ added, it goes into an existing section or gets a section of its own here first.
 3. **One job per page.** Lists open items; items open their own page. Adding something
    (a member, an enumerator, a link) opens its own page or sheet, not a form at the bottom
    of a list.
-4. **Lists show what matters at a glance.** Each row: name, one line of status, and a
-   chevron. Actions on an item live on the item's page, except one obvious quick action
-   per row at most (for example Share on a link).
+4. **Lists show what matters at a glance.** Each row (`ListRow`): an icon, name, one line of
+   status, and a chevron. The icon sits in the same 40px soft rounded tile everywhere (`.ic`)
+   and is decorative (`aria-hidden`; the row's name is what screen readers say). Each kind of
+   thing keeps one icon across Studio (rows, Home, search): a form shows who answers it
+   (sheet: self-completed; people: interviewer-led or both), Enumerators a phone, Members
+   people, You a person, Web settings a globe, Enquiries a letter, Privacy notice a shield,
+   Connections a plug, Your data a database, Help a question mark, a guide a book, Links a
+   chain, Insights a chart. The tile is tinted to say something at a glance: forest for
+   live (a live form, a form with answers, an active link), gold for not yet looked at (an
+   unread enquiry), red for late or destructive. Setting rows (`SwitchRow`) have no icon:
+   the switch is the thing to look at. Actions on an item live on the item's page, except
+   one obvious quick action per row at most (for example Share on a link).
 5. **Scopes decide what is shown.** Each person has scopes (`shared/scopes.ts`: forms,
    results, enumerators, website, enquiries, enquiries.manage, team; admins have all of
    them, members start with forms, results and enumerators). Tabs, sections and buttons
@@ -28,11 +37,20 @@ added, it goes into an existing section or gets a section of its own here first.
    Each page names its scope in its route (`meta.scope`); opening a page's address
    without it shows "You don't have access to this", saying what the page is part of and
    who can switch it on. Nothing is shown greyed out without saying why.
-6. **How-to guides live where the job is.** Every section page starts with one plain
-   sentence saying what it is for, and a "How this works" link that opens that section's
-   guide. All guides are also listed together under Team › Help. Guides are written once
-   (one file per guide) and shown in both places. The step-by-step tour is kept only for
-   a person's first visit to Home and to the form editor, and can be replayed from Help.
+6. **Help lives where the job is, and never moves you away from it.** Every section page
+   starts with one plain sentence saying what it is for, and a "How this works" link
+   (`HowLink`, in `PageIntro`) that starts that page's tour in place: a card that points at
+   the page's real parts one at a time (a gold ring), with Back, Next and Done. The page
+   stays as it was underneath (no overlay, it still scrolls, typed text is untouched), and
+   closing the tour (Done, Skip, Esc) puts the scroll position and focus back. Tapping the
+   page ends the tour and does what was tapped. Steps whose part isn't on screen (hidden by
+   scope, an empty list, another section) are skipped. Focus stays in the card while it is
+   open; its buttons are at least 44px; it doesn't animate with reduced motion. Tours are
+   defined once per page in `app/studio/help/tours.ts`, pointing at `data-tour` marks in
+   the page. The written guides (one file per guide) are all listed under Team › Help for
+   reading in one place, and a tour's last step offers "Read the full guide", which opens
+   it with a way back to the page. Home, New form and the editor also start their tour by
+   themselves on a person's first visit (once per browser); Help and You can replay those.
 7. **Same parts everywhere.** Page header (back, title, one main action), section list,
    item list, item page, switch row for a setting that is on or off, sheet for short
    confirmations, and the same busy, empty and error states. New screens use these parts; they don't invent their own.
@@ -108,7 +126,7 @@ Every page here needs the `results` scope.
 | Enquiries dashboard | `/team/enquiries/dashboard` | `enquiries` | Totals, conversion, average time to first reply, overdue follow-ups; charts by stage, kind, source and month (the Insights chart views); spam turned away in the last 30 days, by reason |
 | Connections | `/team/connections` | everyone | Database, AI help, search status |
 | Your data | `/team/data` | `team` (admins) | Backup download, database warning |
-| Help | `/team/help`, `/team/help/:guide` | everyone | Every how-to guide; replay the tours |
+| Help | `/team/help`, `/team/help/:guide` | everyone | Every how-to guide to read in one place (a guide opened from a tour has a way back to that page, `?from=`); replay the first-visit tours |
 
 The Team page groups its sections: You; People (Members, Enumerators); Website (Web settings
 with `website`, Enquiries with `enquiries`; the group shows with either); Setup (Privacy notice, Connections, Your data);
@@ -124,26 +142,36 @@ Answers waiting to send (with Send now), and Sign out this phone. Its guides (fo
 screens they belong to. It works offline after the first visit with signal: interviews
 wait on the phone and send themselves, and the start screen shows how many are waiting.
 
-## 3. How-to guides
+## 3. Tours and how-to guides
 
-Guides are short (a title, when you'd use it, 3-6 steps). One file per guide in
-`app/studio/help/`; the section page links to it and Team › Help lists them all.
+Each "How this works" starts a tour of its page (`app/studio/help/tours.ts`); its last step
+offers the written guide. Guides are short (a title, when you'd use it, 3-9 steps), one file
+per guide in `app/studio/help/`, all listed under Team › Help.
 
-| Guide | Shown on |
-|---|---|
-| Making your first form | Forms, New form |
-| Writing good questions | Edit form |
-| Publishing and closing a survey | Publishing |
-| Respondents, enumerators or both | Edit form (details) |
-| Tracking where a form is shared | Links |
-| Running a field team | Team › Enumerators, form › Enumerators |
-| Giving an enumerator their code | Enumerator page |
-| Adding team members | Team › Members |
-| Reading the dashboard | Insights |
-| Testing a form with made-up answers | Test answers |
-| What respondents are told (privacy) | Privacy notice |
-| Changing the website's buttons and links | Web settings |
-| Setting up the website's contact form | Web settings |
-| Working on enquiries from the website | Enquiries, Enquiry, Enquiries dashboard |
-| Keeping a backup | Your data |
-| First-time setup (breakglass) | Sign-in screen |
+| Page | Tour | Guide offered |
+|---|---|---|
+| Home | `home` (first visit only; replay from Help or You) | none |
+| Forms | `forms` | Making your first form |
+| New form | `new-form` (also on first visit) | Making your first form |
+| Form page | `form` | Making your first form |
+| Edit form | `editor` (also on first visit) | Writing questions and answers |
+| New form, Edit form › Who fills it in ("How who answers works") | `who-answers` | Who fills in a form |
+| Publishing | `publishing` | Publishing, closing and deleting a form |
+| Links, Link, New link | `links`, `link`, `new-link` | Tracked links |
+| form › Enumerators, Assign | `form-enumerators`, `assign` | Running a field team |
+| Test answers | `test-answers` | Trying Insights with test answers |
+| Insights | `insights` | Reading the dashboard |
+| Dashboard (every section; steps follow the section on screen) | `dashboard` | Reading the dashboard |
+| Team › You | `you` | Your account and signing out |
+| Members, Member (scopes), Add member | `members`, `member`, `new-member` | Adding team members |
+| Enumerators, Add enumerator | `enumerators`, `new-enumerator` | Running a field team |
+| Enumerator | `enumerator` | Giving an enumerator their code |
+| Privacy notice | `privacy` | What respondents are told |
+| Your data | `data` | Keeping a backup |
+| Connections | `connections` | Checking Studio's connections |
+| Web settings | `web-settings` | Changing the website's buttons and links |
+| Web settings › Contact form | `contact-form` | Setting up the website's contact form |
+| Enquiries, Enquiry, Enquiries dashboard | `enquiries`, `enquiry`, `enquiries-dashboard` | Working on enquiries from the website |
+
+Guides with no page tour, read under Help: Setting up Studio for the first time (breakglass)
+and Seeing the tours again.

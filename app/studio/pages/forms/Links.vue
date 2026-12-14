@@ -18,14 +18,14 @@ usePage(() => ({
 </script>
 
 <template>
-  <PageIntro title="Links" lead="A link for each place you share the form, to see where answers come from. Opens count each phone once, and no one is identified." guide="links" />
+  <PageIntro title="Links" lead="A link for each place you share the form, to see where answers come from. Opens count each phone once, and no one is identified." tour="links" />
   <QueryState :loading="links.isPending.value" :error="links.error.value" label="Loading links…" @retry="links.refetch()">
     <template v-if="links.data.value">
-      <SectionList>
-        <ListRow title="Main link" :sub="`${linkNumbers(links.data.value.main)} · answers through no tracked link`" :to="{ name: 'form-link', params: { form: id, link: MAIN } }" />
+      <SectionList data-tour="links-main">
+        <ListRow title="Main link" icon="link" :sub="`${linkNumbers(links.data.value.main)} · answers through no tracked link`" :to="{ name: 'form-link', params: { form: id, link: MAIN } }" />
       </SectionList>
-      <SectionList v-if="links.data.value.links.length" heading="Tracked links">
-        <ListRow v-for="l in links.data.value.links" :key="l.id" :title="l.name" :sub="linkNumbers(l)"
+      <SectionList v-if="links.data.value.links.length" heading="Tracked links" data-tour="links-tracked">
+        <ListRow v-for="l in links.data.value.links" :key="l.id" :title="l.name" icon="link" :tone="l.active ? 'forest' : undefined" :sub="linkNumbers(l)"
           :tag="l.active ? undefined : 'Stopped'" :tag-off="!l.active" :to="{ name: 'form-link', params: { form: id, link: l.id } }" />
       </SectionList>
       <p v-else class="hint">{{ live ? "No tracked links yet. Choose New link and name it after the place you'll share it, such as a radio station or a WhatsApp group." : "Links can be made while the form is live." }}</p>

@@ -84,7 +84,7 @@ onUnmounted(() => document.body.classList.remove("wide"));
 <template>
   <QueryState :loading="!dash && data.isPending.value" :error="dash ? null : data.error.value" label="Loading the dashboard…" :rows="5" @retry="data.refetch()">
     <div v-if="dash && D" class="ins" :class="{ reloading }" :aria-busy="reloading">
-      <PageIntro :title="title" :lead="`${MODE_WORDS[D.form.mode] ?? ''} · /s/${D.form.id}${D.form.status === 'published' ? '' : ' · not published yet'}`" guide="dashboard" />
+      <PageIntro :title="title" :lead="`${MODE_WORDS[D.form.mode] ?? ''} · /s/${D.form.id}${D.form.status === 'published' ? '' : ' · not published yet'}`" tour="dashboard" />
       <!-- One row of controls: Live/Test, version, colours. Option text stays short so all three fit a phone. -->
       <div class="controls">
         <div class="dataseg" role="group" aria-label="Which answers">

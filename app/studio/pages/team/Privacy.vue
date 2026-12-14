@@ -68,7 +68,7 @@ usePage(() => ({ title: "Privacy notice", back: { to: { name: "team" }, label: "
 </script>
 
 <template>
-  <PageIntro title="Privacy notice" lead="Every form shows this before the first question, so respondents know who holds their answers and how to ask about them." guide="privacy" />
+  <PageIntro title="Privacy notice" lead="Every form shows this before the first question, so respondents know who holds their answers and how to ask about them." tour="privacy" />
   <QueryState :loading="reply.isPending.value" :error="reply.error.value" label="Loading the privacy notice…" @retry="reply.refetch()">
     <form class="privacy" novalidate @submit.prevent="submit()">
       <div class="panel fields">

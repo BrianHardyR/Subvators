@@ -3,7 +3,7 @@
 // start from the sample, or start blank. New forms started on this device and not saved are listed
 // first, to continue or discard.
 import { computed, nextTick, onMounted, ref, useId } from "vue";
-import { RouterLink, useRoute, useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import type { FormDefinition, Mode } from "@shared/form.js";
 import type { AiDraftReply } from "@shared/api/ai.js";
 import type { FormsList } from "@shared/api/forms.js";
@@ -11,10 +11,11 @@ import { getJson, postJson } from "@/lib/api.js";
 import { keys, queryClient } from "@/lib/query.js";
 import { confirmDialog } from "@/lib/dialog.js";
 import { when } from "@/lib/format.js";
-import { runTour } from "@/lib/tour.js";
 import ErrorLine from "@/studio/components/ErrorLine.vue";
+import HowLink from "@/studio/components/HowLink.vue";
 import PageIntro from "@/studio/components/PageIntro.vue";
 import { usePage } from "@/studio/page.js";
+import { useTour } from "@/studio/help/tours.js";
 import BusyButton from "@/studio/editor/BusyButton.vue";
 import { MODE_CHOICES } from "@/studio/editor/constants.js";
 import { forget, keptList, type Kept } from "@/studio/editor/keep.js";
@@ -23,6 +24,7 @@ import { handOff, type Handoff } from "@/studio/editor/state.js";
 
 usePage({ title: "New form", back: { to: { name: "forms" }, label: "Forms" } });
 const router = useRouter();
+const startTour = useTour();
 const route = useRoute();
 const ids = { id: useId(), mode: useId(), brief: useId(), pdf: useId() };
 
@@ -135,18 +137,13 @@ onMounted(async () => {
   idBox.value?.focus();
   // "Draft with AI" from Home: bring the brief into view; the link name still comes first.
   if ("ai" in route.query) document.getElementById(ids.brief)?.closest(".panel, section, .field")?.scrollIntoView({ block: "center" });
-  runTour("new-form", [
-    { target: () => idBox.value?.closest(".field") ?? null, title: "Name the link", text: "A short name like “radio-listeners-2027”. It becomes the end of the form's web address, so it can't be changed later." },
-    { target: () => document.getElementById(ids.mode)?.closest(".field") ?? null, title: "Who fills it in", text: "Interviewer-led forms are read out by enumerators who sign in with a code. Self-completed forms are filled in by people on their own phones. Both: anyone with the link can answer, and enumerators can sign in with a code to interview people." },
-    { target: () => document.getElementById(ids.brief)?.closest(".field") ?? null, title: "Let AI do the first draft", text: "Describe the survey or paste your questionnaire. AI drafts the questions and leaves short comments where it made a choice. You check and edit everything before anyone sees it." },
-    { target: ".newform .starts", title: "Or start blank", text: "Prefer to write it yourself? Start blank and add questions one by one, or start from the sample to see a finished form." },
-  ], { label: "New form guide" });
+  startTour("new-form");
 });
 </script>
 
 <template>
   <div class="newform">
-    <PageIntro title="New form" lead="Name the link and say who fills it in. Then let AI draft the questions, or write them yourself." guide="first-form" />
+    <PageIntro title="New form" lead="Name the link and say who fills it in. Then let AI draft the questions, or write them yourself." tour="new-form" />
 
     <section v-if="unsaved.length" class="panel resume">
       <h2>{{ unsaved.length === 1 ? "Unsaved form on this device" : "Unsaved forms on this device" }}</h2>
@@ -164,24 +161,24 @@ onMounted(async () => {
 
     <section class="panel">
       <h2>The form</h2>
-      <div class="field">
+      <div class="field" data-tour="link-name">
         <label :for="ids.id">Link name</label>
         <p class="hint">Short and can't be changed later. It becomes the end of the form's web address.</p>
         <input :id="ids.id" ref="idBox" v-model="id" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="e.g. ref-fmkk-2027">
       </div>
-      <div class="field">
+      <div class="field" data-tour="mode">
         <label :for="ids.mode">Who fills it in</label>
         <select :id="ids.mode" v-model="mode" :aria-describedby="`${ids.mode}-hint`">
           <option v-for="m in MODE_CHOICES" :key="m.value" :value="m.value">{{ m.short }}</option>
         </select>
         <p :id="`${ids.mode}-hint`" class="hint">{{ modeHint }}</p>
-        <RouterLink class="how" :to="{ name: 'guide', params: { guide: 'who-answers' } }">How who answers works</RouterLink>
+        <HowLink tour="who-answers" label="How who answers works" />
       </div>
     </section>
 
     <section class="panel">
       <h2>Draft it with AI</h2>
-      <div class="field">
+      <div class="field" data-tour="brief">
         <label :for="ids.brief">What is the survey?</label>
         <p class="hint">A short description, or the full questionnaire pasted in. AI keeps existing questions and flags problems rather than rewriting them.</p>
         <textarea :id="ids.brief" v-model="brief" rows="8" placeholder="Describe the survey, or paste the questionnaire text here." />
@@ -194,7 +191,7 @@ onMounted(async () => {
       <BusyButton class="button" :busy="busy === 'draft'" :disabled="busy !== ''" label="Draft the form with AI" busy-label="Drafting… this takes about a minute" @click="draft" />
     </section>
 
-    <section class="panel starts">
+    <section class="panel starts" data-tour="starts">
       <h2>Or write it yourself</h2>
       <p class="hint">Start blank and add questions one by one, or start from the sample listener survey (interviewer-led) and change it.</p>
       <ErrorLine v-if="from !== 'draft'" :error="error" />

@@ -46,10 +46,10 @@ async function clear(): Promise<void> {
 </script>
 
 <template>
-  <PageIntro title="Test answers" lead="See how Insights will look before real answers come in. Test answers are made up, marked as tests, and kept apart from real ones." guide="test-answers" />
+  <PageIntro title="Test answers" lead="See how Insights will look before real answers come in. Test answers are made up, marked as tests, and kept apart from real ones." tour="test-answers" />
   <div class="actions-row">
-    <button class="button" type="button" :disabled="Boolean(busy)" @click="add">{{ busy === "add" ? "Adding…" : "Add 300 test answers" }}</button>
-    <button class="button outline danger" type="button" :disabled="Boolean(busy)" @click="clear">{{ busy === "clear" ? "Removing…" : "Remove all test answers" }}</button>
+    <button class="button" type="button" data-tour="test-add" :disabled="Boolean(busy)" @click="add">{{ busy === "add" ? "Adding…" : "Add 300 test answers" }}</button>
+    <button class="button outline danger" type="button" data-tour="test-remove" :disabled="Boolean(busy)" @click="clear">{{ busy === "clear" ? "Removing…" : "Remove all test answers" }}</button>
   </div>
   <p v-if="done" class="hint" role="status">{{ done }}</p>
   <ErrorLine :error="problem" />

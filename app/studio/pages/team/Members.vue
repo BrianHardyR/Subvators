@@ -22,12 +22,12 @@ function line(m: Member, you: string): string {
 </script>
 
 <template>
-  <PageIntro title="Members" lead="People who sign in to Studio to make forms and read results." guide="members" />
+  <PageIntro title="Members" lead="People who sign in to Studio to make forms and read results." tour="members" />
   <QueryState :loading="team.isPending.value" :error="team.error.value" label="Loading the team…" @retry="team.refetch()">
-    <SectionList v-if="team.data.value">
+    <SectionList v-if="team.data.value" data-tour="members-list">
       <ListRow
         v-for="m in team.data.value.members" :key="m.email"
-        :title="m.name" :sub="line(m, team.data.value.you)"
+        :title="m.name" icon="person" :sub="line(m, team.data.value.you)"
         :to="{ name: 'member', params: { email: m.email } }"
         :tag="m.disabled ? 'Disabled' : undefined" :tag-off="m.disabled"
       />

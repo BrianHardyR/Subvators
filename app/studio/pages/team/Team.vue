@@ -53,22 +53,22 @@ const privacyLine = computed(() => {
 <template>
   <PageIntro title="Team" lead="You, the people you work with, and how Studio is set up." />
   <SectionList>
-    <ListRow title="You" :sub="me.data.value ? `${me.data.value.name} · ${roleName(me.data.value.role)}` : ''" :to="{ name: 'you' }" />
+    <ListRow title="You" icon="person" :sub="me.data.value ? `${me.data.value.name} · ${roleName(me.data.value.role)}` : ''" :to="{ name: 'you' }" />
   </SectionList>
   <SectionList v-if="admin || field" heading="People">
-    <ListRow v-if="admin" title="Members" :sub="memberLine" :to="{ name: 'members' }" />
-    <ListRow v-if="field" title="Enumerators" :sub="rosterLine" :to="{ name: 'enumerators' }" />
+    <ListRow v-if="admin" title="Members" icon="team" :sub="memberLine" :to="{ name: 'members' }" />
+    <ListRow v-if="field" title="Enumerators" icon="phone" :sub="rosterLine" :to="{ name: 'enumerators' }" />
   </SectionList>
   <SectionList v-if="web || enq" heading="Website">
-    <ListRow v-if="web" title="Web settings" sub="Buttons, contact email, links and the contact form" :to="{ name: 'web-settings' }" />
-    <ListRow v-if="enq" title="Enquiries" :sub="enquiryLine" :to="{ name: 'enquiries' }" />
+    <ListRow v-if="web" title="Web settings" icon="globe" sub="Buttons, contact email, links and the contact form" :to="{ name: 'web-settings' }" />
+    <ListRow v-if="enq" title="Enquiries" icon="mail" :sub="enquiryLine" :to="{ name: 'enquiries' }" />
   </SectionList>
   <SectionList heading="Setup">
-    <ListRow v-if="admin" title="Privacy notice" :sub="privacyLine" :to="{ name: 'privacy' }" />
-    <ListRow title="Connections" sub="Database, AI help and search" :to="{ name: 'connections' }" />
-    <ListRow v-if="admin" title="Your data" sub="What is stored, and a backup to download" :to="{ name: 'data' }" />
+    <ListRow v-if="admin" title="Privacy notice" icon="shield" :sub="privacyLine" :to="{ name: 'privacy' }" />
+    <ListRow title="Connections" icon="plug" sub="Database, AI help and search" :to="{ name: 'connections' }" />
+    <ListRow v-if="admin" title="Your data" icon="database" sub="What is stored, and a backup to download" :to="{ name: 'data' }" />
   </SectionList>
   <SectionList heading="Support">
-    <ListRow title="Help" sub="Every how-to guide in one place, and the tours to replay" :to="{ name: 'help' }" />
+    <ListRow title="Help" icon="help" sub="Every how-to guide in one place, and the tours to replay" :to="{ name: 'help' }" />
   </SectionList>
 </template>

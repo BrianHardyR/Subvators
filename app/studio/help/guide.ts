@@ -1,4 +1,5 @@
-// A how-to guide: written once, shown from "How this works" on its section and listed under Team › Help.
+// A how-to guide: written once, listed under Team › Help, and offered at the end of its page's "How this works" tour
+// (help/tours.ts).
 // One file per guide in this folder, named <id>.guide.ts.
 export type Guide = {
   /** Its address: /studio/team/help/<id>. */

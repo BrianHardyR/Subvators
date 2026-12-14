@@ -7,6 +7,7 @@ import App from "./App.vue";
 import { router } from "./router.js";
 import { currentUser } from "./session.js";
 import { queryClient } from "../lib/query.js";
+import { stopTour } from "../lib/tour.js";
 
 router.beforeEach(async (to) => {
   if (to.meta.open) return true;
@@ -31,5 +32,7 @@ router.onError((err: unknown, to) => {
   location.assign(href);
 });
 router.afterEach(() => { try { sessionStorage.removeItem("sv-reloaded"); } catch { /* nothing kept */ } });
+// A tour belongs to the page it points at: going to another page (the back button, say) ends it.
+router.afterEach((to, from) => { if (to.path !== from.path) stopTour(); });
 
 createApp(App).use(router).use(VueQueryPlugin, { queryClient }).mount("#app");

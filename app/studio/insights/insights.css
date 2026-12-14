@@ -48,7 +48,7 @@
 .filterbar .chips { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; order: 5; margin-top: 2px; }
 .filterbar .hint { order: 6; }
 /* Filter pills: one per question, answers stacked; a popover clears one answer at a time. */
-.fpill { position: relative; display: inline-flex; align-items: center; max-width: 100%; min-height: 36px; border: 1px solid var(--burgundy); border-radius: 99px; background: var(--white); font: 14px/1.2 var(--sans); }
+.fpill { position: relative; display: inline-flex; align-items: center; max-width: 100%; min-height: 44px; border: 1px solid var(--burgundy); border-radius: 99px; background: var(--white); font: 14px/1.2 var(--sans); }
 .fpbody { display: inline-flex; align-items: center; gap: 6px; min-width: 0; min-height: 34px; padding: 0 2px 0 12px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; border-radius: 99px 0 0 99px; }
 button.fpbody { cursor: pointer; }
 .fpill.many:hover, .fpill.many:has(.fpbody[aria-expanded="true"]) { background: var(--shade); }
@@ -66,7 +66,7 @@ button.fpbody { cursor: pointer; }
 .fpti { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: 12px; }
 .fptok:hover .fpti, .fptok:focus-visible .fpti { background: var(--burgundy); color: var(--white); }
 @media (max-width: 480px) { .fpq { max-width: 13ch; } }
-.button.small { min-height: 40px; margin-top: 0; padding: 8px 12px; font-size: 14px; }
+.button.small { min-height: 44px; margin-top: 0; padding: 8px 12px; font-size: 14px; }
 .button[disabled].outline { opacity: .4; cursor: default; }
 .filterbar .hint { flex-basis: 100%; }
 
@@ -91,8 +91,8 @@ button.fpbody { cursor: pointer; }
 .card .base { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 .cardtools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .cardtools:not(:has(> :not([hidden]))) { display: none; }
-.cardtools .reset { margin: 0 0 0 auto; min-height: 36px; padding: 6px 12px; font-size: 13px; color: var(--burgundy); border-color: var(--burgundy); }
-.cardtools .button.small { margin: 0; min-height: 36px; padding: 6px 12px; font-size: 13px; }
+.cardtools .reset { margin: 0 0 0 auto; min-height: 44px; padding: 6px 12px; font-size: 13px; color: var(--burgundy); border-color: var(--burgundy); }
+.cardtools .button.small { margin: 0; min-height: 44px; padding: 6px 12px; font-size: 13px; }
 .cardbody { min-width: 0; }
 /* Extras (breakdown, "Other" answers, AI themes) always sit below the figure, side by side when
    there is room, so the chart's width never changes when one appears. */
@@ -117,7 +117,7 @@ button.fpbody { cursor: pointer; }
 .viewtable { font-size: 14px; }
 .piebox { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; }
 .pielegend { list-style: none; margin: 0; padding: 0; flex: 1 1 220px; display: grid; gap: 2px; }
-.pieitem { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto 3.5em; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 4px 6px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: 14px var(--sans); text-align: left; cursor: pointer; }
+.pieitem { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto 3.5em; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 4px 6px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: 14px var(--sans); text-align: left; cursor: pointer; }
 .pieitem:hover { background: var(--shade); }
 .pieitem .sw { width: 14px; height: 14px; border-radius: 4px; }
 .pieitem .pv { font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -131,7 +131,7 @@ button.fpbody { cursor: pointer; }
 
 .chart.map { height: 340px; border-radius: var(--radius); overflow: hidden; z-index: 0; }
 .datatable, .others { margin-top: 6px; font-size: 14px; }
-.datatable summary, .others summary { cursor: pointer; color: var(--forest); font-weight: 600; min-height: 36px; display: flex; align-items: center; }
+.datatable summary, .others summary { cursor: pointer; color: var(--forest); font-weight: 600; min-height: 44px; display: flex; align-items: center; }
 .quotes { list-style: none; margin: 0; padding: 0; }
 .quotes li { padding: 10px 0; border-bottom: 1px solid var(--shade); }
 .quotes q { font: 500 16px/1.45 var(--serif); display: block; }
@@ -295,7 +295,7 @@ svg.pie { flex: 0 0 auto; }
 .tpick[aria-pressed=true] { background: var(--shade); box-shadow: inset 3px 0 0 var(--viz-sel, var(--burgundy)); }
 .themeinfo { margin: 8px 0 0; font-size: 13px; }
 .themetools { display: flex; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--shade); }
-.themetools .button.small { margin: 0; min-height: 36px; padding: 6px 12px; font-size: 13px; }
+.themetools .button.small { margin: 0; min-height: 44px; padding: 6px 12px; font-size: 13px; }
 .themerows .thead { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
 .themerows .thead span { font-variant-numeric: tabular-nums; font-weight: 600; }
 .ttrack { height: 8px; background: var(--shade); border-radius: 4px; overflow: hidden; margin: 4px 0; }

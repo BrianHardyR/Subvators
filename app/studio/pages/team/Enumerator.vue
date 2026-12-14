@@ -78,21 +78,21 @@ function share(formId: string, title: string): void {
 <template>
   <QueryState :loading="roster.isPending.value" :error="roster.error.value" label="Loading…" @retry="roster.refetch()">
     <template v-if="person">
-      <PageIntro :title="person.name" :lead="status" guide="enumerator-code" />
+      <PageIntro :title="person.name" :lead="status" tour="enumerator" />
       <ShownOnce
         v-if="code" title="New enumerator code" :who="person.name" :value="code"
         note="Shown only once. It works on every form they're assigned to. Give it to them in person or by phone; they enter it once on each phone."
         @done="code = null"
       />
-      <FormChecks v-model="picked" :forms="roster.data.value?.forms ?? []" heading="Forms they collect answers for" :disabled="!person.active" :busy="busyForm" @toggle="toggle" />
-      <SectionList v-if="person.active && assigned.length" heading="Form links to send them">
-        <ListRow v-for="f in assigned" :key="f.id" :title="f.title" :sub="`/s/${f.id}`" tag="Share" @click="share(f.id, f.title)" />
+      <FormChecks v-model="picked" data-tour="their-forms" :forms="roster.data.value?.forms ?? []" heading="Forms they collect answers for" :disabled="!person.active" :busy="busyForm" @toggle="toggle" />
+      <SectionList v-if="person.active && assigned.length" heading="Form links to send them" data-tour="their-links">
+        <ListRow v-for="f in assigned" :key="f.id" :title="f.title" icon="share" :sub="`/s/${f.id}`" tag="Share" @click="share(f.id, f.title)" />
       </SectionList>
-      <SectionList heading="Manage">
-        <ListRow title="Rename" :sub="person.name" @click="rename" />
-        <ListRow v-if="person.active" title="Make a new code" sub="If they forgot it or someone else learned it" @click="newCode" />
-        <ListRow v-if="person.active" title="Stop" sub="Their code stops working; answers already sent are kept" @click="setActive(false)" />
-        <ListRow v-else title="Restart" sub="Their code works again on their forms" @click="setActive(true)" />
+      <SectionList heading="Manage" data-tour="enumerator-manage">
+        <ListRow title="Rename" icon="edit" :sub="person.name" @click="rename" />
+        <ListRow v-if="person.active" title="Make a new code" icon="key" sub="If they forgot it or someone else learned it" @click="newCode" />
+        <ListRow v-if="person.active" title="Stop" icon="stop" sub="Their code stops working; answers already sent are kept" @click="setActive(false)" />
+        <ListRow v-else title="Restart" icon="play" sub="Their code works again on their forms" @click="setActive(true)" />
       </SectionList>
       <ErrorLine :error="change.error.value" />
     </template>

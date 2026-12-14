@@ -25,7 +25,7 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <PageIntro title="Add member" lead="They get a temporary password and choose their own when they first sign in." guide="members" />
+  <PageIntro title="Add member" lead="They get a temporary password and choose their own when they first sign in." tour="new-member" />
   <ShownOnce
     v-if="added" title="Temporary password" :who="added.name" :value="added.temporaryPassword"
     note="Shown only once. Give it to them in person or by phone. They must choose their own password when they first sign in."

@@ -67,17 +67,17 @@ const share = (): Promise<void> => openShare({
     <p class="hint">Lost codes can be replaced on Team › Enumerators.</p>
   </template>
   <template v-else>
-    <PageIntro title="Assign enumerators" :lead="can('enumerators') ? 'Pick people already on the team, or add someone new.' : 'Pick people already on the team.'" guide="field-team" />
+    <PageIntro title="Assign enumerators" :lead="can('enumerators') ? 'Pick people already on the team, or add someone new.' : 'Pick people already on the team.'" tour="assign" />
     <ErrorLine :error="problem" />
     <QueryState :loading="q.isPending.value" :error="q.error.value" label="Loading the team…" @retry="q.refetch()">
-      <form v-if="others.length" class="panel addform" @submit.prevent="assign">
+      <form v-if="others.length" class="panel addform" data-tour="assign-team" @submit.prevent="assign">
         <h2>From your team</h2>
         <label v-for="o in others" :key="o.id" class="pick"><input v-model="picked" type="checkbox" :value="o.id" /> {{ o.name }}</label>
         <button class="button" type="submit" :disabled="busy || !picked.length">{{ busy && picked.length ? "Assigning…" : picked.length ? `Assign ${picked.length}` : "Assign" }}</button>
       </form>
       <p v-else class="hint">Everyone on the team is already on this form.</p>
     </QueryState>
-    <form v-if="can('enumerators')" class="panel addform" @submit.prevent="addNew">
+    <form v-if="can('enumerators')" class="panel addform" data-tour="assign-new" @submit.prevent="addNew">
       <h2>Someone new</h2>
       <label :for="nameId">Their name</label>
       <input :id="nameId" v-model="name" type="text" maxlength="80" autocomplete="off" placeholder="e.g. Grace A.">

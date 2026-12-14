@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// One how-to guide: when you'd use it, and its steps.
+// One how-to guide: when you'd use it, and its steps. Opened from a tour's "Read the full guide", its back link
+// returns to that page (?from=); opened from Help, it goes back to Help.
 import { computed } from "vue";
 import { RouterLink, useRoute } from "vue-router";
 import PageIntro from "@/studio/components/PageIntro.vue";
@@ -8,7 +9,8 @@ import { guideById } from "@/studio/help/guide.js";
 
 const route = useRoute();
 const guide = computed(() => guideById(String(route.params.guide ?? "")));
-usePage(() => ({ title: guide.value?.title ?? "Guide", back: { to: { name: "help" }, label: "Help" } }));
+const from = computed(() => { const f = route.query.from; return typeof f === "string" && f.startsWith("/") && !f.startsWith("//") ? f : null; });
+usePage(() => ({ title: guide.value?.title ?? "Guide", back: from.value ? { to: from.value, label: "Back" } : { to: { name: "help" }, label: "Help" } }));
 </script>
 
 <template>

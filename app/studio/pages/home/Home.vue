@@ -14,7 +14,8 @@ import { postJson } from "@/lib/api.js";
 import { keys, useApi } from "@/lib/query.js";
 import { ago, formLink, plural, statusOf } from "@/lib/format.js";
 import { openShare } from "@/lib/share.js";
-import { runTour } from "@/lib/tour.js";
+import type { TourStep } from "@/lib/tour.js";
+import { useTour } from "@/studio/help/tours.js";
 import type { Attention, AttentionKind, HomeReply, InProgress } from "@shared/api/home.js";
 import type { MyLink } from "@shared/api/forms.js";
 
@@ -72,27 +73,19 @@ const tiles = computed(() => [
     { key: "forms", to: { name: "forms" }, icon: "forms" as IconName, label: "Forms" },
   ] : []),
   ...(!can("forms") && can("results") ? [{ key: "insights", to: { name: "insights" }, icon: "chart" as IconName, label: "Insights" }] : []),
-  ...(!can("forms") && can("enumerators") ? [{ key: "enumerators", to: { name: "enumerators" }, icon: "person" as IconName, label: "Enumerators" }] : []),
+  ...(!can("forms") && can("enumerators") ? [{ key: "enumerators", to: { name: "enumerators" }, icon: "phone" as IconName, label: "Enumerators" }] : []),
   ...(!can("forms") && can("enquiries") ? [{ key: "enquiries", to: { name: "enquiries" }, icon: "mail" as IconName, label: "Enquiries" }] : []),
   { key: "team", to: { name: "team" }, icon: "team" as IconName, label: "Team" },
 ] satisfies { key: string; to: RouteLocationRaw; icon: IconName; label: string; gold?: boolean }[]);
 
-// The first-visit tour, once Home has something to point at.
+// The first-visit tour, once Home has something to point at. The setup account is told to add the team first.
+const startTour = useTour();
+const SETUP_STEP: TourStep = { target: '.tabbar a[href$="/team"]', title: "Add your team first", text: "You're using the setup account. Open Team › Members to add each person with their own email; they get a temporary password and choose their own when they first sign in." };
 watch(() => home.data.value, async (d) => {
   if (!d) return;
   await nextTick();
   const setup = me.data.value?.email === "breakglass";
-  runTour("home", [
-    { title: "Welcome to Studio", text: "This is where the team makes survey forms, sends them out and sees the results. This short tour shows you around; it takes under a minute." },
-    { target: ".a-search", title: "Search everything", text: "Find a form, a question, a team member, or what people wrote in their answers. It understands meaning, so searching “radio reception” also finds “signal problems”." },
-    { target: ".a-recent", title: "Your recent forms", text: "The forms worked on most recently. Tap one to open its page: answers, publishing, links and enumerators." },
-    { target: ".a-tiles", title: "Make and run", text: "Start a form from scratch or let AI draft one from a brief, see every form, or look after the team and enumerators." },
-    { target: '.tabbar a[href$="/forms"]', title: "Forms", text: "Every form in one list, with its status: draft, live or closed." },
-    { target: '.tabbar a[href$="/insights"]', title: "Insights", text: "Charts for each form. Tap any chart to filter all the others, for example to see only women in Kakuma." },
-    setup
-      ? { target: '.tabbar a[href$="/team"]', title: "Add your team first", text: "You're using the setup account. Open Team › Members to add each person with their own email; they get a temporary password and choose their own when they first sign in." }
-      : { target: '.tabbar a[href$="/team"]', title: "Team and settings", text: "Your account, the team, enumerators and settings, each in its own section. The how-to guides and this tour are under Team › Help." },
-  ], { label: "Studio tour", doneLabel: "Start using Studio" });
+  startTour("home", { adjust: setup ? (steps) => [...steps.slice(0, -1), SETUP_STEP] : undefined });
 }, { immediate: true });
 </script>
 

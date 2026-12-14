@@ -54,12 +54,12 @@ async function download(): Promise<void> {
 </script>
 
 <template>
-  <PageIntro title="Your data" lead="Forms and answers are kept in the database, not in the website, so updating the website never removes them." guide="backup" />
+  <PageIntro title="Your data" lead="Forms and answers are kept in the database, not in the website, so updating the website never removes them." tour="data" />
   <div v-if="pinned === false" class="panel notice warn" role="status">
     <p>The database isn't pinned yet, so an update can start with an empty one. Download a backup now, and ask the website manager to pin the database.</p>
   </div>
   <QueryState :loading="summary.isPending.value" :error="summary.error.value" label="Counting what is stored…" :rows="5" @retry="summary.refetch()">
-    <SectionList heading="Stored now">
+    <SectionList heading="Stored now" data-tour="stored">
       <CheckRow v-for="r in rows" :key="r.label" :label="r.label" :value="r.value" />
     </SectionList>
   </QueryState>

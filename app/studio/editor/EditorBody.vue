@@ -3,7 +3,8 @@
 // adding a question, what to check, and the save bar.
 import { computed, onMounted, useId } from "vue";
 import { RouterLink } from "vue-router";
-import { runTour } from "@/lib/tour.js";
+import HowLink from "@/studio/components/HowLink.vue";
+import { useTour } from "@/studio/help/tours.js";
 import AddQuestion from "./AddQuestion.vue";
 import BusyButton from "./BusyButton.vue";
 import CommentRow from "./CommentRow.vue";
@@ -35,36 +36,31 @@ function setMode(e: Event): void {
   props.ed.changed();
 }
 
-onMounted(() => {
-  setTimeout(() => runTour("editor", [
-    { target: ".editor .cbar", title: "AI comments", text: "Where AI made a choice or spotted a problem, it leaves a short comment beside that question. Resolve each one once you've read it." },
-    { target: ".editor .questions .qcard", title: "Questions", text: "Change the wording, answer options and whether a question is required. Use Up and Down to reorder. Under “More” you can show a question only to people it applies to." },
-    { target: ".editor .addq", title: "Add a question", text: "Describe the question in a few words and let AI write it, or add a blank one." },
-    { target: ".editor .bar", title: "Save, then test", text: "Save your work as a draft and try it on your own phone. When it's ready, publish it from the form's Publishing page. Changing a live form saves a new version, so answers already collected stay matched to the questions people saw." },
-  ], { label: "Editor guide" }), 0);
-});
+// The editor's tour shows by itself on a first visit; "How this works" shows it again.
+const startTour = useTour();
+onMounted(() => { setTimeout(() => startTour("editor"), 0); });
 </script>
 
 <template>
   <div class="editor">
     <h1>{{ title }}</h1>
     <p class="lead">{{ where }}</p>
-    <RouterLink class="how" :to="{ name: 'guide', params: { guide: 'writing-questions' } }">How this works</RouterLink>
+    <HowLink tour="editor" />
 
     <CommentsBar />
     <LanguagesPanel />
 
     <CommentRow :qid="null">
-      <section class="panel">
+      <section class="panel" data-tour="details">
         <h2>{{ ed.other.value ? `Form details in ${ed.name(st.lang)}` : "Form details" }}</h2>
         <TextField v-model="st.def.title" label="Title" />
         <TextField :model-value="st.def.intro" label="Introduction (optional)" multiline @update:model-value="st.def.intro = $event" />
-        <div v-if="!ed.other.value" class="field">
+        <div v-if="!ed.other.value" class="field" data-tour="mode">
           <label :for="modeId">Who fills it in</label>
           <select :id="modeId" :value="st.def.mode" @change="setMode">
             <option v-for="m in MODE_CHOICES" :key="m.value" :value="m.value">{{ m.short }}</option>
           </select>
-          <RouterLink class="how" :to="{ name: 'guide', params: { guide: 'who-answers' } }">How who answers works</RouterLink>
+          <HowLink tour="who-answers" label="How who answers works" />
         </div>
       </section>
     </CommentRow>

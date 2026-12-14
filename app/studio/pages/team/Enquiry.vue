@@ -89,8 +89,8 @@ async function del(): Promise<void> {
 <template>
   <QueryState :loading="reply.isPending.value" :error="shownError" label="Loading the enquiry…" @retry="reply.refetch()">
     <template v-if="e">
-      <PageIntro :title="e.name" :lead="lead" guide="enquiries" />
-      <div class="actions-row">
+      <PageIntro :title="e.name" :lead="lead" tour="enquiry" />
+      <div class="actions-row" data-tour="enq-reply">
         <a class="button" :href="mailto">Reply by email</a>
         <a v-if="tel" class="button outline" :href="tel">Call {{ e.phone }}</a>
       </div>
@@ -159,13 +159,13 @@ async function del(): Promise<void> {
         </form>
       </section>
 
-      <SectionList heading="History">
+      <SectionList heading="History" data-tour="enq-history">
         <li v-for="h in history" :key="h.id" class="static"><span>{{ h.text }}</span><small>{{ h.authorName ?? "Someone" }} · {{ when(h.at) }}</small></li>
         <li class="static"><span>Sent with the website's contact form</span><small>{{ when(e.created) }}</small></li>
       </SectionList>
 
       <SectionList v-if="manage" heading="Manage">
-        <ListRow title="Delete this enquiry" sub="With its notes and history, for everyone" @click="del" />
+        <ListRow title="Delete this enquiry" icon="trash" tone="warn" sub="With its notes and history, for everyone" @click="del" />
       </SectionList>
       <ErrorLine :error="remove.error.value" />
     </template>

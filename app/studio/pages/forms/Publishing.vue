@@ -111,9 +111,9 @@ const showDelete = computed(() => !form.value?.responses || admin.value);
   <QueryState :loading="list.isPending.value" :error="list.error.value" label="Loading the form…" @retry="list.refetch()">
     <p v-if="missing" class="hint empty">This form wasn't found. It may have been deleted.</p>
     <template v-else-if="form">
-      <PageIntro title="Publishing" lead="Put a version up for answers, close it now or on a date, and delete the form." guide="publishing" />
+      <PageIntro title="Publishing" lead="Put a version up for answers, close it now or on a date, and delete the form." tour="publishing" />
 
-      <section class="panel">
+      <section class="panel" data-tour="pub-status">
         <h2>Status</h2>
         <p class="status-line">{{ state }}</p>
         <div class="actions-row">
@@ -128,7 +128,7 @@ const showDelete = computed(() => !form.value?.responses || admin.value);
         </div>
       </section>
 
-      <section v-if="!closed" class="panel">
+      <section v-if="!closed" class="panel" data-tour="pub-closing">
         <h2>Closing date</h2>
         <form class="closeat" novalidate @submit.prevent="setClosing">
           <label for="closes-at">{{ form.closesAt ? "Closes automatically on" : "Close automatically on a date" }}</label>

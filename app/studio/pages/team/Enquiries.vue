@@ -75,8 +75,8 @@ async function download(): Promise<void> {
 </script>
 
 <template>
-  <PageIntro title="Enquiries" lead="Messages people send with the website's contact form. New ones arrive here by themselves." guide="enquiries" />
-  <div class="filters">
+  <PageIntro title="Enquiries" lead="Messages people send with the website's contact form. New ones arrive here by themselves." tour="enquiries" />
+  <div class="filters" data-tour="enq-filters">
     <div class="pills" role="group" aria-label="Stage">
       <button v-for="s in stagePills" :key="s.id" type="button" :aria-pressed="stage === s.id" @click="setFilter({ stage: s.id || undefined })">
         {{ s.label }}<span v-if="s.n !== undefined" class="n">{{ s.n }}</span>
@@ -104,10 +104,10 @@ async function download(): Promise<void> {
   </div>
   <QueryState :loading="list.isPending.value" :error="list.error.value" label="Loading enquiries…" @retry="list.refetch()">
     <template v-if="list.data.value">
-      <SectionList v-if="list.data.value.enquiries.length">
+      <SectionList v-if="list.data.value.enquiries.length" data-tour="enq-list">
         <ListRow
           v-for="e in list.data.value.enquiries" :key="e.id"
-          :title="e.name" :sub="sub(e)" :dot="e.unread ? 'Not opened yet' : undefined"
+          :title="e.name" icon="mail" :tone="e.unread ? 'gold' : undefined" :sub="sub(e)" :dot="e.unread ? 'Not opened yet' : undefined"
           :to="{ name: 'enquiry', params: { id: e.id } }"
         />
       </SectionList>
@@ -115,9 +115,9 @@ async function download(): Promise<void> {
       <p v-if="list.data.value.more" class="hint">Showing the newest {{ plural(list.data.value.enquiries.length, "enquiry", "enquiries") }}. Use the filters to find older ones.</p>
     </template>
   </QueryState>
-  <SectionList heading="More">
-    <ListRow title="Enquiries dashboard" sub="Where enquiries come from, what they turn into, how fast the team replies" :to="{ name: 'enquiries-dashboard' }" />
-    <ListRow v-if="can('enquiries.manage')" :title="downloading ? 'Preparing the download…' : 'Download all (CSV)'" sub="Every enquiry as a spreadsheet, for your records" @click="download" />
+  <SectionList heading="More" data-tour="enq-more">
+    <ListRow title="Enquiries dashboard" icon="chart" sub="Where enquiries come from, what they turn into, how fast the team replies" :to="{ name: 'enquiries-dashboard' }" />
+    <ListRow v-if="can('enquiries.manage')" icon="download" :title="downloading ? 'Preparing the download…' : 'Download all (CSV)'" sub="Every enquiry as a spreadsheet, for your records" @click="download" />
   </SectionList>
   <ErrorLine :error="failure" />
 </template>

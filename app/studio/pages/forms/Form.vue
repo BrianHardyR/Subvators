@@ -2,6 +2,7 @@
 // A form's page: its status and answers, the quick actions, and its sections, each on its own page.
 import { computed, ref } from "vue";
 import ErrorLine from "@/studio/components/ErrorLine.vue";
+import HowLink from "@/studio/components/HowLink.vue";
 import Icon from "@/studio/components/Icon.vue";
 import ListRow from "@/studio/components/ListRow.vue";
 import QueryState from "@/studio/components/QueryState.vue";
@@ -46,10 +47,11 @@ const publishingLine = computed(() => {
         <p class="hint">
           {{ MODE_NAMES[form.mode] }} · {{ plural(form.responses, "answer", "answers") }} ({{ form.complete.toLocaleString() }} complete)<template v-if="form.updated"> · updated {{ ago(form.updated) }}</template>
         </p>
+        <HowLink tour="form" />
       </header>
 
       <!-- Quick actions: the phone form opens in a new tab; sections below each open their own page. -->
-      <div class="actions-row">
+      <div class="actions-row" data-tour="form-actions">
         <button v-if="live" class="button small" type="button" :disabled="sharing" @click="share">
           <Icon name="share" />{{ sharing ? "Getting your link…" : "Share" }}
         </button>
@@ -62,13 +64,13 @@ const publishingLine = computed(() => {
       </div>
       <ErrorLine :error="problem" />
 
-      <SectionList>
-        <ListRow title="Edit form" :sub="`Version ${form.latest} · questions, languages and who answers`" :to="{ name: 'form-edit', params: { form: form.id } }" />
-        <ListRow title="Publishing" :sub="publishingLine" :to="{ name: 'form-publishing', params: { form: form.id } }" />
-        <ListRow v-if="respondentsAnswer(form) && form.published" title="Links" sub="A link for each place you share it, with opens and answers" :to="{ name: 'form-links', params: { form: form.id } }" />
-        <ListRow v-if="enumeratorsAnswer(form)" title="Enumerators" sub="Who collects answers for it" :to="{ name: 'form-enumerators', params: { form: form.id } }" />
-        <ListRow title="Test answers" sub="Made-up answers to try the dashboard, kept apart from real ones" :to="{ name: 'form-test', params: { form: form.id } }" />
-        <ListRow v-if="can('results')" title="Insights" sub="Dashboard, analysis and downloads" :to="{ name: 'insights-form', params: { form: form.id } }" />
+      <SectionList data-tour="form-sections">
+        <ListRow title="Edit form" icon="edit" :sub="`Version ${form.latest} · questions, languages and who answers`" :to="{ name: 'form-edit', params: { form: form.id } }" />
+        <ListRow title="Publishing" icon="publish" :tone="live ? 'forest' : undefined" :sub="publishingLine" :to="{ name: 'form-publishing', params: { form: form.id } }" />
+        <ListRow v-if="respondentsAnswer(form) && form.published" title="Links" icon="link" sub="A link for each place you share it, with opens and answers" :to="{ name: 'form-links', params: { form: form.id } }" />
+        <ListRow v-if="enumeratorsAnswer(form)" title="Enumerators" icon="phone" sub="Who collects answers for it" :to="{ name: 'form-enumerators', params: { form: form.id } }" />
+        <ListRow title="Test answers" icon="flask" sub="Made-up answers to try the dashboard, kept apart from real ones" :to="{ name: 'form-test', params: { form: form.id } }" />
+        <ListRow v-if="can('results')" title="Insights" icon="chart" sub="Dashboard, analysis and downloads" :to="{ name: 'insights-form', params: { form: form.id } }" />
       </SectionList>
     </template>
   </QueryState>

@@ -73,13 +73,13 @@ async function act(action: MemberAction): Promise<void> {
 <template>
   <QueryState :loading="team.isPending.value" :error="team.error.value" label="Loading…" @retry="team.refetch()">
     <template v-if="member">
-      <PageIntro :title="member.name" :lead="status" guide="members" />
+      <PageIntro :title="member.name" :lead="status" tour="member" />
       <ShownOnce
         v-if="temp" title="Temporary password" :who="member.name" :value="temp"
         note="Shown only once. Give it to them in person or by phone. They must choose their own password when they first sign in."
         @done="temp = null"
       />
-      <SectionList heading="What they can do">
+      <SectionList heading="What they can do" data-tour="scopes">
         <li v-if="member.role === 'admin'" class="static">
           <b>Everything</b><small>Admins can use every part of Studio, including the team and the setup.{{ member.breakglass || isYou ? "" : " To choose what they can do, make them a member." }}</small>
         </li>
@@ -92,15 +92,15 @@ async function act(action: MemberAction): Promise<void> {
         </template>
       </SectionList>
       <p v-if="isYou" class="hint">This is you. Change your own password under Team › You; another admin can change your access.</p>
-      <SectionList v-else heading="Manage">
-        <ListRow v-if="!member.breakglass" title="Give a new temporary password" sub="If they forgot theirs" @click="act('reset')" />
+      <SectionList v-else heading="Manage" data-tour="member-manage">
+        <ListRow v-if="!member.breakglass" title="Give a new temporary password" icon="key" sub="If they forgot theirs" @click="act('reset')" />
         <ListRow
-          v-if="!member.breakglass" :title="member.role === 'admin' ? 'Make member' : 'Make admin'"
+          v-if="!member.breakglass" :title="member.role === 'admin' ? 'Make member' : 'Make admin'" :icon="member.role === 'admin' ? 'person' : 'shield'"
           :sub="member.role === 'admin' ? 'Now an admin: can do everything, including the team and the setup' : 'Now a member: can do what is switched on above'"
           @click="act(member.role === 'admin' ? 'make-member' : 'make-admin')"
         />
         <ListRow
-          :title="member.disabled ? 'Enable' : 'Disable'"
+          :title="member.disabled ? 'Enable' : 'Disable'" :icon="member.disabled ? 'play' : 'stop'"
           :sub="member.disabled ? 'Let them sign in again' : 'Stop them signing in, on every device'"
           @click="act(member.disabled ? 'enable' : 'disable')"
         />

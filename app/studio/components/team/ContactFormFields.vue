@@ -2,7 +2,7 @@
 // Web settings › Contact form: whether the contact page (/contact) shows the form, its words, which questions it asks (and
 // which must be answered), the kinds of enquiry to choose from, and how long "Not a fit" enquiries are kept.
 // Edits the settings object it is given in place; the page checks and saves it (shared/web-settings.ts).
-import { RouterLink } from "vue-router";
+import HowLink from "@/studio/components/HowLink.vue";
 import SwitchRow from "@/studio/components/SwitchRow.vue";
 import { CONTACT_FIELDS, KEEP_CHOICES, MAX_CONSENT, MAX_HEADING, MAX_LABEL, MAX_TEXT, MAX_TYPES, typeIdFor, type ContactFieldId, type ContactFormSettings } from "@shared/web-settings.js";
 
@@ -26,7 +26,7 @@ const keepWords = (m: number): string => (m % 12 === 0 ? `${m / 12} year${m === 
 <template>
   <section class="panel group" aria-labelledby="ws-form">
     <h2 id="ws-form">Contact form</h2>
-    <p class="hint">A short form on the website's own contact page (subvators.org/contact); buttons set to “The contact page” lead there. Messages arrive in Team › Enquiries; nobody is emailed. <RouterLink :to="{ name: 'guide', params: { guide: 'contact-form' } }">How this works</RouterLink></p>
+    <p class="hint">A short form on the website's own contact page (subvators.org/contact); buttons set to “The contact page” lead there. Messages arrive in Team › Enquiries; nobody is emailed. <HowLink tour="contact-form" /></p>
     <ul class="list">
       <SwitchRow title="Show the contact form" :sub="cf.enabled ? 'On: the contact page shows the form, and the footer’s button goes there' : 'Off: the contact page shows the contact email and social links, and the footer’s button writes an email'" :on="cf.enabled" @toggle="cf.enabled = !cf.enabled" />
     </ul>
@@ -42,7 +42,7 @@ const keepWords = (m: number): string => (m % 12 === 0 ? `${m / 12} year${m === 
       <p v-if="problem('contactForm.intro')" class="error">{{ problem("contactForm.intro") }}</p>
     </div>
 
-    <fieldset class="item">
+    <fieldset class="item" data-tour="cf-questions">
       <legend>Questions</legend>
       <p class="hint">Name and email are always asked. Questions people may skip say “optional” on the website.</p>
       <div v-for="f in CONTACT_FIELDS" :key="f.id" class="question">
@@ -59,7 +59,7 @@ const keepWords = (m: number): string => (m % 12 === 0 ? `${m / 12} year${m === 
       </div>
     </fieldset>
 
-    <fieldset class="item">
+    <fieldset class="item" data-tour="cf-kinds">
       <legend>Kinds of enquiry</legend>
       <p class="hint">What people choose under “{{ cf.fields.type.label }}”{{ cf.fields.type.shown ? "" : " (hidden now)" }}. Up to {{ MAX_TYPES }}. Renaming one keeps the enquiries already sent under it.</p>
       <p v-if="problem('contactForm.types')" class="error">{{ problem("contactForm.types") }}</p>

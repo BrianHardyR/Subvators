@@ -36,7 +36,7 @@ function share(f: CodeForm): void {
 </script>
 
 <template>
-  <PageIntro title="Add enumerator" lead="Type their name as the team knows them, and pick the forms they'll collect answers for." guide="field-team" />
+  <PageIntro title="Add enumerator" lead="Type their name as the team knows them, and pick the forms they'll collect answers for." tour="new-enumerator" />
   <template v-if="added">
     <ShownOnce
       title="Enumerator code" :who="added.result.person.name" :value="added.result.code"
@@ -57,7 +57,7 @@ function share(f: CodeForm): void {
     <label for="field-name">Name</label>
     <input id="field-name" v-model="name" type="text" autocomplete="off" maxlength="80" required>
     <QueryState :loading="roster.isPending.value" :error="roster.error.value" :rows="2" @retry="roster.refetch()">
-      <FormChecks v-if="roster.data.value" v-model="picked" :forms="roster.data.value.forms" heading="Forms they collect answers for" />
+      <FormChecks v-if="roster.data.value" v-model="picked" data-tour="their-forms" :forms="roster.data.value.forms" heading="Forms they collect answers for" />
     </QueryState>
     <ErrorLine :error="add.error.value" />
     <button class="button" type="submit" :disabled="add.isPending.value">{{ add.isPending.value ? "Adding…" : "Add and make their code" }}</button>

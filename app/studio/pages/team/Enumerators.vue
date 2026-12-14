@@ -29,7 +29,7 @@ async function moveOnto(o: OlderCode): Promise<void> {
 </script>
 
 <template>
-  <PageIntro title="Enumerators" lead="Everyone who interviews people for you. One code per person works on every form they're assigned to." guide="field-team" />
+  <PageIntro title="Enumerators" lead="Everyone who interviews people for you. One code per person works on every form they're assigned to." tour="enumerators" />
   <ShownOnce
     v-if="moved" title="Enumerator code" :who="`${moved.person.name} (${plural(moved.forms ?? 0, 'form', 'forms')})`" :value="moved.code"
     note="Shown only once. It works on every form they're assigned to, and their older form-only codes have stopped working. Give it to them in person or by phone."
@@ -38,18 +38,18 @@ async function moveOnto(o: OlderCode): Promise<void> {
   <QueryState :loading="roster.isPending.value" :error="roster.error.value" label="Loading the field team…" @retry="roster.refetch()">
     <template v-if="roster.data.value">
       <p v-if="!roster.data.value.people.length" class="hint empty">No enumerators yet. Choose Add enumerator to make someone's code and pick their forms.</p>
-      <SectionList v-else>
+      <SectionList v-else data-tour="roster">
         <ListRow
           v-for="p in roster.data.value.people" :key="p.id"
-          :title="p.name" :sub="line(p)" :to="{ name: 'enumerator', params: { id: p.id } }"
+          :title="p.name" icon="phone" :sub="line(p)" :to="{ name: 'enumerator', params: { id: p.id } }"
           :tag="p.active ? undefined : 'Stopped'" :tag-off="!p.active"
         />
       </SectionList>
       <template v-if="roster.data.value.older.length">
-        <SectionList heading="Older form-only codes">
+        <SectionList heading="Older form-only codes" data-tour="older">
           <ListRow
             v-for="o in roster.data.value.older" :key="o.id"
-            :title="`Move ${o.name} to the team list`" :sub="olderLine(o)" tag="Move" @click="moveOnto(o)"
+            :title="`Move ${o.name} to the team list`" icon="team" :sub="olderLine(o)" tag="Move" @click="moveOnto(o)"
           />
         </SectionList>
         <p class="hint">Codes made before the team list, one per form. Moving someone gives them one code for all their forms; their older codes of the same name move with them and stop working.</p>

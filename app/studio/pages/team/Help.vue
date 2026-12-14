@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Help: every how-to guide, grouped by area, and replaying the tours.
+// Help: every how-to guide, grouped by area, to read in one place, and replaying the first-visit tours.
 import { useRouter } from "vue-router";
 import ListRow from "@/studio/components/ListRow.vue";
 import PageIntro from "@/studio/components/PageIntro.vue";
@@ -20,11 +20,11 @@ function replay(): void {
 </script>
 
 <template>
-  <PageIntro title="Help" lead="Short how-to guides for each part of Studio. Each section also has its own “How this works” link." />
+  <PageIntro title="Help" lead="Every how-to guide in one place, to read through. On each page, “How this works” walks you through that page without leaving it." />
   <SectionList v-for="g in groups" :key="g.area" :heading="g.area">
-    <ListRow v-for="guide in g.guides" :key="guide.id" :title="guide.title" :sub="guide.when" :to="{ name: 'guide', params: { guide: guide.id } }" />
+    <ListRow v-for="guide in g.guides" :key="guide.id" :title="guide.title" icon="book" :sub="guide.when" :to="{ name: 'guide', params: { guide: guide.id } }" />
   </SectionList>
   <SectionList heading="Tours">
-    <ListRow title="Replay the tours" sub="Show the short walkthroughs again, starting from Home" @click="replay" />
+    <ListRow title="Replay the tours" icon="play" sub="Show the short walkthroughs again, starting from Home" @click="replay" />
   </SectionList>
 </template>

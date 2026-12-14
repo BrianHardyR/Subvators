@@ -46,7 +46,7 @@ const toInbox = (query: Record<string, string>): void => { void router.push({ na
 </script>
 
 <template>
-  <PageIntro title="Enquiries dashboard" lead="Where enquiries come from, what they turn into, and how quickly the team replies." guide="enquiries" />
+  <PageIntro title="Enquiries dashboard" lead="Where enquiries come from, what they turn into, and how quickly the team replies." tour="enquiries-dashboard" />
   <QueryState :loading="dash.isPending.value" :error="dash.error.value" label="Counting enquiries…" @retry="dash.refetch()">
     <div v-if="d" ref="box" class="dash">
       <div class="stats">

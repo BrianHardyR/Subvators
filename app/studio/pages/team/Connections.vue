@@ -63,8 +63,8 @@ const notes = computed(() => db.value.notes ?? []);
 </script>
 
 <template>
-  <PageIntro title="Connections" lead="Whether Studio can save forms and answers, and whether AI help is switched on." guide="connections" />
-  <SectionList>
+  <PageIntro title="Connections" lead="Whether Studio can save forms and answers, and whether AI help is switched on." tour="connections" />
+  <SectionList data-tour="checks">
     <CheckRow label="Saving answers and forms" :value="db.value" :state="db.state" :detail="db.detail" />
     <CheckRow label="AI help (drafting, translation, summaries)" :value="ai.value" :state="ai.state" :detail="ai.detail" />
   </SectionList>

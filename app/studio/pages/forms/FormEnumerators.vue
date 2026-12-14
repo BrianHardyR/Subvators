@@ -49,12 +49,12 @@ async function toggle(e: FormEnumerator): Promise<void> {
 </script>
 
 <template>
-  <PageIntro title="Enumerators" lead="People who interview for this form. Each enumerator has one code for all their forms." guide="field-team" />
+  <PageIntro title="Enumerators" lead="People who interview for this form. Each enumerator has one code for all their forms." tour="form-enumerators" />
   <ErrorLine :error="problem" />
   <QueryState :loading="q.isPending.value" :error="q.error.value" label="Loading enumerators…" @retry="q.refetch()">
     <p v-if="!rows.length" class="hint empty">Nobody is assigned yet. Use Assign to add enumerators.</p>
-    <SectionList v-else heading="Assigned">
-      <ListRow v-for="e in rows" :key="e.id" :title="e.name" :sub="busy === e.id ? 'Saving…' : line(e)" :tag="state(e) || undefined" :tag-off="Boolean(state(e))" @click="toggle(e)" />
+    <SectionList v-else heading="Assigned" data-tour="assigned">
+      <ListRow v-for="e in rows" :key="e.id" :title="e.name" icon="phone" :sub="busy === e.id ? 'Saving…' : line(e)" :tag="state(e) || undefined" :tag-off="Boolean(state(e))" @click="toggle(e)" />
     </SectionList>
   </QueryState>
   <p class="hint">Tap someone to remove them from this form or assign them again.<template v-if="can('enumerators')"> Withdrawn people are restored on <RouterLink :to="{ name: 'enumerators' }">Team › Enumerators</RouterLink>, where you also manage codes.</template></p>

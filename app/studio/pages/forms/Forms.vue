@@ -30,13 +30,13 @@ const EMPTY: Record<Filter, string> = { all: "No forms yet. Choose New form to m
 </script>
 
 <template>
-  <PageIntro title="Forms" lead="Every survey your team has made." guide="first-form" />
-  <div class="pills" role="group" aria-label="Show">
+  <PageIntro title="Forms" lead="Every survey your team has made." tour="forms" />
+  <div class="pills" role="group" aria-label="Show" data-tour="forms-filter">
     <button v-for="f in FILTERS" :key="f.id" type="button" :aria-pressed="filter === f.id" @click="filter = f.id">{{ f.label }}</button>
   </div>
   <QueryState :loading="list.isPending.value" :error="list.error.value" label="Loading forms…" @retry="list.refetch()">
-    <SectionList v-if="shown.length">
-      <ListRow v-for="f in shown" :key="f.id" :title="f.title" :sub="sub(f)" :to="{ name: 'form', params: { form: f.id } }" />
+    <SectionList v-if="shown.length" data-tour="forms-list">
+      <ListRow v-for="f in shown" :key="f.id" :title="f.title" :sub="sub(f)" :icon="f.mode === 'self' ? 'forms' : 'team'" :tone="statusOf(f).live ? 'forest' : undefined" :to="{ name: 'form', params: { form: f.id } }" />
     </SectionList>
     <p v-else class="hint empty">{{ EMPTY[filter] }}</p>
   </QueryState>

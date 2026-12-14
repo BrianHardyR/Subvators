@@ -89,7 +89,7 @@ usePage(() => ({ title: "Web settings", back: { to: { name: "team" }, label: "Te
 </script>
 
 <template>
-  <PageIntro title="Web settings" lead="The buttons, contact email, links and contact form on the public website." guide="website">
+  <PageIntro title="Web settings" lead="The buttons, contact email, links and contact form on the public website." tour="web-settings">
     <p class="live">
       <a class="button small outline" href="/" target="_blank" rel="noopener">View the website</a>
       <a class="button small outline" href="/contact" target="_blank" rel="noopener">View the contact page</a>
