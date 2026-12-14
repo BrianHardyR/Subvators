@@ -283,6 +283,16 @@ export const MIGRATIONS: Migration[] = [
       `CREATE INDEX idx_enumerators_code_id ON enumerators (form_id, code_id)`,
     ],
   },
+  {
+    id: 15,
+    name: "refusals collected before the consent fix keep no location or times",
+    sql: [
+      // Before migration 14's release a refusal still stored where and when it was asked. Refusals now keep only
+      // what counts them; this clears the older ones the same way (only test data existed then).
+      `UPDATE responses SET lat = NULL, lng = NULL, geo_source = NULL, country = NULL, region = NULL, city = NULL,
+        started_at = NULL, finished_at = NULL, answers = '{}' WHERE consent = 0`,
+    ],
+  },
 ];
 
 export async function migrate(client: Client): Promise<number> {
