@@ -73,7 +73,7 @@ input[type=file]::file-selector-button:hover { background: var(--shade); }
 .qhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 8px; }
 .qhead .qid { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; flex: 1 1 140px; }
 .qtools { display: flex; gap: 0 14px; }
-.qtools .link { min-height: 44px; padding: 0 2px; }
+.qtools .link, .optrow .link, .optacts .link { min-height: 44px; padding: 0 2px; }
 .link.danger { color: var(--burgundy); }
 .link[disabled] { opacity: .4; cursor: default; }
 .grid2 { display: grid; gap: 0 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }

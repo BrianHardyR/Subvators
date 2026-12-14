@@ -94,6 +94,7 @@ onMounted(() => {
 
 <style scoped>
 .bar .actions-row { flex-basis: 100%; }
+.bar .actions-row > .button { gap: 0; }
 /* Flex drops the spaces at the joins; keep them. */
 .bar a.button .long { white-space: pre; }
 </style>

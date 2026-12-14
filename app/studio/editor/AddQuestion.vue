@@ -52,7 +52,7 @@ async function blank(): Promise<void> {
       <input :id="id" v-model="ask" type="text" placeholder="e.g. how they would rate the call-in shows" @keydown.enter.prevent="draft">
     </div>
     <ErrorLine :error="error" />
-    <div class="row">
+    <div class="actions-row">
       <BusyButton class="button outline" :busy="busy" label="Draft it with AI" busy-label="Drafting…" @click="draft" />
       <button type="button" class="link" @click="blank">Add a blank question</button>
     </div>
