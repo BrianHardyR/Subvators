@@ -52,7 +52,7 @@ function runAction(): void {
         <RouterLink v-if="pageHead?.back" class="appback" :to="pageHead.back.to">
           <span class="circ"><Icon name="back" /></span><span class="backlabel">{{ pageHead.back.label }}</span>
         </RouterLink>
-        <a v-else class="appbrand" href="/" aria-label="Subvators Hub website"><img src="/images/logo.PNG" alt="" width="36" height="36"><span>Studio</span></a>
+        <a v-else class="appbrand" href="/" aria-label="Subvators Hub website"><img src="/img/logo-96.png" alt="" width="36" height="36"><span>Studio</span></a>
         <span class="headacts">
           <button v-if="pageHead?.action" class="button small" type="button" :disabled="pageHead.action.busy" @click="runAction">{{ pageHead.action.label }}</button>
           <RouterLink class="avatar" :to="{ name: 'you' }" :aria-label="`Your account${me.data.value ? ': ' + me.data.value.name : ''}`">{{ initials }}</RouterLink>

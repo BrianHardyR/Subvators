@@ -1,24 +1,28 @@
 // Builds the site into dist/, which Vercel serves: Vite builds the pages in app/ (the public website, Studio,
-// the phone form), and the website's photos, fonts and icon are copied as they are.
+// the phone form), the website's photos are made into web sizes (shared/photos.ts), and the fonts, icons,
+// robots.txt, sitemap and 404 page are copied as they are.
 // Runs as part of `npm run vercel-build`; lives in app/ because .vercelignore leaves scripts/ out of deploys.
 import { cp, rm, mkdir, readdir, readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { build } from "vite";
+import sharp from "sharp";
+import { ICON_WIDTHS, LOGO_WIDTHS, PHOTOS, WIDTHS } from "../shared/photos.js";
 import { appRoot, pages } from "./pages.js";
 
 const site = resolve(appRoot, "..");
 // SV_OUT builds somewhere else than dist/ (for checking several changes side by side).
 const out = resolve(site, process.env.SV_OUT || "dist");
-// Files served as they are, at the same addresses.
-const WEBSITE = ["favicon.ico", "fonts", "images"];
+// Files served as they are, at the same addresses. (images/ is the media library: only web copies are served.)
+const WEBSITE = ["favicon.ico", "apple-touch-icon.png", "robots.txt", "sitemap.xml", "404.html", "fonts"];
 
 await rm(out, { recursive: true, force: true });
 await mkdir(out);
 for (const f of WEBSITE) {
   if (existsSync(resolve(site, f))) await cp(resolve(site, f), resolve(out, f), { recursive: true });
 }
+await webImages();
 const names = Object.keys(pages);
 await build({ configFile: resolve(site, "vite.config.ts"), logLevel: "warn" });
 if ("s" in pages) await phoneWorker();
@@ -30,7 +34,7 @@ async function phoneWorker(): Promise<void> {
   const html = await readFile(resolve(out, "s/index.html"), "utf8");
   // Its scripts, styles and app manifest, all hashed by Vite.
   const files = [...new Set([...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1] ?? ""))];
-  const shell = ["/s", ...files, "/fonts/fonts.css", "/images/logo.PNG", "/favicon.ico"];
+  const shell = ["/s", ...files, "/fonts/fonts.css", "/img/logo-96.png", "/favicon.ico"];
   const cache = `sv-forms-${createHash("sha256").update(shell.join("\n")).digest("hex").slice(0, 12)}`;
   await build({
     configFile: false, logLevel: "warn", publicDir: false,
@@ -40,4 +44,25 @@ async function phoneWorker(): Promise<void> {
       lib: { entry: resolve(appRoot, "s/sw.ts"), formats: ["iife"], name: "svWorker", fileName: () => "sw.js" },
     },
   });
+}
+
+// The website's photos as WebP at each width (never wider than the original), the logos and app icons as PNG,
+// and the 1200x630 link-preview image. All at /img/.
+async function webImages(): Promise<void> {
+  const dir = resolve(out, "img");
+  await mkdir(dir);
+  const media = (f: string) => resolve(site, "images", f);
+  await Promise.all(Object.entries(PHOTOS).flatMap(([id, file]) => Object.entries(WIDTHS).map(([size, width]) =>
+    sharp(media(file)).rotate().resize({ width, withoutEnlargement: true }).webp({ quality: 78, effort: 5 })
+      .toFile(resolve(dir, `${id}-${size}.webp`)))));
+  await Promise.all([
+    ...LOGO_WIDTHS.map((w) => sharp(media("logo.PNG")).resize(w, w).png({ compressionLevel: 9, palette: true }).toFile(resolve(dir, `logo-${w}.png`))),
+    ...ICON_WIDTHS.map((w) => sharp(media("logo-favicon.PNG")).resize(w, w).png({ compressionLevel: 9, palette: true }).toFile(resolve(dir, `icon-${w}.png`))),
+  ]);
+  // Link previews: the logo on the brand's paper colour beside a partner photo.
+  const logo = await sharp(media("logo.PNG")).resize(380, 380).png().toBuffer();
+  const picture = await sharp(media(PHOTOS["yaden-dialogue"])).rotate().resize(630, 630, { fit: "cover" }).toBuffer();
+  await sharp({ create: { width: 1200, height: 630, channels: 3, background: "#fbfaf5" } })
+    .composite([{ input: logo, left: 95, top: 125 }, { input: picture, left: 570, top: 0 }])
+    .jpeg({ quality: 82, mozjpeg: true }).toFile(resolve(dir, "og.jpg"));
 }

@@ -13,6 +13,7 @@ const html = await readFile(htmlPath, 'utf8');
 const css = await readFile(cssPath, 'utf8');
 const js = await readFile(jsPath, 'utf8');
 const contentSource = await readFile(contentPath, 'utf8');
+const photosSource = await readFile(path.join(root, 'shared', 'photos.ts'), 'utf8');
 const normalizedHtml = html.replace(/\s+/g, ' ');
 const normalizedText = html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
 const searchableHtml = normalizedHtml + ' ' + normalizedText;
@@ -161,12 +162,12 @@ requireNotIncludes('stories section aria hidden removed', 'aria-hidden="true" da
 requireSiteNotIncludes('old story grid CSS removed', '.story-grid');
 requireSiteNotIncludes('old story card CSS removed', '.story-card')
 const brandMarkup = html.match(/<a class="brand"[\s\S]*?<\/a>/)?.[0] || '';
-if (brandMarkup.includes('src="/images/logo.PNG"')) pass.push('navigation uses full logo');
-else failures.push('navigation logo: expected images/logo.PNG full logo');
+if (brandMarkup.includes('src="/img/logo-96.png"')) pass.push('navigation uses full logo');
+else failures.push('navigation logo: expected /img/logo-96.png full logo');
 const founderMarkup = html.match(/<section class="section founder[\s\S]*?<\/section>/)?.[0] || '';
-if (founderMarkup.includes('src="/images/people/founder/')) pass.push('founder section uses founder image');
-else failures.push('founder section image: expected image from images/people/founder/');
-if (!founderMarkup.includes('src="images/logo.PNG"')) pass.push('founder section no logo placeholder');
+if (founderMarkup.includes('src="/img/founder-')) pass.push('founder section uses founder image');
+else failures.push('founder section image: expected the founder photo');
+if (!founderMarkup.includes('logo')) pass.push('founder section no logo placeholder');
 else failures.push('founder section image: still uses logo placeholder');
 
 
@@ -196,15 +197,18 @@ else failures.push('hero collage script: missing partner photo sequence');
 for (const caption of ['Royal Spotlight: Yaden&rsquo;s Story', 'Bokoboko Wellness Haven', 'Bokoboko Eco-Healing Resort', 'Nature&rsquo;s Wealth: Herbal Healing', 'Youth Voices Through Performance', "Earth enterprise, wellness - Kenya's 1st Lady", 'Carledorian Coffee: Brewing with a Purpose']) {
   requireIncludes('evidence story caption ' + caption, caption);
 }
-for (const src of [...js.matchAll(/`\$\{(?:YADEN|SPILLS|CARLEDORIAN|INTARCH)\}([^`]+)`/g)]) {
-  src[0] = src[0].slice(3);
-  if (src[0].startsWith('INTARCH')) { requireFile('hero image exists ' + src[1], 'images/events/Intarch/' + src[1]); continue; }
-  const prefix = src[0].startsWith('YADEN') ? 'Yaden East Africa/WhatsApp Image 2026-06-30 at ' : src[0].startsWith('SPILLS') ? 'Spills of Eden/WhatsApp Image 2026-06-30 at ' : 'Carledorian/WhatsApp Image 2026-06-29 at ';
-  requireFile('hero image exists ' + src[1], 'images/events/' + prefix + src[1]);
+// Every photo the site names must be in shared/photos.ts, and its original must be in the media library.
+const photoIds = new Set([...photosSource.matchAll(/^  "([a-z0-9-]+)": "([^"]+)",$/gm)].map((m) => { requireFile('photo original exists ' + m[1], 'images/' + m[2]); return m[1]; }));
+for (const m of [...js.matchAll(/\["([a-z0-9-]+)", "/g)]) {
+  if (photoIds.has(m[1] ?? '')) pass.push('hero photo listed ' + m[1]); else failures.push('hero photo not in shared/photos.ts: ' + m[1]);
 }
-
-const imgMatches = [...html.matchAll(/<img\s+[^>]*src="([^"]+)"/g)].map((match) => match[1] ?? '').filter((src) => !src.startsWith('http'));
-for (const src of imgMatches) requireFile('image exists ' + src, src);
+// Images in the page are the build's web copies: /img/<photo id>-<size>.webp or a logo.
+for (const src of [...html.matchAll(/(?:src|srcset)="([^"]+)"/g)].flatMap((m) => (m[1] ?? '').split(', ').map((x) => x.split(' ')[0] ?? ''))) {
+  if (!src.startsWith('/img/')) continue;
+  const id = /^\/img\/(.+)-[sml]\.webp$/.exec(src)?.[1];
+  if (id ? photoIds.has(id) : /^\/img\/logo-\d+\.png$/.test(src)) pass.push('image made by the build ' + src);
+  else failures.push('image not made by the build: ' + src);
+}
 
 if (!existsSync(vercelPath)) {
   failures.push('vercel config: missing vercel.json');

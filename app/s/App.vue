@@ -30,7 +30,7 @@ onMounted(() => { void boot(); });
 
 <template>
   <header class="top">
-    <span class="brand"><img src="/images/logo.PNG" alt="" width="36" height="36"><span>{{ mainTitle() || "Subvators survey" }}</span></span>
+    <span class="brand"><img src="/img/logo-96.png" alt="" width="36" height="36"><span>{{ mainTitle() || "Subvators survey" }}</span></span>
     <span class="net" :class="{ off: !online }" aria-live="polite">{{ online ? "Online" : "Offline: saving on phone" }}</span>
   </header>
   <div v-if="phone.screen === 'question'" class="progress"><i :style="{ width: `${progress()}%` }" /></div>

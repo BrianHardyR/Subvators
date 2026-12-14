@@ -2,6 +2,8 @@
 // The page itself is plain HTML (app/index.html) so it reads fully without this script; this only adds motion
 // and the few interactive parts.
 
+import { photo, photoSet, type PhotoId } from "@shared/photos.js";
+
 const root = document.documentElement;
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const all = <T extends Element = HTMLElement>(selector: string, within: ParentNode = document): T[] =>
@@ -101,45 +103,49 @@ if (!reduceMotion && "IntersectionObserver" in window) {
 }
 
 // ---- Pass: hero collage, at most three photos on screen ----
-const EVENTS = "/images/events/";
-const YADEN = `${EVENTS}Yaden East Africa/WhatsApp Image 2026-06-30 at `;
-const SPILLS = `${EVENTS}Spills of Eden/WhatsApp Image 2026-06-30 at `;
-const CARLEDORIAN = `${EVENTS}Carledorian/WhatsApp Image 2026-06-29 at `;
-const INTARCH = `${EVENTS}Intarch/`;
-
-type Partner = { name: string; label: string; photos: [src: string, alt: string][] };
-// To add a partner to the hero, add one entry here: name, label, then three photos (src, alt).
+type Partner = { name: string; label: string; photos: [id: PhotoId, alt: string][] };
+// To add a partner to the hero, add one entry here: name, label, then three photos (id from shared/photos.ts, alt).
 // Only use photos that belong to that partner: the caption credits the organisation for each photo.
 const heroPartnerImages: Partner[] = [
   { name: "YADEN East Africa", label: "Youth civic evidence", photos: [
-    [`${YADEN}23.41.47.jpeg`, "YADEN East Africa community dialogue session"],
-    [`${YADEN}23.42.09 (2).jpeg`, "YADEN East Africa strategic engagement activity"],
-    [`${YADEN}12.05.04 (1).jpeg`, "YADEN East Africa youth mobilisation workshop"],
+    ["yaden-dialogue", "YADEN East Africa community dialogue session"],
+    ["yaden-artwork", "YADEN East Africa strategic engagement activity"],
+    ["yaden-workshop", "YADEN East Africa youth mobilisation workshop"],
   ] },
   { name: "Spills of Eden", label: "Wellness enterprise", photos: [
-    [`${SPILLS}17.24.02.jpeg`, "Spills of Eden nature-based wellness activity"],
-    [`${SPILLS}23.43.52.jpeg`, "Spills of Eden restorative space visit"],
-    [`${SPILLS}23.43.23 (1).jpeg`, "Spills of Eden wellness and local knowledge evidence"],
+    ["spills-wellness", "Spills of Eden nature-based wellness activity"],
+    ["spills-visit", "Spills of Eden restorative space visit"],
+    ["spills-garden", "Spills of Eden wellness and local knowledge evidence"],
   ] },
   { name: "Carledorian", label: "Food enterprise", photos: [
-    [`${CARLEDORIAN}13.02.37.jpeg`, "Carledorian food enterprise display"],
-    [`${CARLEDORIAN}12.59.28.jpeg`, "Carledorian local product and value-chain activity"],
-    [`${CARLEDORIAN}12.59.27 (2).jpeg`, "Carledorian product evidence from partner activity"],
+    ["carledorian-food", "Carledorian food enterprise display"],
+    ["carledorian-products", "Carledorian local product and value-chain activity"],
+    ["carledorian-evidence", "Carledorian product evidence from partner activity"],
   ] },
   { name: "INTARCH", label: "Participatory design", photos: [
-    [`${INTARCH}workshop-drawing.jpg`, "Young people drawing on large sheets of paper on the floor during an INTARCH design workshop"],
-    [`${INTARCH}workshop-model.jpg`, "A group looking at a handmade site model during an INTARCH participatory design session"],
-    [`${INTARCH}workshop-group.jpg`, "Workshop participants arranging sheets of paper on the floor during an INTARCH group exercise"],
+    ["intarch-drawing", "Young people drawing on large sheets of paper on the floor during an INTARCH design workshop"],
+    ["intarch-model", "A group looking at a handmade site model during an INTARCH participatory design session"],
+    ["intarch-group", "Workshop participants arranging sheets of paper on the floor during an INTARCH group exercise"],
   ] },
 ];
+// The hero photos' display width, as in index.html.
+const HERO_SIZES = "(min-width: 1024px) 25vw, 60vw";
+const heroImage = (id: PhotoId, alt = ""): HTMLImageElement => {
+  const img = new Image();
+  img.sizes = HERO_SIZES;
+  img.srcset = photoSet(id);
+  img.src = photo(id);
+  img.alt = alt;
+  return img;
+};
 
 const stage = document.querySelector<HTMLElement>("[data-hero-stage]");
 const caption = document.querySelector<HTMLElement>("[data-hero-caption]");
 const pauseButton = document.querySelector<HTMLButtonElement>("[data-hero-pause]");
 
 if (stage && caption) {
-  type Shot = { src: string; alt: string; name: string; label: string };
-  const sequence: Shot[] = heroPartnerImages.flatMap((p) => p.photos.map(([src, alt]) => ({ src, alt, name: p.name, label: p.label })));
+  type Shot = { id: PhotoId; alt: string; name: string; label: string };
+  const sequence: Shot[] = heroPartnerImages.flatMap((p) => p.photos.map(([id, alt]) => ({ id, alt, name: p.name, label: p.label })));
   const HERO_STEP_MS = 4000;
   let mainIndex = 0; // the photo in the main place; matches the markup in index.html
   let paused = false;
@@ -171,18 +177,15 @@ if (stage && caption) {
     mainIndex += 1;
     const item = itemAt(mainIndex + 1);
     const el = document.createElement("div");
-    const img = new Image();
     el.className = "hero-photo";
     el.dataset.pos = "0";
-    img.src = item.src;
-    img.alt = item.alt;
-    el.append(img);
+    el.append(heroImage(item.id, item.alt));
     stage.append(el);
     void el.offsetWidth;
     el.dataset.pos = "1";
     updateCaption();
     // warm the cache for the photo after this one
-    new Image().src = itemAt(mainIndex + 2).src;
+    heroImage(itemAt(mainIndex + 2).id);
   };
 
   const syncHero = (): void => {
@@ -241,6 +244,8 @@ if (viewer && viewerImage && viewerTitle && viewerWho && viewerCount && tiles.le
     const img = tile?.querySelector("img");
     if (!tile || !img) return;
     viewerImage.classList.remove("is-entering");
+    viewerImage.sizes = "(min-width: 1024px) 60vw, 100vw";
+    viewerImage.srcset = img.srcset;
     viewerImage.src = img.getAttribute("src") ?? "";
     viewerImage.alt = img.alt;
     void viewerImage.offsetWidth;

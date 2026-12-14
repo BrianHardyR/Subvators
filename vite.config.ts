@@ -7,7 +7,7 @@ import { appRoot, pages } from "./app/pages.js";
 export default defineConfig({
   root: appRoot,
   publicDir: false,
-  // Absolute addresses like /images/logo.PNG are the site's own files, served as they are.
+  // Absolute addresses like /img/logo-96.png are the site's own files, served as they are.
   plugins: [vue({ template: { transformAssetUrls: { includeAbsolute: false } } })],
   resolve: { alias: { "@": appRoot, "@shared": resolve(appRoot, "..", "shared") } },
   build: {
