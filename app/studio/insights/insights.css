@@ -1,5 +1,5 @@
 /* Insights: builds on base.css (tokens, panels, buttons). Wide layout for laptops, one column on phones. Loaded with the dashboard. */
-.ins { display: grid; gap: 18px; }
+.ins { display: grid; gap: var(--section-gap); }
 .ins h1 { margin-bottom: 0; overflow-wrap: anywhere; }
 .ins .lead { margin: 0; }
 .controls { display: flex; gap: 8px; align-items: center; max-width: 640px; }
@@ -10,13 +10,11 @@
 .dataseg button[aria-pressed=true] { background: var(--forest); color: var(--paper); }
 .dataseg button:not([aria-pressed=true]):hover { background: var(--white); }
 .dataseg button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
-.stat { background: var(--shade); border-radius: 14px; padding: 12px 14px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--card-gap); }
+.stat { background: var(--shade); border-radius: 14px; padding: var(--card-pad); }
 .stat strong { display: block; font: 500 2rem/1 var(--serif); font-variant-numeric: tabular-nums; }
 .stat span { color: var(--muted); font-size: 14px; }
 .targets { margin-top: 8px; }
-.progress { display: grid; gap: 4px; }
-.progress .targets { margin-top: 0; }
 .meter { margin: 10px 0; }
 .meter-head { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; }
 .meter-head strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -56,7 +54,7 @@ button.fpbody { cursor: pointer; }
 .fpv { font-weight: 600; color: var(--burgundy); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 22ch; }
 .fpx { flex: none; display: grid; place-items: center; width: 30px; height: 30px; margin: 0 3px 0 2px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--burgundy); font: 600 13px var(--sans); cursor: pointer; }
 .fpx:hover, .fpx:focus-visible { background: var(--burgundy); color: var(--white); }
-.fpop { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; width: max-content; max-width: min(340px, calc(100vw - 24px)); padding: 10px 12px 12px; background: var(--white); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.14); }
+.fpop { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; width: max-content; max-width: min(340px, calc(100vw - 24px)); padding: var(--space-3); background: var(--white); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.14); }
 .fpop::before { content: ""; position: absolute; left: 0; right: 0; top: -8px; height: 8px; } /* bridges the gap so hover doesn't drop */
 .fpop.up { top: auto; bottom: calc(100% + 6px); }
 .fpop.up::before { top: auto; bottom: -8px; }
@@ -72,19 +70,21 @@ button.fpbody { cursor: pointer; }
 
 /* Two sections. The collection: a mixed-size grid (big day chart and map, small tiles beside them).
    Questions: one full-width section each, chart on the left, numbers and breakdowns on the right. */
-.dash { display: grid; gap: 56px; padding-top: 8px; }
-.block { display: grid; gap: 20px; }
+/* A headed block (a big heading over a rule) starts a new part of the page, so it gets two section gaps above it. */
+.dash { display: grid; gap: calc(2 * var(--section-gap)); }
+.block { display: grid; gap: var(--stack); }
 .blockhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .blockhead h2 { margin: 0; font: 500 1.75rem/1.2 var(--serif); }
 .blockhead .lead { flex: 1 1 260px; color: var(--muted); font-size: 15px; }
 .blockhead select { width: auto; max-width: 100%; margin-left: auto; }
-.bento { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-flow: dense; gap: 20px; }
+.bento { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-flow: dense; gap: var(--card-gap); }
 .bento > .card { grid-column: span 2; }
 .bento > .t-day { grid-column: span 4; }
 .bento > .t-map { grid-column: span 4; grid-row: span 2; }
-.card { background: var(--white); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px 14px; min-width: 0; }
+/* Every chart card (the collection's tiles and each question) has the same inset on all four sides as any card. */
+.card { background: var(--white); border: 1px solid var(--line); border-radius: 16px; padding: var(--card-pad); min-width: 0; }
 /* Card layers, always in this order: header (information), tools (controls), body (data), side (more data). */
-.card { display: flex; flex-direction: column; gap: 12px; container-type: inline-size; }
+.card { display: flex; flex-direction: column; gap: var(--stack); container-type: inline-size; }
 .cardhead { display: grid; gap: 2px; }
 .card h3 { font: 600 16px/1.3 var(--sans); margin: 0; }
 .card .sub, .card .base { font-size: 13px; color: var(--muted); margin: 0; }
@@ -99,8 +99,8 @@ button.fpbody { cursor: pointer; }
 .cardside { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 20px 40px; align-items: start; min-width: 0; margin-top: 8px; }
 .cardside:empty { display: none; }
 .cardside > * { margin-top: 0; margin-bottom: 0; }
-.qlist { display: grid; gap: 24px; }
-.qsec { padding: 24px 28px 20px; scroll-margin-top: 140px; }
+.qlist { display: grid; gap: var(--card-gap); }
+.qsec { scroll-margin-top: 140px; }
 .qsec > .cardhead { max-width: 80ch; }
 .qsec > .cardhead h3 { font: 500 1.3rem/1.35 var(--serif); }
 .qsec .others { margin-top: 0; }
@@ -179,9 +179,7 @@ svg.pie { flex: 0 0 auto; }
   .bento > .t-day, .bento > .t-map { grid-column: 1 / -1; grid-row: auto; }
 }
 @media (max-width: 640px) {
-  .dash { gap: 40px; }
   .bento { grid-template-columns: minmax(0, 1fr); }
-  .card, .qsec { padding: 16px; }
   .blockhead select { margin-left: 0; width: 100%; }
   .filterbar .hint { display: none; }
   .bdtext { display: none; }
@@ -200,7 +198,7 @@ svg.pie { flex: 0 0 auto; }
 .segtabs button { flex: 0 0 auto; min-height: 44px; padding: 8px 18px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font: 600 15px var(--sans); cursor: pointer; }
 .segtabs button[aria-selected=true] { background: var(--forest); color: var(--paper); }
 .segtabs button:not([aria-selected=true]):hover { background: var(--white); }
-.analysis { display: grid; gap: 14px; align-content: start; }
+.analysis { display: grid; gap: var(--stack); align-content: start; }
 .analysis h2 { margin: 0; }
 .analysis .lead { max-width: 75ch; }
 
@@ -217,8 +215,8 @@ svg.pie { flex: 0 0 auto; }
 .verdict.sig { color: var(--ink); }
 .verdict.sig strong { color: var(--burgundy); }
 
-.related { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
-.relcard { background: var(--white); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: grid; gap: 6px; align-content: start; }
+.related { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--card-gap); grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+.relcard { background: var(--white); border: 1px solid var(--line); border-radius: 14px; padding: var(--card-pad); display: grid; gap: var(--space-2); align-content: start; }
 .relhead { display: grid; gap: 4px; }
 .relfind { margin: 0; font-weight: 600; font-size: 18px; line-height: 1.4; text-wrap: pretty; }
 .relpair { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
@@ -264,8 +262,8 @@ svg.pie { flex: 0 0 auto; }
 .relnames ol { margin: 4px 0 0; padding-left: 28px; font-size: 13px; color: var(--ink); display: grid; gap: 2px; }
 .relcard .link { justify-self: start; padding: 4px 0; }
 
-.saved { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
-.savedmodel { background: var(--white); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 4px; }
+.saved { display: grid; gap: var(--card-gap); grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+.savedmodel { background: var(--white); border: 1px solid var(--line); border-radius: 14px; padding: var(--card-pad); display: grid; gap: var(--space-1); }
 .savedmodel .row { gap: 0 14px; margin-top: 6px; }
 .builder { display: grid; gap: 6px; max-width: 760px; }
 .builder h3 { margin: 0 0 4px; }
@@ -279,9 +277,11 @@ svg.pie { flex: 0 0 auto; }
 #model-result h3 { margin: 6px 0 0; }
 .modeltable tr.sig td { font-weight: 600; }
 .modeltable tr.sig td:last-child { color: var(--burgundy); }
-.explain { background: var(--white); border: 1px solid var(--forest); border-radius: 14px; padding: 4px 16px; }
+.explain { background: var(--white); border: 1px solid var(--forest); border-radius: 14px; padding: var(--card-pad); }
 .explain:empty { display: none; }
 .explain h3 { margin: 12px 0 4px; }
+.explain > :first-child { margin-top: 0; }
+.explain > :last-child { margin-bottom: 0; }
 .explain ul { margin: 0 0 8px; padding-left: 20px; }
 
 .themes { margin-top: 10px; display: grid; gap: 6px; justify-items: start; }
@@ -357,7 +357,7 @@ svg.pie { flex: 0 0 auto; }
 /* Terms with values a team can change: a small mark, and the same bubble with the values on tap */
 /* Only values changed for this form get a mark: a small gold dot. */
 .term.custom::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 3px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 1px var(--ink); vertical-align: super; }
-.termedit { position: fixed; z-index: 1001; box-sizing: border-box; max-width: calc(100vw - 24px); padding: 14px 16px; background: var(--white); color: var(--ink);
+.termedit { position: fixed; z-index: 1001; box-sizing: border-box; max-width: calc(100vw - 24px); padding: var(--space-4); background: var(--white); color: var(--ink);
   border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.18); font-size: 14px; line-height: 1.45; }
 .termedit p { margin: 0; }
 .termedit .tetitle { font-weight: 600; font-size: 15px; }

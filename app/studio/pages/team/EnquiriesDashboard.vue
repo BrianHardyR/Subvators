@@ -99,8 +99,8 @@ const toInbox = (query: Record<string, string>): void => { void router.push({ na
 </template>
 
 <style scoped>
-.dash { display: grid; gap: 16px; }
-.cards { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
+.dash { display: grid; gap: var(--section-gap); }
+.cards { display: grid; gap: var(--card-gap); grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
 .chart { display: grid; gap: 8px; align-content: start; min-width: 0; }
 .chart h2 { margin: 0; font-size: 18px; }
 .chart .hint { margin: 0; }

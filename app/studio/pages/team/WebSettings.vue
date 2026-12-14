@@ -213,7 +213,7 @@ usePage(() => ({ title: "Web settings", back: { to: { name: "team" }, label: "Te
 
 <style scoped>
 .live { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0 0; }
-.web { display: grid; gap: 16px; }
+.web { display: grid; gap: var(--section-gap); }
 .group { display: grid; gap: 14px; }
 .group h2 { margin: 0; }
 .group > .hint { margin-top: -6px; }

@@ -16,7 +16,7 @@ defineEmits<{ toggle: [] }>();
 
 <style scoped>
 /* Settings rows have no icon: the switch is the thing to look at. */
-.switchrow { grid-template-columns: minmax(0, 1fr) auto; padding-left: 16px; }
+.switchrow { grid-template-columns: minmax(0, 1fr) auto; }
 .switchrow b, .switchrow small { grid-column: 1; }
 .switchrow > .track { grid-row: 1 / span 2; grid-column: 2; position: relative; width: 48px; height: 28px; border-radius: 14px; background: var(--muted); transition: background .15s; }
 .switchrow > .track .knob { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--white); box-shadow: 0 1px 3px rgba(17,22,17,.25); transition: transform .15s; }

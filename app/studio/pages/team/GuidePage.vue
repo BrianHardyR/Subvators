@@ -28,6 +28,7 @@ usePage(() => ({ title: guide.value?.title ?? "Guide", back: from.value ? { to: 
 </template>
 
 <style scoped>
-.steps { display: grid; gap: 10px; margin: 0 0 16px; padding: 16px 16px 16px 36px; }
+/* A card of numbered steps: the numbers sit on the card's inset and the text follows them (the extra 1.5em). */
+.steps { display: grid; gap: var(--space-2); margin: 0; padding: var(--card-pad) var(--card-pad) var(--card-pad) calc(var(--card-pad) + 1.5em); }
 .steps li { overflow-wrap: anywhere; line-height: 1.5; }
 </style>

@@ -12,7 +12,7 @@ defineProps<{ label: string; value: string; state?: "ok" | "bad" | "wait"; detai
 </template>
 
 <style scoped>
-.checkrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 14px 16px; }
+.checkrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: var(--row-pad-y) var(--row-pad-x); }
 .checkrow strong { font-weight: 700; text-align: right; }
 .checkrow .ok { color: var(--forest); }
 .checkrow .bad { color: var(--burgundy); }

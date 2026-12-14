@@ -175,3 +175,28 @@ per guide in `app/studio/help/`, all listed under Team › Help.
 
 Guides with no page tour, read under Help: Setting up Studio for the first time (breakglass)
 and Seeing the tours again.
+
+## 4. Spacing
+
+One scale, defined once at the top of `app/styles/base.css`, on a 4px rhythm: `--space-1` 4,
+`--space-2` 8, `--space-3` 12, `--space-4` 16, `--space-5` 24, `--space-6` 40 (DESIGN.md's 4, 8,
+16, 24, 40, plus 12 for tight stacks inside cards). Pages use the names, not numbers:
+
+| Name | Phone | 900px and wider | Used for |
+|---|---|---|---|
+| `--gutter` | 16 | 40 | The page's side inset. The page title and every card's edge sit on it. |
+| `--card-pad` | 16 | 24 | Every card's inset, the same on all four sides: panels, list cards, add forms, Insights chart and question cards, Home's cards and tiles, dialogs, the share sheet, the tour card, the search panel on wide screens (on phones search fills the screen with the gutter as its inset). |
+| `--row-pad-x` / `--row-pad-y` | 16 / 12 | 24 / 12 | Rows in a list card (`ListRow`, `SwitchRow`, check rows, static rows) and rows on their own (`.row-card`). `--row-pad-x` is `--card-pad`, so a row's icon or text lines up with the content of the card above it. |
+| `--stack` | 12 | 12 | Between blocks inside a card, and between a section's heading and its cards. |
+| `--card-gap` | 16 | 16 | Between cards, side by side or one under another. |
+| `--section-gap` | 24 | 24 | Between the app bar, the page intro and each section of a page. |
+
+Rules: a card's first and last child add no margin of their own, so the inset is exactly
+`--card-pad`. Nothing has a different inset on one side unless the reason is written next to
+it: the page's bottom inset clears the floating tab bar, its right inset on wide screens clears
+the tab rail, the Home recent-forms strip bleeds to the screen edge so cards swipe in from it,
+a numbered list's left inset holds its numbers, and an Insights dashboard's headed blocks (a big
+heading over a rule) get two section gaps above them. Smaller in-component gaps (inside a row, a
+field, a chart) use the scale's steps. Touch targets stay at least 44px. The phone form
+(`app/s`) has its own stylesheet; the share sheet it shares with Studio falls back to its own
+values there.

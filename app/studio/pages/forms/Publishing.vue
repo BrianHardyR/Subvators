@@ -158,8 +158,7 @@ const showDelete = computed(() => !form.value?.responses || admin.value);
 </template>
 
 <style scoped>
-.panel h2 { margin: 0 0 8px; }
-.status-line { margin: 0 0 12px; }
+.status-line { margin: 0 0 var(--stack); }
 .closeat { display: grid; gap: 8px; }
 .closeat input { font: 16px var(--sans); padding: 10px 12px; border: 1px solid var(--ink); border-radius: var(--radius); background: var(--white); color: var(--ink); max-width: 100%; }
 .closeat .button { margin: 0; }

@@ -25,7 +25,7 @@ const state = (f: CodeForm): string => (f.status === "published" ? "" : f.status
 </template>
 
 <style scoped>
-.formcheck { display: flex; align-items: center; gap: 12px; padding: 12px 16px; margin: 0; font-weight: 400; cursor: pointer; }
+.formcheck { display: flex; align-items: center; gap: var(--space-3); padding: var(--row-pad-y) var(--row-pad-x); margin: 0; font-weight: 400; cursor: pointer; }
 .formcheck > span { display: grid; gap: 2px; min-width: 0; }
 .formcheck small { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
 .formcheck input { flex: none; }

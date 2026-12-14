@@ -123,7 +123,7 @@ async function download(): Promise<void> {
 </template>
 
 <style scoped>
-.filters { display: grid; gap: 10px; }
+.filters { display: grid; gap: var(--stack); }
 .pills .n { font-variant-numeric: tabular-nums; opacity: .75; margin-left: 2px; }
 .searchrow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 10px; }
 .searchrow .field { display: grid; gap: 4px; margin: 0; }

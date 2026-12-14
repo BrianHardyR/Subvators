@@ -112,8 +112,8 @@ usePage(() => ({ title: "Privacy notice", back: { to: { name: "team" }, label: "
 </template>
 
 <style scoped>
-.privacy { display: grid; gap: 16px; }
-.fields { display: grid; gap: 16px; }
+.privacy { display: grid; gap: var(--section-gap); }
+.fields { display: grid; gap: var(--space-4); }
 .fields > div { display: grid; gap: 6px; }
 .fields .hint { margin: 0; }
 .preview h2 { font-size: 15px; margin: 0 0 8px; color: var(--muted); font-weight: 600; }

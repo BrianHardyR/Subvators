@@ -17,9 +17,9 @@ export type ShareOptions = {
 };
 
 const CSS = `
-.svshare { width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; padding: 0; border: 1px solid var(--line); border-radius: 18px; background: var(--paper); color: var(--ink); box-shadow: 0 24px 60px rgba(17, 22, 17, .28); }
+.svshare { width: min(420px, calc(100vw - 2 * var(--gutter, 16px))); max-height: calc(100dvh - 2 * var(--gutter, 16px)); overflow: auto; padding: 0; border: 1px solid var(--line); border-radius: 18px; background: var(--paper); color: var(--ink); box-shadow: 0 24px 60px rgba(17, 22, 17, .28); }
 .svshare::backdrop { background: rgba(17, 22, 17, .45); }
-.svshare .in { display: grid; gap: 12px; padding: 22px; }
+.svshare .in { display: grid; gap: var(--stack, 12px); padding: var(--card-pad, 22px); } /* Studio's card inset; the phone form keeps 22px */
 .svshare h2 { margin: 0; font: 500 1.4rem/1.25 var(--serif); overflow-wrap: anywhere; }
 .svshare .qr { justify-self: center; width: min(260px, 100%); aspect-ratio: 1; padding: 12px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
 .svshare .qr svg { display: block; width: 100%; height: 100%; }

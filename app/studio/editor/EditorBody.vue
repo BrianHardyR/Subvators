@@ -4,6 +4,7 @@
 import { computed, onMounted, useId } from "vue";
 import { RouterLink } from "vue-router";
 import HowLink from "@/studio/components/HowLink.vue";
+import PageIntro from "@/studio/components/PageIntro.vue";
 import { useTour } from "@/studio/help/tours.js";
 import AddQuestion from "./AddQuestion.vue";
 import BusyButton from "./BusyButton.vue";
@@ -43,9 +44,7 @@ onMounted(() => { setTimeout(() => startTour("editor"), 0); });
 
 <template>
   <div class="editor">
-    <h1>{{ title }}</h1>
-    <p class="lead">{{ where }}</p>
-    <HowLink tour="editor" />
+    <PageIntro :title="title" :lead="where" tour="editor" />
 
     <CommentsBar />
     <LanguagesPanel />

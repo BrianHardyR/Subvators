@@ -205,6 +205,5 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.newform { display: grid; gap: 16px; max-width: 720px; }
-.newform .panel h2 { margin-top: 0; }
+.newform { display: grid; gap: var(--section-gap); max-width: 720px; }
 </style>

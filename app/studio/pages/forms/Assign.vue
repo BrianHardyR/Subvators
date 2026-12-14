@@ -90,6 +90,5 @@ const share = (): Promise<void> => openShare({
 <style scoped>
 .panel.addform .pick { display: flex; gap: 10px; align-items: center; min-height: 44px; margin: 0; font-weight: 400; font-size: 16px; }
 .pick input { width: 20px; height: 20px; }
-.addform { margin-bottom: 16px; }
-.code { font-size: 1.6rem; letter-spacing: .12em; text-align: center; padding: 16px; user-select: all; }
+.code { font-size: 1.6rem; letter-spacing: .12em; text-align: center; padding: var(--space-4); user-select: all; }
 </style>
