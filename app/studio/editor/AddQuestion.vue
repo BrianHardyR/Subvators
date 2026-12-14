@@ -58,3 +58,7 @@ async function blank(): Promise<void> {
     </div>
   </section>
 </template>
+
+<style scoped>
+.addq .actions-row { margin-top: 12px; }
+</style>
