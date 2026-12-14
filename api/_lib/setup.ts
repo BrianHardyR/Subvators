@@ -1,4 +1,5 @@
-// Plain-language checks of the Vercel settings. Reports names only, never values.
+// Plain-language checks of the Vercel settings. Reports names only, never values, and only to the team
+// (Team › Connections) and the server logs: /api/health tells anyone else just that something needs fixing.
 import { tursoSettings } from "./db.js";
 export function setupProblems(): string[] {
   const env = process.env;
@@ -16,7 +17,7 @@ export function setupProblems(): string[] {
   return problems;
 }
 
-// Not blocking, but worth fixing: shown to admins on the Team tab and at /api/health.
+// Not blocking, but worth fixing: shown to admins on the Team tab and to the team at /api/health.
 export function setupWarnings(env: Record<string, string | undefined> = process.env): string[] {
   const turso = tursoSettings(env);
   if (env.VERCEL && env.VERCEL_ENV === "production" && turso && !turso.pinned) {
@@ -39,5 +40,5 @@ export function explainCrash(err: unknown): string {
   if (problems.length) return problems.join(" ") + " Settings changed in Vercel only apply after a redeploy.";
   const code = errorCode(err);
   if (code) return `The database refused the request (${code}). Check the Turso integration is connected to this project.`;
-  return "The server hit an unexpected error. Check /api/health.";
+  return "The server hit an unexpected error. Check the website's logs in Vercel.";
 }

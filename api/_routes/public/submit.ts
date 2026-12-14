@@ -3,6 +3,7 @@
 // or without (respondents). Each response's uid makes resending safe. Every answer records who filled it in,
 // the tracked link it came through (respondents), and roughly where it was sent from: the phone's own
 // location when it was allowed (rounded to about 100 m), else the town Vercel's network reports.
+// A refusal (consent "no") records only that consent was declined: no answers, location or times.
 // Returns which uids were accepted (including ones already received) and which were refused, with reasons.
 import type { InStatement } from "@libsql/client";
 import { all, db, one } from "../../_lib/db.js";
@@ -91,19 +92,33 @@ export async function POST(request: Request): Promise<Response> {
     const clean = checked.clean;
     const consentQ = def.questions.find((q) => q.type === "consent");
     const consent = consentQ ? clean[consentQ.id] === "yes" : true;
+    const link = !byEnumerator && liveLinks.has(String(r.link || "")) ? String(r.link) : null;
+    const lang = typeof r.lang === "string" && def.languages.includes(r.lang) ? r.lang : def.languages[0] ?? null;
+    const by = byEnumerator ? "enumerator" : "respondent";
+    if (!consent) {
+      // A refusal records only that consent was declined, with what counting refusals needs: the form and
+      // version, when it arrived (received_at), the test flag, who asked (the enumerator, or the tracked
+      // link a respondent came through) and the language. No answers, no location of any kind and no
+      // interview times: someone who said no has agreed to nothing being kept about them.
+      stmts.push({
+        sql: `INSERT INTO responses (uid, form_id, version, lang, enumerator_id, complete, consent, answers, is_test, link_id, filled_by)
+              VALUES (?, ?, ?, ?, ?, 0, 0, '{}', ?, ?, ?) ON CONFLICT(uid) DO NOTHING`,
+        args: [uid, formId, version, lang, enumeratorId, isTest ? 1 : 0, link, by],
+      });
+      accepted.push(uid);
+      continue;
+    }
     const rlat = typeof r.lat === "number" ? r.lat : NaN, rlng = typeof r.lng === "number" ? r.lng : NaN;
     const onEarth = Number.isFinite(rlat) && Number.isFinite(rlng) && Math.abs(rlat) <= 90 && Math.abs(rlng) <= 180;
     const lat = onEarth ? Math.round(rlat * 1000) / 1000 : null;
     const lng = onEarth ? Math.round(rlng * 1000) / 1000 : null;
     const geo = onEarth ? "device" : place.country || place.city ? "network" : null;
-    const link = !byEnumerator && liveLinks.has(String(r.link || "")) ? String(r.link) : null;
-    const lang = typeof r.lang === "string" && def.languages.includes(r.lang) ? r.lang : def.languages[0] ?? null;
     stmts.push({
       sql: `INSERT INTO responses (uid, form_id, version, lang, enumerator_id, started_at, finished_at, complete, consent, lat, lng, answers, is_test,
               link_id, filled_by, geo_source, country, region, city)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(uid) DO NOTHING`,
-      args: [uid, formId, version, lang, enumeratorId, iso(r.started), iso(r.finished), r.complete === true && consent ? 1 : 0, consent ? 1 : 0, lat, lng, JSON.stringify(consent ? clean : {}), isTest ? 1 : 0,
-        link, byEnumerator ? "enumerator" : "respondent", geo, place.country, place.region, place.city],
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(uid) DO NOTHING`,
+      args: [uid, formId, version, lang, enumeratorId, iso(r.started), iso(r.finished), r.complete === true ? 1 : 0, lat, lng, JSON.stringify(clean), isTest ? 1 : 0,
+        link, by, geo, place.country, place.region, place.city],
     });
     accepted.push(uid);
   }

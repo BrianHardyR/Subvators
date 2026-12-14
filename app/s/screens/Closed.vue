@@ -4,9 +4,10 @@ import { computed } from "vue";
 import { phone, signedIn } from "../phone.js";
 import WaitingNote from "./WaitingNote.vue";
 
+// Without a copy of the form on this phone the mode isn't known; a phone signed in with a code is an enumerator's.
 const enumerator = computed(() => {
   const mode = phone.closed?.mode ?? phone.form?.mode;
-  return mode === "interviewer" || (mode === "both" && signedIn());
+  return mode === "interviewer" || ((mode === "both" || !mode) && signedIn());
 });
 </script>
 

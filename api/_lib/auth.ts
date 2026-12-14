@@ -13,7 +13,7 @@
 //
 // Passwords: scrypt with N=2^17, r=8, p=1 (OWASP's recommendation), stored as scrypt2$17$salt$key.
 // Hashes in the older default format (N=2^14) still work and are upgraded at the next sign-in.
-// Enumerator codes use the lighter setting: a code is checked against each enumerator of a form.
+// Enumerator codes use the lighter setting; sign-in finds the matching row by its keyed code id first.
 import { scrypt, randomBytes, randomInt, timingSafeEqual, createHmac, createHash } from "node:crypto";
 import { promisify } from "node:util";
 import type { Client } from "@libsql/client";
@@ -164,6 +164,14 @@ export function signToken(data: Record<string, unknown>, days = 30): string {
 // A short fingerprint of the code a phone signed in with, kept in its token. Replacing the code changes the
 // fingerprint, so phones still holding the old code are signed out (a lost phone stops working).
 export const codeKey = (codeHash: string): string => sign("code", codeHash).slice(0, 16);
+
+// A code's lookup id: a keyed hash of the code itself, stored next to its scrypt hash so sign-in finds the
+// one matching row instead of trying the code against every enumerator of the form. It starts with a tag
+// of the key, so after SESSION_SECRET changes the old ids are recognised as stale and found the slow way
+// (then stored again). A guess still needs the secret to be turned into an id, and the match is then
+// checked with scrypt as before.
+export const codeIdPrefix = (): string => sign("code-id-key", "").slice(0, 8) + ".";
+export const codeId = (code: string): string => codeIdPrefix() + sign("code-id", code);
 
 export function readToken(request: Request): Signed | null {
   return verify("phone", (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, ""));

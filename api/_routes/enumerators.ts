@@ -10,9 +10,9 @@
 import { randomUUID } from "node:crypto";
 import type { Client } from "@libsql/client";
 import { all, db, one } from "../_lib/db.js";
-import { requireUser, enumeratorCode, hashCode } from "../_lib/auth.js";
+import { requireUser } from "../_lib/auth.js";
 import { modeSql, usesCodes } from "../_lib/forms.js";
-import { createPerson, assign, cleanEnumeratorName } from "../_lib/enumerators.js";
+import { createPerson, assign, cleanEnumeratorName, newCode } from "../_lib/enumerators.js";
 import { json, error, readJson, logEvent } from "../_lib/http.js";
 import type { CodeForm, CodeReplaced, FieldPerson, FieldTeam, OlderCode, PersonAdded } from "../../shared/api/team.js";
 import type { Ok } from "../../shared/api/forms.js";
@@ -94,10 +94,10 @@ export async function POST(request: Request): Promise<Response> {
     await logEvent(c, "info", "enumerator unassigned", { id, form: String(body.unassign), by: user.email });
   }
   if (body.newCode === true) {
-    const code = enumeratorCode();
-    await c.execute({ sql: "UPDATE enumerator_people SET code_hash = ? WHERE id = ?", args: [await hashCode(code), id] });
+    const code = await newCode();
+    await c.execute({ sql: "UPDATE enumerator_people SET code_hash = ?, code_id = ? WHERE id = ?", args: [code.hash, code.id, id] });
     await logEvent(c, "info", "enumerator code replaced", { id, by: user.email });
-    return json({ ok: true, code, name: p.name } satisfies CodeReplaced);
+    return json({ ok: true, code: code.code, name: p.name } satisfies CodeReplaced);
   }
   return json({ ok: true } satisfies Ok);
 }

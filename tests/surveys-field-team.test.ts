@@ -4,8 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { useTestDatabase, post as rawPost, get as rawGet, reply, signInAdmin, sampleForm } from "./helpers.js";
-import { db } from "../api/_lib/db.js";
-import { hashCode } from "../api/_lib/auth.js";
+import { db, one } from "../api/_lib/db.js";
+import { codeId, hashCode } from "../api/_lib/auth.js";
 import type { Mode } from "../shared/form.js";
 import type { EnumeratorSignedIn, EnumeratorLink } from "../shared/api/public.js";
 import type { FieldTeam, PersonAdded, CodeReplaced } from "../shared/api/team.js";
@@ -184,12 +184,46 @@ test("a closed form still takes an enumerator's interview started before the clo
   assert.equal((await reply<{ accepted: string[] }>(r)).accepted[0], "field-c-late-upload");
 });
 
-test("wrong codes are limited per address, and can't lock a form's field team out", async () => {
+test("a code is found by its keyed id: only the matching row is checked with scrypt", async () => {
+  const c = await db();
+  const idOf = async (person: string): Promise<string | null> => (await one<{ code_id: string | null }>(c, "SELECT code_id FROM enumerator_people WHERE id = ?", [person]))?.code_id ?? null;
+  // New and replaced codes are stored with their id.
+  const r = await reply<PersonAdded>(await post("enumerators", { name: "Baraka", forms: [FORMS.c] }));
+  assert.equal(await idOf(r.person.id), codeId(r.code));
+  assert.equal(await idOf(amina), codeId(code), "the id follows a replaced code");
+  // A row whose current id doesn't match the code typed is never tried: give Baraka someone else's id and his
+  // own code no longer signs in, though his hash still matches it.
+  await c.execute({ sql: "UPDATE enumerator_people SET code_id = ? WHERE id = ?", args: [codeId("zzz-zzz"), r.person.id] });
+  assert.equal((await signIn(FORMS.c, r.code)).status, 401);
+  // Codes made before ids were kept (none stored), or under an earlier SESSION_SECRET (another key's tag),
+  // are found the old way once, and their id is stored for next time.
+  for (const old of [null, "deadbeef." + "x".repeat(43)]) {
+    await c.execute({ sql: "UPDATE enumerator_people SET code_id = ? WHERE id = ?", args: [old, r.person.id] });
+    assert.equal((await signIn(FORMS.c, r.code)).status, 200);
+    assert.equal(await idOf(r.person.id), codeId(r.code));
+  }
+  // Older form-only codes get theirs on the assignment row.
+  await c.execute({ sql: "INSERT INTO enumerators (id, form_id, name, code_hash) VALUES ('old-row-z', ?, 'Zawadi', ?)", args: [FORMS.c, await hashCode("za-wad1")] });
+  assert.equal((await signIn(FORMS.c, "za-wad1")).status, 200);
+  assert.equal((await one<{ code_id: string }>(c, "SELECT code_id FROM enumerators WHERE id = 'old-row-z'"))?.code_id, codeId("za-wad1"));
+  assert.equal((await signIn(FORMS.c, "za-wad1")).status, 200, "and are found directly from then on");
+});
+
+test("wrong codes are limited per address and per form; phones already signed in keep sending", async () => {
   const from = (ip: string, form: string, c: string): Promise<Response> => post("public/enumerator", { form, code: c }, "", { "x-forwarded-for": ip });
   for (let i = 0; i < 40; i++) assert.equal((await from("192.0.2." + i, FORMS.b, "zzz-00" + (i % 10))).status, 401);
-  assert.equal((await from("198.51.100.7", FORMS.b, code)).status, 200, "the real enumerator still signs in");
+  assert.equal((await from("198.51.100.7", FORMS.b, code)).status, 200, "a field team's own slips never reach the form's limit");
   let last: Response | undefined;
   for (let i = 0; i < 11; i++) last = await from("203.0.113.9", FORMS.b, "zzz-11" + i);
   assert.equal(last?.status, 429, "one address guessing again and again is stopped");
+  // An IPv6 phone can't step past its limit by changing the end of its address.
+  for (let i = 0; i < 11; i++) last = await from(`2001:db8:5:6::${i + 1}`, FORMS.a, "zzz-22" + i);
+  assert.equal(last?.status, 429);
+  // Guessing one form's codes from many addresses stops at 60 wrong codes in 15 minutes...
+  const token = await tokenFor(FORMS.c, code);
+  for (let i = 0; i < 60; i++) await from("198.18.1." + i, FORMS.c, "zzz-33" + (i % 10));
+  assert.equal((await from("198.18.2.1", FORMS.c, code)).status, 429, "new sign-ins on that form wait");
+  assert.equal((await send(FORMS.c, "field-c-after-form-limit", token)).status, 200, "phones already signed in keep sending");
+  assert.equal((await from("198.18.2.2", FORMS.a, code)).status, 200, "other forms are not affected");
   assert.equal((await from("198.51.100.8", "no-such-form", "abc-123")).status, 401);
 });

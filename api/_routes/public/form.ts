@@ -2,7 +2,7 @@
 // GET /api/public/form?id=...&preview=N      - a draft version, for signed-in team members testing it
 import { db, one } from "../../_lib/db.js";
 import { readSession } from "../../_lib/auth.js";
-import { publicDefinition, closedState, modeSql } from "../../_lib/forms.js";
+import { publicDefinition, closedState } from "../../_lib/forms.js";
 import { json, error } from "../../_lib/http.js";
 import { publicPrivacy } from "../../_lib/privacy.js";
 import type { FormDefinition } from "../../../shared/form.js";
@@ -21,8 +21,9 @@ export async function GET(request: Request): Promise<Response> {
     if (!user || user.mustReset) return error(401, "Sign in to Studio to preview drafts.");
     row = await one<VersionRow>(c, "SELECT version, definition FROM form_versions WHERE form_id = ? AND version = ?", [id, preview]);
   } else {
-    const f = await one<{ title: string; mode: string; status: string; closed_at: string | null; closes_at: string | null }>(c, `SELECT title, ${modeSql()} AS mode, status, closed_at, closes_at FROM forms WHERE id = ?`, [id]);
-    if (f && closedState(f).closed) return json({ error: "This survey has closed. Thank you for your interest.", closed: true, title: f.title, mode: f.mode } satisfies PublicFormClosed, 410);
+    const f = await one<{ status: string; closed_at: string | null; closes_at: string | null }>(c, "SELECT status, closed_at, closes_at FROM forms WHERE id = ?", [id]);
+    // A closed form says only that it has closed: its title and who fills it in are not given to anyone with the id.
+    if (f && closedState(f).closed) return json({ error: "This survey has closed. Thank you for your interest.", closed: true } satisfies PublicFormClosed, 410);
     closesAt = (f && f.closes_at) || null; // phones stop starting interviews after this, even with no signal
     row = await one<VersionRow>(c, `SELECT v.version, v.definition FROM form_versions v JOIN forms f ON f.id = v.form_id
       WHERE v.form_id = ? AND v.status = 'published' AND f.status = 'published' ORDER BY v.version DESC LIMIT 1`, [id]);

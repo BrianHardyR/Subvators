@@ -172,12 +172,19 @@ test("sending answers: needs the enumerator, is safe to resend, refuses bad answ
   assert.equal(Number(row.is_test), 0);
 });
 
-test("consent 'no' stores no answers", async () => {
-  const no = { uid: uid(3), version: 1, complete: false, answers: { consent: "no", gender: "male" } };
-  assert.deepEqual((await reply<Submitted>(await post("public/submit", { form: "ref-fmkk-sample", responses: [no] }, "", token))).accepted, [uid(3)]);
-  const row = await one<{ answers: string; consent: number; complete: number }>(await db(), "SELECT answers, consent, complete FROM responses WHERE uid = ?", [uid(3)]);
+test("consent 'no' stores only that consent was declined: no answers, location or times", async () => {
+  const no = { uid: uid(3), version: 1, complete: true, started: "2026-12-01T10:00:00.000Z", finished: "2026-12-01T10:01:00.000Z", lat: 3.7351, lng: 34.8612, answers: { consent: "no", gender: "male" } };
+  const network = { "x-vercel-ip-country": "KE", "x-vercel-ip-country-region": "30", "x-vercel-ip-city": "Kakuma" };
+  assert.deepEqual((await reply<Submitted>(await post("public/submit", { form: "ref-fmkk-sample", responses: [no] }, "", { ...token, ...network }))).accepted, [uid(3)]);
+  type Row = Record<"answers" | "consent" | "complete" | "lat" | "lng" | "geo_source" | "country" | "region" | "city" | "started_at" | "finished_at" | "enumerator_id" | "filled_by" | "received_at", string | number | null>;
+  const row = await one<Row>(await db(), "SELECT * FROM responses WHERE uid = ?", [uid(3)]);
   assert.ok(row);
   assert.deepEqual([row.answers, Number(row.consent), Number(row.complete)], ["{}", 0, 0]);
+  assert.deepEqual([row.lat, row.lng, row.geo_source, row.country, row.region, row.city, row.started_at, row.finished_at], [null, null, null, null, null, null, null, null]);
+  // What counting refusals needs is kept: who asked, and when it arrived.
+  assert.ok(row.enumerator_id, "the enumerator, for refusals per enumerator");
+  assert.equal(row.filled_by, "enumerator");
+  assert.match(String(row.received_at), /^\d{4}-/);
 });
 
 test("test answers need a team sign-in and are kept apart", async () => {

@@ -19,7 +19,8 @@ const checking = ref(false);
 
 function readHealth(h: HealthReply): Check {
   if (h.database !== "reachable") {
-    return { value: "Not working", state: "bad", detail: [`Database ${h.database}.`, ...h.problems].join(" "), notes: ["Forms and answers can't be saved right now. Tell the website manager."] };
+    // Only a working database can say who is signed in, so the reasons are in the website's logs.
+    return { value: "Not working", state: "bad", detail: "The database can't be used right now. The reason is in the website's logs in Vercel.", notes: ["Forms and answers can't be saved right now. Tell the website manager."] };
   }
   const tech = [
     `Database ${h.databaseId}${h.pinned ? ", pinned" : ", not pinned"}.`,

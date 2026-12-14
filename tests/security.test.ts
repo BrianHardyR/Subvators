@@ -6,7 +6,7 @@ import { ADMIN_PASSWORD as ADMIN_PW, cookieOf, errorOf, get, post, reply, useTes
 import { db, one } from "../api/_lib/db.js";
 import * as auth from "../api/_lib/auth.js";
 import { cleanAnswers } from "../api/_lib/forms.js";
-import { clientKey, pruneRateRows } from "../api/_lib/http.js";
+import { clientKey, pruneRateRows, rateAddress } from "../api/_lib/http.js";
 import type { FormDefinition } from "../shared/form.js";
 import type { MemberAdded } from "../shared/api/team-members.js";
 
@@ -84,6 +84,31 @@ test("guessing one account from many addresses is limited", async () => {
   assert.equal(last?.status, 429);
 });
 
+test("wrong guesses from many addresses can't lock someone out: the right password still signs in", async () => {
+  for (let i = 0; i < 21; i++) await req("auth/login", { email: "breakglass", password: "wrong guess " + i }, { ip: "172.17.0." + i });
+  // Past the account's limit a wrong password is answered "too many attempts", from any address...
+  assert.equal((await req("auth/login", { email: "breakglass", password: "one more wrong guess" }, { ip: "172.18.0.1" })).status, 429);
+  // ...but the account's own password still works.
+  const res = await req("auth/login", { email: "breakglass", password: ADMIN_PW }, { ip: "172.18.0.2" });
+  assert.equal(res.status, 200);
+  admin = cookieOf(res);
+  // One address (or one address and account) guessing again and again is still stopped before the password is checked.
+  for (let i = 0; i < 8; i++) await req("auth/login", { email: "breakglass", password: "pair guess " + i }, { ip: "172.19.0.1" });
+  assert.equal((await req("auth/login", { email: "breakglass", password: ADMIN_PW }, { ip: "172.19.0.1" })).status, 429);
+});
+
+test("a failed sign-in with an unknown email logs a keyed hash, never the email typed", async () => {
+  await req("auth/login", { email: "Someone.Private@example.org", password: "not a password at all" }, { ip: "10.9.0.1" });
+  await req("auth/login", { email: "breakglass", password: "not a password at all" }, { ip: "10.9.0.2" });
+  const c = await db();
+  const logged = (await c.execute("SELECT detail FROM app_log WHERE message = 'failed sign-in'")).rows.map((r) => String(r["detail"]));
+  assert.ok(!logged.some((d) => d.toLowerCase().includes("someone.private")), "the unknown email is not logged");
+  assert.ok(logged.some((d) => /"unknownAccount":"[0-9a-f]{24}"/.test(d)));
+  assert.ok(logged.some((d) => d.includes('"email":"breakglass"')), "a real account is still named");
+  const keys = (await c.execute("SELECT key FROM login_attempts")).rows.map((r) => String(r["key"]));
+  assert.ok(!keys.some((k) => k.includes("someone.private") || k.includes("breakglass")), "nor kept in the sign-in limits");
+});
+
 test("wrong guesses of the current password are limited", async () => {
   let last: Response | undefined;
   for (let i = 0; i < 9; i++) last = await req("auth/password", { current: "not it " + i, next: "another long passphrase" }, { cookie: admin });
@@ -115,6 +140,19 @@ test("IP addresses are never stored: rate limits use a keyed hash, and old rows 
   assert.notEqual(a, b);
   assert.equal(clientKey(new Request("https://x.test/")), "unknown");
   assert.equal(typeof pruneRateRows, "function");
+});
+
+test("IPv6 addresses count by their /64 network; IPv4 addresses whole", () => {
+  const key = (ip: string): string => clientKey(new Request("https://x.test/", { headers: { "x-forwarded-for": ip } }));
+  assert.equal(key("2001:db8:1:2::1"), key("2001:db8:1:2:ffff:eeee:dddd:cccc"), "the same /64");
+  assert.equal(key("2001:DB8:1:2::1"), key("2001:0db8:0001:0002:0:0:0:9"), "however it is written");
+  assert.notEqual(key("2001:db8:1:2::1"), key("2001:db8:1:3::1"), "another /64");
+  assert.equal(rateAddress("2001:db8::1"), "2001:db8:0:0::/64");
+  assert.equal(rateAddress("::1"), "0:0:0:0::/64");
+  assert.equal(rateAddress("fe80::1%eth0"), "fe80:0:0:0::/64");
+  assert.equal(rateAddress("203.0.113.7"), "203.0.113.7");
+  assert.equal(rateAddress("::ffff:203.0.113.7"), "203.0.113.7", "an IPv4 address written as IPv6 counts as itself");
+  assert.notEqual(key("203.0.113.7"), key("203.0.113.8"));
 });
 
 test("rate-limit rows go after a day and log records after 180 days", async () => {

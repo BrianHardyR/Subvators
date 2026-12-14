@@ -3,7 +3,7 @@ import { db, one } from "../../_lib/db.js";
 import { randomBytes } from "node:crypto";
 import type { Client } from "@libsql/client";
 import { BREAKGLASS, TEMP_DAYS, checkPassword, fingerprint, hashPassword, makeSessionCookie, needsRehash, sameText } from "../../_lib/auth.js";
-import { json, error, readJson, isSecure, clientKey, logEvent, pruneRateRows } from "../../_lib/http.js";
+import { json, error, readJson, isSecure, clientKey, keyedHash, logEvent, pruneRateRows } from "../../_lib/http.js";
 import { explainCrash } from "../../_lib/setup.js";
 import type { Role, SignedIn } from "../../../shared/api/auth.js";
 
@@ -12,6 +12,9 @@ const teamUser = (c: Client, email: string) => one<TeamUser>(c, "SELECT email, n
 
 // Failed sign-ins in the last 15 minutes are limited three ways: per address and account together,
 // per account from anywhere (slow guessing from many addresses), and per address across accounts.
+// The per-address limits are checked before the password. The per-account limit is checked after it, so
+// a correct password still signs in: wrong guesses sent from elsewhere can't lock someone out of their
+// own account. Past that limit, wrong passwords are answered "too many attempts" like the others.
 const WINDOW_MINUTES = 15;
 const LIMITS = { pair: 8, account: 20, address: 40 } as const;
 // Unknown accounts still run a full-cost check, so timing doesn't reveal who has an account.
@@ -37,14 +40,15 @@ async function signIn(request: Request): Promise<Response> {
 
   const c = await db();
   await pruneRateRows(c);
-  const ip = clientKey(request);
-  const key = ip + "|" + email;
-  const keys: Record<keyof typeof LIMITS, string> = { pair: key, account: "acct|" + email, address: "addr|" + ip };
+  // The typed email is kept in the limits' rows only as a keyed hash, like the address.
+  const ip = clientKey(request), who = keyedHash("login-email", email);
+  const key = ip + "|" + who;
+  const keys: Record<keyof typeof LIMITS, string> = { pair: key, account: "acct|" + who, address: "addr|" + ip };
   const since = new Date(Date.now() - WINDOW_MINUTES * 60e3).toISOString();
-  for (const kind of Object.keys(LIMITS) as (keyof typeof LIMITS)[]) {
-    const recent = Number((await one<{ n: number }>(c, "SELECT COUNT(*) AS n FROM login_attempts WHERE key = ? AND at > ?", [keys[kind], since]))?.n ?? 0);
-    if (recent >= LIMITS[kind]) return error(429, `Too many attempts. Try again in ${WINDOW_MINUTES} minutes.`);
-  }
+  const over = async (kind: keyof typeof LIMITS): Promise<boolean> =>
+    Number((await one<{ n: number }>(c, "SELECT COUNT(*) AS n FROM login_attempts WHERE key = ? AND at > ?", [keys[kind], since]))?.n ?? 0) >= LIMITS[kind];
+  const tooMany = (): Response => error(429, `Too many attempts. Try again in ${WINDOW_MINUTES} minutes.`);
+  if (await over("pair") || await over("address")) return tooMany();
 
   let row = await teamUser(c, email);
   let ok = false, fromVercel = false;
@@ -71,9 +75,12 @@ async function signIn(request: Request): Promise<Response> {
   if (!ok) ok = row && !Number(row.disabled) ? await checkPassword(password, row.hash) : await checkPassword(password, await dummyHash()).then(() => false);
 
   if (!ok || !row) {
+    const locked = await over("account");
     await c.batch(Object.values(keys).map((k) => ({ sql: "INSERT INTO login_attempts (key) VALUES (?)", args: [k] })), "write");
-    await logEvent(c, "warn", "failed sign-in", { email });
-    return error(401, "That email and password don't match.");
+    // An email that matches no account is not written down as typed (it may be a password typed in the
+    // wrong box, or someone's private address): a keyed hash still shows repeated attempts at one name.
+    await logEvent(c, "warn", "failed sign-in", row ? { email } : { unknownAccount: who });
+    return locked ? tooMany() : error(401, "That email and password don't match.");
   }
   // A temporary password from an admin works for TEMP_DAYS only (the break-glass value is renewed in Vercel).
   const tempAge = Date.now() - Date.parse(row.updated_at);

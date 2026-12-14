@@ -8,8 +8,9 @@ export type PublicForm = Pick<FormDefinition, "id" | "mode" | "languages" | "tit
 };
 /** GET /api/public/form?id=...(&preview=N). closesAt: phones stop starting interviews after this. */
 export type PublicFormReply = { form: PublicForm; preview: boolean; closesAt: string | null; privacy: PrivacySettings | null };
-/** GET /api/public/form when the survey has closed (status 410). */
-export type PublicFormClosed = { error: string; closed: true; title: string; mode: string };
+/** GET /api/public/form when the survey has closed (status 410). Nothing about the form is given away:
+ *  a phone that has opened it before still has its title. */
+export type PublicFormClosed = { error: string; closed: true };
 
 /** POST /api/public/enumerator {form, code}: the token is sent as "Authorization: Bearer <token>". */
 export type EnumeratorSignIn = { form: string; code: string };

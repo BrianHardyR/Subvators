@@ -2,10 +2,10 @@
 // screens read and change through the functions here.
 import { reactive } from "vue";
 import { ApiError, request, getJson } from "@/lib/api.js";
-import type { EnumeratorLink, EnumeratorSignedIn, LinkOpened, PublicForm, PublicFormClosed, PublicFormReply } from "@shared/api/public.js";
+import type { EnumeratorLink, EnumeratorSignedIn, LinkOpened, PublicForm, PublicFormReply } from "@shared/api/public.js";
 import type { PrivacySettings } from "@shared/api/team.js";
 import type { Text } from "@shared/form.js";
-import { answersToSend, outgoing, visibleQuestions, type Interview } from "@shared/phone.js";
+import { answersToSend, consented, outgoing, visibleQuestions, type Interview } from "@shared/phone.js";
 import { keys, recall, remember, tokenFor, uid, type Token } from "./device.js";
 import { enqueue, persist, queryClient, restore, sendAll } from "./outbox.js";
 import { MutationObserver } from "@tanstack/vue-query";
@@ -15,8 +15,9 @@ import type { AnswerValue } from "@shared/form.js";
 const once = <T>(fn: () => Promise<T>): Promise<T> => new MutationObserver<T, Error, void>(queryClient, { mutationFn: fn, networkMode: "always" }).mutate();
 
 export type Screen = "loading" | "missing" | "cant-open" | "closed" | "home" | "sign-in" | "question" | "done";
-/** What the phone remembers when the form has closed (from the 410 reply). */
-type Closed = { closed: true; title: string; mode: string };
+/** What the phone remembers when the form has closed. The server's 410 reply names nothing, so the title
+ *  and mode come from the copy of the form this phone saved earlier, if it has one. */
+type Closed = { closed: true; title: string; mode: string | null };
 type Saved = PublicFormReply | Closed;
 
 const path = location.pathname.split("/")[2] ?? "";
@@ -80,9 +81,10 @@ export async function boot(): Promise<void> {
   if (!phone.formId) { phone.screen = "missing"; return; }
   const url = `/api/public/form?id=${encodeURIComponent(phone.formId)}${phone.preview ? `&preview=${phone.preview}` : ""}`;
   const key = ["form", phone.formId, phone.preview || 0];
+  let saved: Saved | undefined;
   try {
     await restore();
-    const saved = queryClient.getQueryData<Saved>(key);
+    saved = queryClient.getQueryData<Saved>(key);
     const d = await queryClient.fetchQuery<Saved>({ queryKey: key, queryFn: async () => {
       const r = await getJson<PublicFormReply>(url);
       // Only a reply with a form is kept on this phone; anything else is treated like no signal.
@@ -102,8 +104,8 @@ export async function boot(): Promise<void> {
     open(d);
   } catch (err) {
     if (err instanceof ApiError && err.status === 410) {
-      const c = err.data as unknown as PublicFormClosed;
-      const info: Closed = { closed: true, title: c.title, mode: c.mode };
+      const known = saved && !("closed" in saved) ? saved.form : null;
+      const info: Closed = { closed: true, title: known ? known.title[known.languages[0] ?? ""] ?? "" : "", mode: known?.mode ?? null };
       queryClient.setQueryData(key, info);
       persist().catch(() => undefined);
       showClosed(info);
@@ -129,7 +131,7 @@ function open(d: PublicFormReply): void {
   if (st && st.version !== d.form.version) {
     // The form was updated mid-interview: send what was answered against the version it was started on.
     remember(draftKey(), undefined);
-    if (Object.keys(st.answers).length) { phone.keptOld = true; enqueue(outgoing(st, phone.formId, Boolean(phone.preview), false, given(st.answers))).catch(() => undefined); }
+    if (Object.keys(st.answers).length) { phone.keptOld = true; enqueue(outgoing(placed(st, d.form), phone.formId, Boolean(phone.preview), false, given(st.answers))).catch(() => undefined); }
     phone.interview = null;
   } else phone.interview = st;
   goHome();
@@ -139,7 +141,7 @@ function open(d: PublicFormReply): void {
 
 function showClosed(info: Closed | null): void {
   phone.closed = info ?? (phone.form ? { closed: true, title: mainTitle(), mode: phone.form.mode } : null);
-  if (phone.closed) document.title = `${phone.closed.title} - Subvators`;
+  document.title = phone.closed?.title ? `${phone.closed.title} - Subvators` : "Survey closed - Subvators";
   phone.screen = "closed";
   sendAll();
 }
@@ -176,17 +178,42 @@ export function begin(): void {
     const st: Interview = { uid: uid(), version: phone.form.version, lang: phone.lang, started: new Date().toISOString(), answers: {}, at: 0, by: byEnumerator() ? "enumerator" : "respondent" };
     if (st.by === "respondent") st.link = recall<string>(keys.link(phone.formId));
     phone.interview = st;
-    // Where the answers are given: the phone's location if the person allows it (rounded to about 100 m
-    // on the server). Without it, the server notes the town from the phone's network instead.
-    navigator.geolocation?.getCurrentPosition((p) => {
-      if (phone.interview?.uid !== st.uid) return;
-      phone.interview.lat = p.coords.latitude;
-      phone.interview.lng = p.coords.longitude;
-      saveDraft();
-    }, () => undefined, { enableHighAccuracy: false, timeout: 10_000, maximumAge: 300_000 });
+    // A form without a consent question asks for the location straight away; one with it, only after "Yes".
+    if (!phone.form.questions.some((q) => q.type === "consent")) locate();
     saveDraft();
   }
   phone.screen = "question";
+}
+
+// Where the answers are given: the phone's location if the person allows it (rounded to about 100 m on the
+// server). Without it, the server notes the town from the phone's network instead. Asked only once the
+// person has agreed to take part, so nobody who says no is ever asked for their location.
+function locate(): void {
+  const st = phone.interview;
+  if (!st || st.lat !== undefined) return;
+  navigator.geolocation?.getCurrentPosition((p) => {
+    if (phone.interview?.uid !== st.uid) return;
+    phone.interview.lat = p.coords.latitude;
+    phone.interview.lng = p.coords.longitude;
+    saveDraft();
+  }, () => undefined, { enableHighAccuracy: false, timeout: 10_000, maximumAge: 300_000 });
+}
+
+/** After the consent question: "Yes" asks for the location; anything else forgets any location kept. */
+export function consentAnswered(): void {
+  const st = phone.interview;
+  if (!st || !phone.form) return;
+  if (consented(phone.form.questions, st.answers)) { locate(); return; }
+  delete st.lat;
+  delete st.lng;
+  saveDraft();
+}
+
+/** The interview as sent: a refusal never carries a location. */
+function placed(st: Interview, form: PublicForm): Interview {
+  if (consented(form.questions, st.answers)) return st;
+  const { lat: _lat, lng: _lng, ...rest } = st;
+  return rest;
 }
 
 export function discardAndBegin(): void {
@@ -199,7 +226,7 @@ export function discardAndBegin(): void {
 export async function finish(complete: boolean): Promise<void> {
   const st = phone.interview;
   if (!st || !phone.form) return;
-  const item = outgoing(st, phone.formId, Boolean(phone.preview), complete, answersToSend(phone.form.questions, st.answers));
+  const item = outgoing(placed(st, phone.form), phone.formId, Boolean(phone.preview), complete, answersToSend(phone.form.questions, st.answers));
   await enqueue(item); // sent from memory when the phone can't keep it (the frame says so)
   phone.lastUid = item.uid;
   phone.lastBy = st.by;

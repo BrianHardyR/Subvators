@@ -20,7 +20,7 @@ const setupProblem = ref(false);
 onMounted(async () => {
   // A site that isn't set up can't sign anyone in; say so before people try.
   const h = await getAnyStatus<HealthReply>("/api/health");
-  setupProblem.value = Boolean(h?.problems.length);
+  setupProblem.value = Boolean(h && (h.database === "hidden" ? h.setupProblem : h.problems.length));
 });
 
 async function signIn(): Promise<void> {

@@ -3,7 +3,7 @@
 import { computed, ref } from "vue";
 import { answered, ends, inRange, rangeText } from "@shared/phone.js";
 import type { Question } from "@shared/form.js";
-import { finish, goHome, phone, saveDraft, shownQuestions, tr } from "../phone.js";
+import { consentAnswered, finish, goHome, phone, saveDraft, shownQuestions, tr } from "../phone.js";
 import Choices from "./Choices.vue";
 import Scores from "./Scores.vue";
 
@@ -29,6 +29,7 @@ function set(id: string, value: unknown): void {
 }
 function next(): void {
   if (!q.value) return;
+  if (q.value.type === "consent") consentAnswered();
   if (ends(q.value, answers.value)) { void finish(false); return; }
   st.value.at++;
   saveDraft();

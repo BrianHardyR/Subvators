@@ -65,6 +65,12 @@ export function ends(q: Question, answers: Draft): boolean {
   return Boolean(q.endIf) && typeof a === "string" && (q.endIf ?? []).includes(a);
 }
 
+/** The person agreed to take part: the form has no consent question, or its answer is "yes". */
+export function consented(questions: Question[], answers: Draft): boolean {
+  const q = questions.find((x) => x.type === "consent");
+  return !q || answers[q.id] === "yes";
+}
+
 /** Only the answers to questions still shown are sent (an answer to a question later hidden is dropped). */
 export function answersToSend(questions: Question[], answers: Draft): Record<string, AnswerValue> {
   const out: Record<string, AnswerValue> = {};

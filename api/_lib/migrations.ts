@@ -270,6 +270,19 @@ export const MIGRATIONS: Migration[] = [
       `CREATE TRIGGER chg_forms_opens AFTER UPDATE OF opens ON forms WHEN NEW.opens IS NOT OLD.opens BEGIN INSERT INTO app_changes (key, v, at) VALUES ('links:' || NEW.id, 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
     ],
   },
+  {
+    id: 14,
+    name: "a keyed lookup id for each enumerator code, so sign-in checks one code instead of all of them",
+    sql: [
+      // An HMAC of the code (see codeId in auth.ts), filled when a code is made or replaced, and for older
+      // codes at their next sign-in. Rows without one are still found by trying the code against them.
+      `ALTER TABLE enumerator_people ADD COLUMN code_id TEXT`,
+      `CREATE INDEX idx_enumerator_people_code_id ON enumerator_people (code_id)`,
+      // Older form-only codes (assignments without a person) keep their own code, so they get one too.
+      `ALTER TABLE enumerators ADD COLUMN code_id TEXT`,
+      `CREATE INDEX idx_enumerators_code_id ON enumerators (form_id, code_id)`,
+    ],
+  },
 ];
 
 export async function migrate(client: Client): Promise<number> {

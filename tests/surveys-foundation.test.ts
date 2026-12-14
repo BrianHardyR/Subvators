@@ -19,10 +19,10 @@ const mustReset = async (res: Response): Promise<boolean> => (await reply<Signed
 const setCookie = (res: Response): string => res.headers.get("set-cookie") ?? "";
 
 test("health check applies every migration, and shows its details only to the team", async () => {
-  // Anyone (the sign-in page on a new deployment) sees whether it works and what the setup is missing.
+  // Anyone (the sign-in page on a new deployment) sees only whether it works and whether the setup needs fixing.
   const res = await get("health");
   assert.equal(res.status, 200);
-  assert.deepEqual(await reply<HealthReply>(res), { ok: true, database: "hidden", problems: [] });
+  assert.deepEqual(await reply<HealthReply>(res), { ok: true, database: "hidden", setupProblem: false });
   const c = await db();
   const tables = (await all<{ name: string }>(c, "SELECT name FROM sqlite_master WHERE type = 'table'")).map((r) => r.name);
   for (const t of ["forms", "form_versions", "enumerators", "responses", "team_users", "login_attempts", "app_log"]) assert.ok(tables.includes(t), t);
@@ -178,9 +178,12 @@ test("a missing or short Vercel setting is named in plain words instead of a bar
     assert.equal(res.status, 401);
     const h = await get("health");
     assert.equal(h.status, 503);
-    const body = await reply<HealthReply>(h);
-    assert.match(body.problems.join(" "), /SESSION_SECRET is 9 characters; it needs at least 32/);
-    assert.ok(!JSON.stringify(body).includes("too-short"), "values are never shown");
+    // Anyone asking learns only that the setup needs fixing; which setting is for the team and the logs.
+    assert.deepEqual(await reply<HealthReply>(h), { ok: false, database: "hidden", setupProblem: true });
+    const { setupProblems } = await import("../api/_lib/setup.js");
+    const text = setupProblems().join(" ");
+    assert.match(text, /SESSION_SECRET is 9 characters; it needs at least 32/);
+    assert.ok(!text.includes("too-short"), "values are never shown");
   } finally { process.env.SESSION_SECRET = saved; }
 });
 
