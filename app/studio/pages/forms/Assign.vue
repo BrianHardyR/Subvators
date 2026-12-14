@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Put people on this form: pick from the team's enumerators, or add someone new (their code shows once).
+// Adding someone new makes a code, so it is there only for people with the enumerators scope too.
 import { computed, ref, useId } from "vue";
 import { useRouter } from "vue-router";
 import type { EnumeratorIssued, FormEnumerators } from "@shared/api/forms.js";
@@ -8,12 +9,14 @@ import PageIntro from "@/studio/components/PageIntro.vue";
 import QueryState from "@/studio/components/QueryState.vue";
 import { useFormFromRoute } from "@/studio/components/forms/form.js";
 import { usePage } from "@/studio/page.js";
+import { useCan } from "@/studio/session.js";
 import { postJson } from "@/lib/api.js";
 import { formLink } from "@/lib/format.js";
 import { keys, queryClient, useApi } from "@/lib/query.js";
 import { openShare } from "@/lib/share.js";
 
 const router = useRouter();
+const can = useCan();
 const { id, form } = useFormFromRoute();
 const q = useApi<FormEnumerators>(() => keys.formEnumerators(id.value), () => `/api/forms/enumerators?form=${encodeURIComponent(id.value)}`, { enabled: computed(() => Boolean(id.value)) });
 const others = computed(() => q.data.value?.others ?? []);
@@ -64,7 +67,7 @@ const share = (): Promise<void> => openShare({
     <p class="hint">Lost codes can be replaced on Team › Enumerators.</p>
   </template>
   <template v-else>
-    <PageIntro title="Assign enumerators" lead="Pick people already on the team, or add someone new." guide="field-team" />
+    <PageIntro title="Assign enumerators" :lead="can('enumerators') ? 'Pick people already on the team, or add someone new.' : 'Pick people already on the team.'" guide="field-team" />
     <ErrorLine :error="problem" />
     <QueryState :loading="q.isPending.value" :error="q.error.value" label="Loading the team…" @retry="q.refetch()">
       <form v-if="others.length" class="panel addform" @submit.prevent="assign">
@@ -74,7 +77,7 @@ const share = (): Promise<void> => openShare({
       </form>
       <p v-else class="hint">Everyone on the team is already on this form.</p>
     </QueryState>
-    <form class="panel addform" @submit.prevent="addNew">
+    <form v-if="can('enumerators')" class="panel addform" @submit.prevent="addNew">
       <h2>Someone new</h2>
       <label :for="nameId">Their name</label>
       <input :id="nameId" v-model="name" type="text" maxlength="80" autocomplete="off" placeholder="e.g. Grace A.">

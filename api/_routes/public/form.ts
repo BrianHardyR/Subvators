@@ -1,7 +1,8 @@
 // GET /api/public/form?id=...                - the published form, for respondents' phones (no sign-in)
-// GET /api/public/form?id=...&preview=N      - a draft version, for signed-in team members testing it
+// GET /api/public/form?id=...&preview=N      - a draft version, for signed-in team members testing it (the "forms" scope)
 import { db, one } from "../../_lib/db.js";
 import { readSession } from "../../_lib/auth.js";
+import { can } from "../../../shared/scopes.js";
 import { publicDefinition, closedState } from "../../_lib/forms.js";
 import { json, error } from "../../_lib/http.js";
 import { publicPrivacy } from "../../_lib/privacy.js";
@@ -19,6 +20,7 @@ export async function GET(request: Request): Promise<Response> {
   if (preview) {
     const user = await readSession(request, c);
     if (!user || user.mustReset) return error(401, "Sign in to Studio to preview drafts.");
+    if (!can(user, "forms")) return error(403, "Only people who work on forms can preview drafts.");
     row = await one<VersionRow>(c, "SELECT version, definition FROM form_versions WHERE form_id = ? AND version = ?", [id, preview]);
   } else {
     const f = await one<{ status: string; closed_at: string | null; closes_at: string | null }>(c, "SELECT status, closed_at, closes_at FROM forms WHERE id = ?", [id]);

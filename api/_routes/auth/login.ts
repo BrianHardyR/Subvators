@@ -6,9 +6,10 @@ import { BREAKGLASS, TEMP_DAYS, checkPassword, fingerprint, hashPassword, makeSe
 import { json, error, readJson, isSecure, clientKey, keyedHash, logEvent, pruneRateRows } from "../../_lib/http.js";
 import { explainCrash } from "../../_lib/setup.js";
 import type { Role, SignedIn } from "../../../shared/api/auth.js";
+import { effectiveScopes } from "../../../shared/scopes.js";
 
-type TeamUser = { email: string; name: string; role: Role; hash: string; must_reset: number; pw_version: number; disabled: number; env_fingerprint: string | null; updated_at: string };
-const teamUser = (c: Client, email: string) => one<TeamUser>(c, "SELECT email, name, role, hash, must_reset, pw_version, disabled, env_fingerprint, updated_at FROM team_users WHERE email = ?", [email]);
+type TeamUser = { email: string; name: string; role: Role; scopes: string | null; hash: string; must_reset: number; pw_version: number; disabled: number; env_fingerprint: string | null; updated_at: string };
+const teamUser = (c: Client, email: string) => one<TeamUser>(c, "SELECT email, name, role, scopes, hash, must_reset, pw_version, disabled, env_fingerprint, updated_at FROM team_users WHERE email = ?", [email]);
 
 // Failed sign-ins in the last 15 minutes are limited three ways: per address and account together,
 // per account from anywhere (slow guessing from many addresses), and per address across accounts.
@@ -93,7 +94,7 @@ async function signIn(request: Request): Promise<Response> {
   }
   await c.execute({ sql: "DELETE FROM login_attempts WHERE key = ? OR at < ?", args: [key, since] });
   return json(
-    { email: row.email, name: row.name, role: row.role, mustReset: Boolean(Number(row.must_reset)) } satisfies SignedIn,
+    { email: row.email, name: row.name, role: row.role, scopes: effectiveScopes(row.role, row.scopes), mustReset: Boolean(Number(row.must_reset)) } satisfies SignedIn,
     200, { "set-cookie": makeSessionCookie(row, isSecure(request)) },
   );
 }

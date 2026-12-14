@@ -19,7 +19,7 @@ const TABLES: Record<string, string> = {
 
 export async function GET(request: Request): Promise<Response> {
   const c = await db();
-  const user = await requireUser(request, c, { admin: true });
+  const user = await requireUser(request, c, { scope: "team" });
   const url = new URL(request.url);
   if (url.searchParams.get("download") === "1") {
     const schema = Number((await one<{ v: number }>(c, "SELECT MAX(id) AS v FROM _migrations"))?.v);

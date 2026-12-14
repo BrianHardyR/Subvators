@@ -293,6 +293,16 @@ export const MIGRATIONS: Migration[] = [
         started_at = NULL, finished_at = NULL, answers = '{}' WHERE consent = 0`,
     ],
   },
+  {
+    id: 16,
+    name: "what each team member can do (their scopes)",
+    sql: [
+      // A JSON list of scope ids (shared/scopes.ts). NULL means the member defaults (forms, results,
+      // enumerators: what every member could do before this), so nobody's access changes. Admins (role)
+      // have every scope whatever is stored here; "team" is never stored, it comes only with the role.
+      `ALTER TABLE team_users ADD COLUMN scopes TEXT CHECK (scopes IS NULL OR json_valid(scopes))`,
+    ],
+  },
 ];
 
 export async function migrate(client: Client): Promise<number> {

@@ -9,7 +9,7 @@ import type { AiDraftReply } from "../../../shared/api/ai.js";
 const FORM_ID = /^[a-z0-9][a-z0-9-]{2,63}$/;
 
 export async function POST(request: Request): Promise<Response> {
-  return aiRoute(request, 4_000_000, async (body, { log }) => {
+  return aiRoute(request, "forms", 4_000_000, async (body, { log }) => {
     const id = String(body.id || "").trim();
     const mode = body.mode === "self" || body.mode === "both" ? body.mode : "interviewer";
     const brief = String(body.brief || "").slice(0, 200_000).trim();

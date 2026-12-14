@@ -31,6 +31,6 @@ export async function POST(request: Request): Promise<Response> {
   });
   const fresh = await one<{ pw_version: number }>(c, "SELECT pw_version FROM team_users WHERE email = ?", [user.email]);
   await logEvent(c, "info", "password changed", { email: user.email });
-  return json({ ok: true, email: user.email, name: user.name, role: user.role, mustReset: false } satisfies PasswordReply, 200,
+  return json({ ok: true, email: user.email, name: user.name, role: user.role, scopes: user.scopes, mustReset: false } satisfies PasswordReply, 200,
     { "set-cookie": makeSessionCookie({ email: user.email, pw_version: fresh?.pw_version ?? 0 }, isSecure(request)) });
 }

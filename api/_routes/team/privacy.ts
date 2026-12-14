@@ -1,4 +1,4 @@
-// GET  /api/team/privacy               - the privacy notice settings (any team member)
+// GET  /api/team/privacy               - the privacy notice settings (admins: the "team" scope)
 // GET  /api/team/privacy?months=N      - also how many answers a retention of N months would delete now
 // POST /api/team/privacy {privacy, confirmDelete}
 //   - admins: save the settings. If the retention period would delete answers straight away,
@@ -12,7 +12,7 @@ import type { LastRetentionRun, PrivacyNeedsConfirm, PrivacyReply, PrivacySaved 
 
 export async function GET(request: Request): Promise<Response> {
   const c = await db();
-  await requireUser(request, c);
+  await requireUser(request, c, { scope: "team" });
   const months = Number(new URL(request.url).searchParams.get("months")) || 0;
   const last = await one<{ value: string | null }>(c, "SELECT value FROM app_settings WHERE key = 'retention-run'");
   const out: PrivacyReply = { privacy: await getPrivacy(c), choices: RETENTION_CHOICES, lastRun: last && last.value ? (JSON.parse(last.value) as LastRetentionRun) : null };
@@ -23,7 +23,7 @@ export async function GET(request: Request): Promise<Response> {
 export async function POST(request: Request): Promise<Response> {
   const body = await readJson(request, 10_000);
   const c = await db();
-  const user = await requireUser(request, c, { admin: true });
+  const user = await requireUser(request, c, { scope: "team" });
   const p = cleanPrivacy(body.privacy);
   const would = await countExpired(c, p.retentionMonths);
   if (would && Number(body.confirmDelete) !== would) {

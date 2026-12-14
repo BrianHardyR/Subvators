@@ -7,6 +7,8 @@
 //   3. The app forces a new password at once and stores only its hash. The Vercel value then stops working.
 //   4. Locked out? Change BREAKGLASS_PASSWORD in Vercel: the new value works once, again forcing a new password.
 // Admins add team members from /studio; each gets a temporary password that must be changed at first sign-in.
+// What each person can do is their scopes (shared/scopes.ts): admins have all of them, members the ones an
+// admin gave them (or the defaults). Routes ask for a scope with requireUser(request, client, { scope }).
 //
 // Sessions are signed cookies (SESSION_SECRET). Every request re-checks the database, so a disabled person,
 // a changed password or signing out ends existing sessions straight away, on every device.
@@ -20,6 +22,7 @@ import type { Client } from "@libsql/client";
 import { HttpError } from "./http.js";
 import { one } from "./db.js";
 import type { Role, SignedIn } from "../../shared/api/auth.js";
+import { can, effectiveScopes, scopeInfo, type Scope } from "../../shared/scopes.js";
 
 type ScryptOptions = { N?: number; r?: number; p?: number; maxmem?: number };
 const scryptAsync = promisify(scrypt) as (password: string, salt: string, keylen: number, options?: ScryptOptions) => Promise<Buffer>;
@@ -135,24 +138,31 @@ function readCookie(request: Request): { email: string; pv: number } | null {
   return data && typeof data.email === "string" ? { email: data.email, pv: Number(data.pv) } : null;
 }
 
-// Returns {email, name, role, mustReset} for a valid session, otherwise null.
+// Returns {email, name, role, scopes, mustReset} for a valid session, otherwise null.
 export async function readSession(request: Request, client: Client): Promise<User | null> {
   const data = readCookie(request);
   if (!data) return null;
-  const row = await one<{ email: string; name: string; role: Role; must_reset: number; pw_version: number; disabled: number }>(client,
-    "SELECT email, name, role, must_reset, pw_version, disabled FROM team_users WHERE email = ?", [data.email]);
+  const row = await one<{ email: string; name: string; role: Role; scopes: string | null; must_reset: number; pw_version: number; disabled: number }>(client,
+    "SELECT email, name, role, scopes, must_reset, pw_version, disabled FROM team_users WHERE email = ?", [data.email]);
   if (!row || Number(row.disabled) || Number(row.pw_version) !== Number(data.pv)) return null;
-  return { email: row.email, name: row.name, role: row.role, mustReset: Boolean(Number(row.must_reset)) };
+  return { email: row.email, name: row.name, role: row.role, scopes: effectiveScopes(row.role, row.scopes), mustReset: Boolean(Number(row.must_reset)) };
 }
 
 // For API functions: the signed-in person. Throws HttpError (answered by the router) when nobody is
-// signed in, when they still have to change their password, or when admin is asked for and they aren't one.
-export async function requireUser(request: Request, client: Client, { admin = false } = {}): Promise<User> {
+// signed in, when they still have to change their password, or when the route needs a scope they don't
+// have. A list of scopes means any one of them is enough (the forms list serves both Forms and Insights).
+export async function requireUser(request: Request, client: Client, { scope }: { scope?: Scope | readonly Scope[] } = {}): Promise<User> {
   const user = await readSession(request, client);
   if (!user) throw new HttpError(401, "Please sign in.");
   if (user.mustReset) throw new HttpError(403, "Choose a new password first.");
-  if (admin && user.role !== "admin") throw new HttpError(403, "Only admins can do this.");
+  if (scope && !can(user, scope)) throw new HttpError(403, noAccess(scope));
   return user;
+}
+
+/** The refusal for a missing scope, naming what it is. */
+export function noAccess(scope: Scope | readonly Scope[]): string {
+  const first: Scope = typeof scope === "string" ? scope : scope[0] ?? "team";
+  return first === "team" ? "Only admins can do this." : `You don't have access to ${scopeInfo(first).label}. Ask an admin if you need it.`;
 }
 
 // Signed tokens for enumerator phones (kept in the phone's storage, sent as "Authorization: Bearer ...").

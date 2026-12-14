@@ -1,4 +1,4 @@
-// GET /api/changes - a number per area that goes up whenever anything in it changes (team only).
+// GET /api/changes - a number per area that goes up whenever anything in it changes (any signed-in member: they are only numbers).
 // Open pages ask every few seconds while visible and refetch only the areas whose number moved, so new
 // answers, edits by teammates and enumerator changes show up without reloading. Areas:
 //   responses:<form>  answers to a form        forms        forms, versions and their settings

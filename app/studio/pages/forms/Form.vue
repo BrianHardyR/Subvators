@@ -8,9 +8,11 @@ import QueryState from "@/studio/components/QueryState.vue";
 import SectionList from "@/studio/components/SectionList.vue";
 import { enumeratorsAnswer, respondentsAnswer, shareForm, useFormFromRoute } from "@/studio/components/forms/form.js";
 import { usePage } from "@/studio/page.js";
+import { useCan } from "@/studio/session.js";
 import { ago, plural, statusOf, when, MODE_NAMES } from "@/lib/format.js";
 
 const { id, list, form, live, missing } = useFormFromRoute();
+const can = useCan();
 usePage(() => ({ title: form.value?.title ?? "Form", back: { to: { name: "forms" }, label: "Forms" } }));
 
 const status = computed(() => (form.value ? statusOf(form.value) : null));
@@ -66,7 +68,7 @@ const publishingLine = computed(() => {
         <ListRow v-if="respondentsAnswer(form) && form.published" title="Links" sub="A link for each place you share it, with opens and answers" :to="{ name: 'form-links', params: { form: form.id } }" />
         <ListRow v-if="enumeratorsAnswer(form)" title="Enumerators" sub="Who collects answers for it" :to="{ name: 'form-enumerators', params: { form: form.id } }" />
         <ListRow title="Test answers" sub="Made-up answers to try the dashboard, kept apart from real ones" :to="{ name: 'form-test', params: { form: form.id } }" />
-        <ListRow title="Insights" sub="Dashboard, analysis and downloads" :to="{ name: 'insights-form', params: { form: form.id } }" />
+        <ListRow v-if="can('results')" title="Insights" sub="Dashboard, analysis and downloads" :to="{ name: 'insights-form', params: { form: form.id } }" />
       </SectionList>
     </template>
   </QueryState>

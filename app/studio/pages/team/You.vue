@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// You: your own sign-in. Change your password, replay the tours, sign out.
+// You: your own sign-in and what you can do. Change your password, replay the tours, sign out.
 import { ref } from "vue";
 import { useRouter } from "vue-router";
 import ErrorLine from "@/studio/components/ErrorLine.vue";
@@ -10,6 +10,7 @@ import { usePage } from "@/studio/page.js";
 import { signOut as endSession, useMe } from "@/studio/session.js";
 import { resetTours } from "@/lib/tour.js";
 import { roleName } from "@/lib/format.js";
+import { scopeSummary } from "@shared/scopes.js";
 
 usePage({ title: "You", back: { to: { name: "team" }, label: "Team" } });
 const router = useRouter();
@@ -42,6 +43,7 @@ async function signOut(): Promise<void> {
     <li v-if="me.data.value" class="static">
       <b>{{ me.data.value.name }}</b>
       <small>{{ me.data.value.email === "breakglass" ? "Setup account" : me.data.value.email }} · {{ roleName(me.data.value.role) }}</small>
+      <small>What you can do: {{ scopeSummary(me.data.value.role, me.data.value.scopes) }}</small>
     </li>
     <ListRow title="Change your password" :to="{ name: 'new-password', query: { change: '' } }" />
     <ListRow title="Replay the tours" sub="Home and the form editor point out their parts again" @click="replayTours" />

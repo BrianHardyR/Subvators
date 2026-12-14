@@ -1,13 +1,14 @@
 <script setup lang="ts">
 // Home: what is happening across the surveys. Recent forms, live forms with today's answers,
 // things that need attention, shortcuts, and recent searches. Counts update by themselves.
+// Each part shows only for those whose scopes cover it (the server leaves out the rest, see api/_routes/home.ts).
 import { computed, nextTick, ref, watch } from "vue";
 import { RouterLink, useRouter, type RouteLocationRaw } from "vue-router";
 import Icon, { type IconName } from "@/studio/components/Icon.vue";
 import QueryState from "@/studio/components/QueryState.vue";
 import { openSearch, recentSearches } from "@/studio/components/home/search.js";
 import { usePage } from "@/studio/page.js";
-import { useMe } from "@/studio/session.js";
+import { useCan, useMe } from "@/studio/session.js";
 import { postJson } from "@/lib/api.js";
 import { keys, useApi } from "@/lib/query.js";
 import { ago, formLink, plural, statusOf } from "@/lib/format.js";
@@ -19,6 +20,7 @@ import type { MyLink } from "@shared/api/forms.js";
 usePage({ title: "Home" });
 const router = useRouter();
 const me = useMe();
+const can = useCan();
 const home = useApi<HomeReply>(keys.home, "/api/home");
 
 const ATTENTION_ICON: Record<AttentionKind, IconName> = { translation: "lang", quiet: "clock", publish: "publish", empty: "share", target: "flag", team: "key" };
@@ -59,6 +61,18 @@ async function share(f: InProgress): Promise<void> {
   await openShare({ title: `Share “${f.title}”`, url, note, file: f.id, label: f.title, shareTitle: f.title });
 }
 
+// Shortcuts to what this person can do; the section shows when there is more than Team in it.
+const tiles = computed(() => [
+  ...(can("forms") ? [
+    { key: "new", to: { name: "form-new" }, icon: "plus" as IconName, label: "New form" },
+    { key: "ai", to: { name: "form-new", query: { ai: "" } }, icon: "spark" as IconName, label: "Draft with AI", gold: true },
+    { key: "forms", to: { name: "forms" }, icon: "forms" as IconName, label: "Forms" },
+  ] : []),
+  ...(!can("forms") && can("results") ? [{ key: "insights", to: { name: "insights" }, icon: "chart" as IconName, label: "Insights" }] : []),
+  ...(!can("forms") && can("enumerators") ? [{ key: "enumerators", to: { name: "enumerators" }, icon: "person" as IconName, label: "Enumerators" }] : []),
+  { key: "team", to: { name: "team" }, icon: "team" as IconName, label: "Team" },
+] satisfies { key: string; to: RouteLocationRaw; icon: IconName; label: string; gold?: boolean }[]);
+
 // The first-visit tour, once Home has something to point at.
 watch(() => home.data.value, async (d) => {
   if (!d) return;
@@ -86,7 +100,7 @@ watch(() => home.data.value, async (d) => {
 
   <QueryState :loading="home.isPending.value" :error="home.error.value" label="Loading your forms…" @retry="home.refetch()">
     <template v-if="home.data.value">
-      <div class="sect a-recent">
+      <div v-if="can('forms')" class="sect a-recent">
         <div class="secthead"><h2>Recent forms</h2><RouterLink :to="{ name: 'forms' }">All forms</RouterLink></div>
         <div class="recents" role="list">
           <div v-if="!home.data.value.recent.length" class="recent empty" role="listitem">
@@ -101,10 +115,10 @@ watch(() => home.data.value, async (d) => {
       </div>
 
       <div v-if="home.data.value.inProgress.length" class="sect a-progress">
-        <div class="secthead"><h2>In progress</h2><RouterLink :to="{ name: 'insights' }">All insights</RouterLink></div>
+        <div class="secthead"><h2>In progress</h2><RouterLink v-if="can('results')" :to="{ name: 'insights' }">All insights</RouterLink></div>
         <div class="progress" role="list">
           <article v-for="f in home.data.value.inProgress" :key="f.id" class="pcard" role="listitem">
-            <div class="phead"><span class="livedot">Live</span><h3><RouterLink class="plink" :to="{ name: 'form', params: { form: f.id } }">{{ f.title }}</RouterLink></h3></div>
+            <div class="phead"><span class="livedot">Live</span><h3><RouterLink class="plink" :to="can('forms') ? { name: 'form', params: { form: f.id } } : { name: 'insights-form', params: { form: f.id } }">{{ f.title }}</RouterLink></h3></div>
             <div class="pnums">
               <span class="big">{{ f.today }}</span><span>{{ f.today === 1 ? "answer today" : "answers today" }}</span>
               <div class="spark" role="img" :aria-label="sparkLabel(f)">
@@ -117,8 +131,8 @@ watch(() => home.data.value, async (d) => {
             </template>
             <p v-else class="pmeta">{{ plural(f.responses, "answer", "answers") }} in total<template v-if="f.lastAnswer"> · last {{ ago(f.lastAnswer) }}</template> · no target set yet</p>
             <div class="pacts">
-              <RouterLink class="button small gold" :to="{ name: 'insights-form', params: { form: f.id } }"><Icon name="chart" />Open Insights</RouterLink>
-              <button class="button small ghost" type="button" :disabled="sharing === f.id" @click="share(f)"><Icon name="share" />{{ sharing === f.id ? "Getting your link…" : "Share link" }}</button>
+              <RouterLink v-if="can('results')" class="button small gold" :to="{ name: 'insights-form', params: { form: f.id } }"><Icon name="chart" />Open Insights</RouterLink>
+              <button v-if="can('forms')" class="button small ghost" type="button" :disabled="sharing === f.id" @click="share(f)"><Icon name="share" />{{ sharing === f.id ? "Getting your link…" : "Share link" }}</button>
             </div>
           </article>
         </div>
@@ -139,13 +153,10 @@ watch(() => home.data.value, async (d) => {
     </template>
   </QueryState>
 
-  <div class="sect a-tiles">
+  <div v-if="tiles.length > 1" class="sect a-tiles">
     <h2>Make and run</h2>
     <div class="tiles">
-      <RouterLink class="tile" :to="{ name: 'form-new' }"><span class="ic"><Icon name="plus" /></span>New form</RouterLink>
-      <RouterLink class="tile" :to="{ name: 'form-new', query: { ai: '' } }"><span class="ic gold"><Icon name="spark" /></span>Draft with AI</RouterLink>
-      <RouterLink class="tile" :to="{ name: 'forms' }"><span class="ic"><Icon name="forms" /></span>Forms</RouterLink>
-      <RouterLink class="tile" :to="{ name: 'team' }"><span class="ic"><Icon name="team" /></span>Team</RouterLink>
+      <RouterLink v-for="t in tiles" :key="t.key" class="tile" :to="t.to"><span class="ic" :class="{ gold: t.gold }"><Icon :name="t.icon" /></span>{{ t.label }}</RouterLink>
     </div>
   </div>
 

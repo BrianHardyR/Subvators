@@ -1,4 +1,4 @@
-// POST /api/insights/analysis {form, analysis} - save the analysis values a form's team uses (team).
+// POST /api/insights/analysis {form, analysis} - save the analysis values a form's team uses (results).
 // analysis: { stars: [3 levels, largest first], v: [weak, moderate, strong] (Cramér's V for two groups,
 // scaled by √k for bigger tables), rho: [...] (Spearman), eps: [...] (epsilon-squared), minN }.
 // Send analysis: null to go back to the defaults. Only values are stored; tests run in the browser.
@@ -41,7 +41,7 @@ export function cleanAnalysis(input: unknown): AnalysisValues | null {
 export async function POST(request: Request): Promise<Response> {
   const body = await readJson(request, 10_000);
   const c = await db();
-  const user = await requireUser(request, c);
+  const user = await requireUser(request, c, { scope: "results" });
   const form = String(body.form || "");
   if (!(await one(c, "SELECT 1 FROM forms WHERE id = ?", [form]))) return error(404, "No form with that id.");
   let analysis: AnalysisValues | null;

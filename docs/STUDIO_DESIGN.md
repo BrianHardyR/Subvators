@@ -19,17 +19,23 @@ added, it goes into an existing section or gets a section of its own here first.
 4. **Lists show what matters at a glance.** Each row: name, one line of status, and a
    chevron. Actions on an item live on the item's page, except one obvious quick action
    per row at most (for example Share on a link).
-5. **Rights decide what is shown.** Sections a person can't use are not shown (members
-   who aren't admins see You, Enumerators, Connections and Help). Nothing is shown greyed
-   out without saying why.
+5. **Scopes decide what is shown.** Each person has scopes (`shared/scopes.ts`: forms,
+   results, enumerators, website, enquiries, enquiries.manage, team; admins have all of
+   them, members start with forms, results and enumerators). Tabs, sections and buttons
+   a person can't use are not shown: no Forms tab without `forms`, no Insights tab
+   without `results`, only the Team sections they can open (everyone sees You,
+   Connections and Help), no Delete for a form with answers unless they are an admin.
+   Each page names its scope in its route (`meta.scope`); opening a page's address
+   without it shows "You don't have access to this", saying what the page is part of and
+   who can switch it on. Nothing is shown greyed out without saying why.
 6. **How-to guides live where the job is.** Every section page starts with one plain
    sentence saying what it is for, and a "How this works" link that opens that section's
    guide. All guides are also listed together under Team › Help. Guides are written once
    (one file per guide) and shown in both places. The step-by-step tour is kept only for
    a person's first visit to Home and to the form editor, and can be replayed from Help.
 7. **Same parts everywhere.** Page header (back, title, one main action), section list,
-   item list, item page, sheet for short confirmations, and the same busy, empty and
-   error states. New screens use these parts; they don't invent their own.
+   item list, item page, switch row for a setting that is on or off, sheet for short
+   confirmations, and the same busy, empty and error states. New screens use these parts; they don't invent their own.
 8. **Live by default.** Lists and counts update by themselves while the page is open
    (answers, links, enumerators, members), so nothing needs a reload button.
 9. **Phone first.** Every page works at 375px wide with one column; wider screens may
@@ -42,9 +48,13 @@ Addresses are the Studio app's routes, under `/studio` (so Insights is `/studio/
 
 ### Home `/`
 Recent forms, forms in progress, needs attention, recent searches. Search opens from here
-and from the tab bar.
+and from the tab bar. Everyone signed in sees Home, but each part follows their scopes:
+recent forms and reminders need `forms`, forms in progress `forms` or `results`, the
+shortcuts only offer what they can open, and search finds written answers only with
+`results`.
 
 ### Forms `/forms`
+Every page here needs the `forms` scope.
 - `/forms` — all forms (filter: live, drafts, closed), **New form** as the main action.
 - `/forms/new` — start a form (blank, from a sample, or drafted by AI).
 - `/forms/:form` — the form's page: status line and its sections:
@@ -59,9 +69,11 @@ and from the tab bar.
   | Test answers | `/forms/:form/test` | Add made-up answers, see them in Insights, remove them |
   | Insights | link to `/insights/:form` | Opens the form's dashboard |
   Links shows only when respondents can answer on their own phones; Enumerators only when
-  enumerators collect answers.
+  enumerators collect answers. Insights shows only with the `results` scope, and adding
+  someone new on Assign only with `enumerators` (it makes a code).
 
 ### Insights `/insights`
+Every page here needs the `results` scope.
 - `/insights` — forms with answers, live counts.
 - `/insights/:form` — the dashboard, with its sections as tabs on wide screens and a list
   on phones:
@@ -81,17 +93,20 @@ and from the tab bar.
   `app/studio/insights/`.
 
 ### Team `/team`
-| Section | Address | Who sees it | What is on it |
+| Section | Address | Scope | What is on it |
 |---|---|---|---|
-| You | `/team/you` | everyone | Name, email, change password, sign out |
-| Members | `/team/members` | admins | Team list; **Add member** |
-| Member | `/team/members/new`, `/team/members/:email` | admins | Name, role, temporary password, remove |
-| Enumerators | `/team/enumerators` | everyone | Field team list with forms per person; **Add enumerator**; older form-only codes |
-| Enumerator | `/team/enumerators/new`, `/team/enumerators/:id` | everyone | Name, forms assigned, new code, share link, stop/restart |
-| Privacy notice | `/team/privacy` | admins | Controller, contact, retention, preview |
+| You | `/team/you` | everyone | Name, email, what you can do, change password, sign out |
+| Members | `/team/members` | `team` (admins) | Team list with what each can do; **Add member** |
+| Member | `/team/members/new`, `/team/members/:email` | `team` (admins) | Name, role, what they can do (a switch per scope; admins: Everything), temporary password, remove |
+| Enumerators | `/team/enumerators` | `enumerators` | Field team list with forms per person; **Add enumerator**; older form-only codes |
+| Enumerator | `/team/enumerators/new`, `/team/enumerators/:id` | `enumerators` | Name, forms assigned, new code, share link, stop/restart |
+| Privacy notice | `/team/privacy` | `team` (admins) | Controller, contact, retention, preview |
 | Connections | `/team/connections` | everyone | Database, AI help, search status |
-| Your data | `/team/data` | admins | Backup download, database warning |
+| Your data | `/team/data` | `team` (admins) | Backup download, database warning |
 | Help | `/team/help`, `/team/help/:guide` | everyone | Every how-to guide; replay the tours |
+
+`team` comes only with the admin role, so there is one way to be an admin; the other
+scopes are switched on or off per member on their page.
 
 ### Phone form `/s/:form`
 A flow, not sections: privacy notice → (enumerator sign-in when needed) → questions →

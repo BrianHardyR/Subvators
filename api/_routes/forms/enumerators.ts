@@ -1,10 +1,12 @@
-// GET  /api/forms/enumerators?form=...           - the enumerators assigned to a form, and who else could be (team)
+// GET  /api/forms/enumerators?form=...           - the enumerators assigned to a form, and who else could be (forms)
 // POST /api/forms/enumerators {form, name}        - add someone new to the team list and assign them; code shown once
+//                                                   (also needs the "enumerators" scope: it makes a new code)
 // POST /api/forms/enumerators {form, person}      - assign someone already on the team list
 // POST /api/forms/enumerators {form, id, active}  - withdraw or restore an assignment on this form only
 // Each person has one code for every form they are assigned to (see /api/enumerators).
 import { all, db, one } from "../../_lib/db.js";
-import { requireUser } from "../../_lib/auth.js";
+import { noAccess, requireUser } from "../../_lib/auth.js";
+import { can } from "../../../shared/scopes.js";
 import { json, error, readJson, logEvent } from "../../_lib/http.js";
 import { modeSql, usesCodes } from "../../_lib/forms.js";
 import { createPerson, assign, cleanEnumeratorName } from "../../_lib/enumerators.js";
@@ -12,7 +14,7 @@ import type { EnumeratorAssigned, EnumeratorIssued, FormEnumerators, Ok } from "
 
 export async function GET(request: Request): Promise<Response> {
   const c = await db();
-  await requireUser(request, c);
+  await requireUser(request, c, { scope: "forms" });
   const form = new URL(request.url).searchParams.get("form") || "";
   const rows = await all<{ id: string; name: string; active: number; person_id: string | null; created_at: string; person_active: number; responses: number; last_sent: string | null }>(c, `SELECT e.id, e.name, e.active, e.person_id, e.created_at, COALESCE(p.active, 1) AS person_active,
       (SELECT COUNT(*) FROM responses r WHERE r.enumerator_id = e.id AND r.is_test = 0) AS responses,
@@ -30,7 +32,7 @@ export async function GET(request: Request): Promise<Response> {
 export async function POST(request: Request): Promise<Response> {
   const body = await readJson(request, 10_000);
   const c = await db();
-  const user = await requireUser(request, c);
+  const user = await requireUser(request, c, { scope: "forms" });
   const form = String(body.form || "");
   const formRow = await one<{ mode: string }>(c, `SELECT ${modeSql()} AS mode FROM forms WHERE id = ?`, [form]);
   if (!formRow) return error(404, "No form with that id.");
@@ -46,6 +48,7 @@ export async function POST(request: Request): Promise<Response> {
     await logEvent(c, "info", "enumerator assigned", { form, person: body.person, by: user.email });
     return json({ ok: true, id } satisfies EnumeratorAssigned);
   }
+  if (!can(user, "enumerators")) return error(403, noAccess("enumerators"));
   const name = cleanEnumeratorName(body.name);
   if (!name) return error(400, "Enter the enumerator's name.");
   const person = await createPerson(c, name, user.email);

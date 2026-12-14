@@ -9,6 +9,7 @@ import { usePage } from "@/studio/page.js";
 import { useSend } from "@/lib/query.js";
 import type { Role } from "@shared/api/auth.js";
 import type { MemberAdded } from "@shared/api/team-members.js";
+import { DEFAULT_SCOPES, scopeSummary } from "@shared/scopes.js";
 
 usePage({ title: "Add member", back: { to: { name: "members" }, label: "Members" } });
 const name = ref("");
@@ -43,7 +44,7 @@ async function submit(): Promise<void> {
       <option value="member">Member</option>
       <option value="admin">Admin</option>
     </select>
-    <p id="add-role-hint" class="hint">{{ role === "admin" ? "Admins also manage the team and the setup." : "Members make forms and read results." }}</p>
+    <p id="add-role-hint" class="hint">{{ role === "admin" ? "Admins can do everything, including the team and the setup." : `Members start with ${scopeSummary('member', DEFAULT_SCOPES)}. Change what they can do on their page.` }}</p>
     <ErrorLine :error="add.error.value" />
     <button class="button" type="submit" :disabled="add.isPending.value">{{ add.isPending.value ? "Adding…" : "Add and make a temporary password" }}</button>
   </form>

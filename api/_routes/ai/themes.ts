@@ -14,7 +14,7 @@ import type { AiThemesReply, AiTheme } from "../../../shared/api/ai.js";
 const MAX_TEXTS = 400;
 
 export async function POST(request: Request): Promise<Response> {
-  return aiRoute(request, 10_000, async (body, { c, log }) => {
+  return aiRoute(request, "results", 10_000, async (body, { c, log }) => {
     const form = String(body.form || ""), qid = String(body.question || "");
     const test = body.test ? 1 : 0;
     const all = body.version === "all";

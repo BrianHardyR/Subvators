@@ -1,4 +1,4 @@
-// GET  /api/forms/links?form=...              - the form's main link and tracked links, with opens and answers (team)
+// GET  /api/forms/links?form=...              - the form's main link and tracked links, with opens and answers (forms)
 // POST /api/forms/links {form, name}          - make a tracked link for a place the form is shared
 // POST /api/forms/links {form, id, name?, active?} - rename, stop or restart a link
 // POST /api/forms/links {form, mine: true}    - your own link ("Shared by <you>"), made on first use
@@ -27,7 +27,7 @@ function formRow(c: Client, id: string): Promise<{ id: string; mode: Mode; opens
 
 export async function GET(request: Request): Promise<Response> {
   const c = await db();
-  await requireUser(request, c);
+  await requireUser(request, c, { scope: "forms" });
   const id = new URL(request.url).searchParams.get("form") || "";
   const f = await formRow(c, id);
   if (!f) return error(404, "No form with that id.");
@@ -42,7 +42,7 @@ export async function GET(request: Request): Promise<Response> {
 export async function POST(request: Request): Promise<Response> {
   const body = await readJson(request, 5_000);
   const c = await db();
-  const user = await requireUser(request, c);
+  const user = await requireUser(request, c, { scope: "forms" });
   const form = String(body.form || "");
   const f = await formRow(c, form);
   if (!f) return error(404, "No form with that id.");

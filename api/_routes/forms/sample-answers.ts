@@ -1,4 +1,4 @@
-// POST /api/forms/sample-answers {id, version, count, clear} - add made-up TEST answers to try Insights (team).
+// POST /api/forms/sample-answers {id, version, count, clear} - add made-up TEST answers to try Insights (forms).
 // They are flagged as test answers, so they never appear in real results. clear:true removes all test answers.
 // A form holds at most MAX_TEST_ANSWERS test answers: a request that would pass it adds only what fits,
 // and once it is full the test answers must be cleared first, so this can't be used to fill the database.
@@ -15,7 +15,7 @@ export const MAX_TEST_ANSWERS = 3000;
 export async function POST(request: Request): Promise<Response> {
   const body = await readJson(request, 5_000);
   const c = await db();
-  const user = await requireUser(request, c);
+  const user = await requireUser(request, c, { scope: "forms" });
   const id = String(body.id || "");
   if (body.clear === true) {
     const res = await c.execute({ sql: "DELETE FROM responses WHERE form_id = ? AND is_test = 1", args: [id] });

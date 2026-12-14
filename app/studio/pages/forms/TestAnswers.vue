@@ -11,11 +11,13 @@ import { confirmDialog } from "@/lib/dialog.js";
 import { plural } from "@/lib/format.js";
 import { keys, queryClient } from "@/lib/query.js";
 import { useRouter } from "vue-router";
+import { useCan } from "@/studio/session.js";
 
 const { id, form } = useFormFromRoute();
 usePage(() => ({ title: "Test answers", back: { to: { name: "form", params: { form: id.value } }, label: form.value?.title ?? "Form" } }));
 
 const router = useRouter();
+const can = useCan();
 const busy = ref("");
 const problem = ref<unknown>(null);
 const done = ref("");
@@ -25,6 +27,8 @@ async function add(): Promise<void> {
   try {
     const r = await postJson<SampleAnswersReply>("/api/forms/sample-answers", { id: id.value, count: 300 });
     await queryClient.invalidateQueries({ queryKey: keys.insights(id.value) });
+    // Without the results scope there is no dashboard to open: say what was added instead.
+    if (!can("results")) { done.value = `Added ${plural(r.added, "test answer", "test answers")}. People who can see results find them in Insights.`; busy.value = ""; return; }
     await router.push({ name: "insights-form", params: { form: id.value }, query: { test: "1", version: String(r.version) } });
   } catch (err) { problem.value = err; busy.value = ""; }
 }

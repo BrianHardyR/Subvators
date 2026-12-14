@@ -1,4 +1,4 @@
-// GET /api/insights/data?form=...&version=N|all&test=1 - everything the Insights dashboard needs (team only):
+// GET /api/insights/data?form=...&version=N|all&test=1 - everything the Insights dashboard needs (results):
 // the form, its versions, the answers (consented answers only; refusals are counted, not sent), enumerators
 // and sample targets. Answers carry no names; locations are already rounded to about 100 m.
 import { db, all, one } from "../../_lib/db.js";
@@ -18,7 +18,7 @@ type ResponseDbRow = {
 
 export async function GET(request: Request): Promise<Response> {
   const c = await db();
-  await requireUser(request, c);
+  await requireUser(request, c, { scope: "results" });
   await applyRetention(c); // at most once a day; deletes answers past the retention period, if one is set
   const url = new URL(request.url);
   const formId = url.searchParams.get("form") || "";

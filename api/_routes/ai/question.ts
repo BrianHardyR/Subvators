@@ -5,7 +5,7 @@ import { json, error } from "../../_lib/http.js";
 import type { AiQuestionReply } from "../../../shared/api/ai.js";
 
 export async function POST(request: Request): Promise<Response> {
-  return aiRoute(request, 500_000, async (body, { log }) => {
+  return aiRoute(request, "forms", 500_000, async (body, { log }) => {
     const def = body.definition;
     const ask = String(body.ask || "").trim().slice(0, 2000);
     if (!isFormSent(def)) return error(400, "Send the form with the request.");

@@ -1,5 +1,6 @@
 // Who is signed in. Read once and cached; signing in or out updates it.
 import type { SignedIn } from "../../shared/api/auth.js";
+import { can, type Scope } from "../../shared/scopes.js";
 import { ApiError, getJson, postJson } from "../lib/api.js";
 import { forgetAll } from "./editor/keep.js";
 import { recentSearches } from "./components/home/search.js";
@@ -18,10 +19,24 @@ export async function currentUser(): Promise<SignedIn | null> {
 /** For pages: the signed-in member (always there on pages behind sign-in). */
 export const useMe = () => useApi<SignedIn>(keys.me, "/api/auth/me", { staleTime: 60_000 });
 
-/** After signing in or out: forget everything cached, so no one sees another person's data. */
+/**
+ * For pages: whether the signed-in member has a scope (any one of a list), to show only what they can use.
+ * Reactive: an admin changing their scopes reaches open pages through live updates.
+ */
+export function useCan(): (scope: Scope | readonly Scope[]) => boolean {
+  const me = useMe();
+  return (scope) => can(me.data.value, scope);
+}
+
+/**
+ * After signing in or out: forget everything cached, so no one sees another person's data. Who is signed
+ * in is replaced in place rather than dropped, so what watches it all the time (the app bar's initials,
+ * the tabs their scopes allow) follows at once instead of keeping the previous answer.
+ */
 export function resetSession(user: SignedIn | null): void {
-  queryClient.clear();
+  queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== keys.me[0] });
   if (user) queryClient.setQueryData(keys.me, user);
+  else void queryClient.resetQueries({ queryKey: keys.me });
 }
 
 /**

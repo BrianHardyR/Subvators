@@ -1,18 +1,22 @@
 // POST /api/team/update {email, action: "reset" | "disable" | "enable" | "make-admin" | "make-member"} (admins only)
+// POST /api/team/update {email, action: "scopes", scopes: [...]} - what a member can do (shared/scopes.ts).
+//   Only known scope ids, never "team" (that comes with the admin role); a scope's implied ones are added.
+//   Admins have every scope, so theirs can't be changed; their stored list is kept for if they become a member.
 // "reset" returns a new temporary password, shown once.
 import { db, one } from "../../_lib/db.js";
 import { BREAKGLASS, hashPassword, requireUser, temporaryPassword } from "../../_lib/auth.js";
 import { json, error, readJson, logEvent } from "../../_lib/http.js";
 import type { Role } from "../../../shared/api/auth.js";
+import { cleanScopes } from "../../../shared/scopes.js";
 import type { MemberAction, MemberUpdated } from "../../../shared/api/team-members.js";
 
-const ACTIONS: readonly MemberAction[] = ["reset", "disable", "enable", "make-admin", "make-member"];
+const ACTIONS: readonly MemberAction[] = ["reset", "disable", "enable", "make-admin", "make-member", "scopes"];
 const isAction = (a: string): a is MemberAction => (ACTIONS as readonly string[]).includes(a);
 
 export async function POST(request: Request): Promise<Response> {
   const body = await readJson(request, 10_000);
   const c = await db();
-  const user = await requireUser(request, c, { admin: true });
+  const user = await requireUser(request, c, { scope: "team" });
   const email = String(body.email || "").trim().toLowerCase();
   const action = String(body.action || "");
   const row = await one<{ role: Role }>(c, "SELECT role FROM team_users WHERE email = ?", [email]);
@@ -23,7 +27,13 @@ export async function POST(request: Request): Promise<Response> {
   // member on or changing their role doesn't stretch how long a temporary password works.
   const stamp = "updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
   let temp: string | null = null;
-  if (action === "reset") {
+  let scopes: ReturnType<typeof cleanScopes> | null = null;
+  if (action === "scopes") {
+    if (row.role === "admin") return error(400, "Admins can do everything already. Make them a member first to choose what they can do.");
+    scopes = cleanScopes(body.scopes);
+    if (typeof scopes === "string") return error(400, scopes);
+    await c.execute({ sql: "UPDATE team_users SET scopes = ? WHERE email = ?", args: [JSON.stringify(scopes), email] });
+  } else if (action === "reset") {
     temp = temporaryPassword();
     await c.execute({ sql: `UPDATE team_users SET hash = ?, must_reset = 1, pw_version = pw_version + 1, ${stamp} WHERE email = ?`, args: [await hashPassword(temp), email] });
   } else if (action === "disable" || action === "enable") {
@@ -38,6 +48,6 @@ export async function POST(request: Request): Promise<Response> {
     return error(400, "Unknown action.");
   }
   if (!isAction(action)) return error(400, "Unknown action.");
-  await logEvent(c, "info", "team member " + action, { email, by: user.email });
-  return json({ ok: true, email, action, ...(temp ? { temporaryPassword: temp } : {}) } satisfies MemberUpdated);
+  await logEvent(c, "info", "team member " + action, { email, by: user.email, ...(scopes ? { scopes } : {}) });
+  return json({ ok: true, email, action, ...(temp ? { temporaryPassword: temp } : {}), ...(scopes ? { scopes } : {}) } satisfies MemberUpdated);
 }

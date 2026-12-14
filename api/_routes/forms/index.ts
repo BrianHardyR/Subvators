@@ -1,5 +1,5 @@
-// GET  /api/forms                 - list forms with their latest version and response counts (team)
-// POST /api/forms {definition}    - save a definition: creates the form, or a new draft version (team)
+// GET  /api/forms                 - list forms with their latest version and response counts (forms or results: Insights lists them too)
+// POST /api/forms {definition}    - save a definition: creates the form, or a new draft version (forms)
 import type { InStatement } from "@libsql/client";
 import { all, db, one } from "../../_lib/db.js";
 import { requireUser } from "../../_lib/auth.js";
@@ -10,7 +10,7 @@ import type { FormProblems, FormSaved, FormStatus, FormsList } from "../../../sh
 
 export async function GET(request: Request): Promise<Response> {
   const c = await db();
-  await requireUser(request, c);
+  await requireUser(request, c, { scope: ["forms", "results"] });
   const rows = await all<{ id: string; title: string; mode: Mode; status: FormStatus; closed_at: string | null; closes_at: string | null; created_at: string; latest: number; published: number | null; responses: number; complete: number; updated: string }>(c, `
     SELECT f.id, f.title, ${modeSql("f.")} AS mode, f.status, f.closed_at, f.closes_at, f.created_at,
       (SELECT MAX(version) FROM form_versions v WHERE v.form_id = f.id) AS latest,
@@ -28,7 +28,7 @@ export async function GET(request: Request): Promise<Response> {
 export async function POST(request: Request): Promise<Response> {
   const body = await readJson(request, 500_000);
   const c = await db();
-  const user = await requireUser(request, c);
+  const user = await requireUser(request, c, { scope: "forms" });
   const { errors, warnings } = checkDefinition(body.definition);
   if (errors.length) return json({ error: "The form has problems to fix first.", errors, warnings } satisfies FormProblems, 400);
   const def = body.definition as FormDefinition; // checked just above

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The search sheet. Instant matching on this device for forms, people and settings; the server adds
-// matches by meaning (questions and written answers) from /api/search.
+// matches by meaning (questions and written answers) from /api/search. Only what the person's scopes cover is
+// offered: forms with forms or results, written answers with results, members and setup for admins.
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRouter, type RouteLocationRaw } from "vue-router";
 import Icon, { type IconName } from "./Icon.vue";
@@ -8,7 +9,7 @@ import { recentSearches, rememberSearch, startWith } from "./home/search.js";
 import { ApiError, getJson, postJson } from "@/lib/api.js";
 import { keys, useApi } from "@/lib/query.js";
 import { plural, statusOf } from "@/lib/format.js";
-import { signOut as endSession, useMe } from "@/studio/session.js";
+import { signOut as endSession, useCan } from "@/studio/session.js";
 import { alertDialog } from "@/lib/dialog.js";
 import type { FormsList } from "@shared/api/forms.js";
 import type { MembersReply } from "@shared/api/team-members.js";
@@ -16,9 +17,13 @@ import type { SearchReply } from "@shared/api/search.js";
 
 const emit = defineEmits<{ close: [] }>();
 const router = useRouter();
-const me = useMe();
-const admin = computed(() => me.data.value?.role === "admin");
-const forms = useApi<FormsList>(keys.forms, "/api/forms");
+const can = useCan();
+const admin = computed(() => can("team"));
+const seesForms = computed(() => can(["forms", "results"]));
+const forms = useApi<FormsList>(keys.forms, "/api/forms", { enabled: seesForms });
+// A form opens its own page, or its dashboard for someone who only sees results.
+const formTo = (form: string, query: Record<string, string> = {}): RouteLocationRaw =>
+  can("forms") ? { name: "form", params: { form } } : { name: "insights-form", params: { form }, query };
 const members = useApi<MembersReply>(keys.team, "/api/team", { enabled: admin });
 
 type Scope = "all" | "forms" | "answers" | "team";
@@ -31,9 +36,12 @@ type Item = {
   all?: boolean;
 };
 
-const SCOPES: { id: Scope; label: string }[] = [
-  { id: "all", label: "All" }, { id: "forms", label: "Forms" }, { id: "answers", label: "Answers" }, { id: "team", label: "Team and settings" },
-];
+const SCOPES = computed<{ id: Scope; label: string }[]>(() => [
+  { id: "all", label: "All" },
+  ...(seesForms.value ? [{ id: "forms" as const, label: "Forms" }] : []),
+  ...(can("results") ? [{ id: "answers" as const, label: "Answers" }] : []),
+  { id: "team", label: "Team and settings" },
+]);
 const q = ref(startWith.value);
 startWith.value = "";
 const scope = ref<Scope>("all");
@@ -55,9 +63,9 @@ async function signOut(): Promise<void> {
 
 function commands(): Item[] {
   const list: Item[] = [
-    { kind: "team", icon: "plus", title: "New form", sub: "Start blank or draft with AI", words: "new form create make start survey questionnaire blank draft ai write", to: { name: "form-new" } },
+    ...(can("forms") ? [{ kind: "team", icon: "plus", title: "New form", sub: "Start blank or draft with AI", words: "new form create make start survey questionnaire blank draft ai write", to: { name: "form-new" } } satisfies Item] : []),
     { kind: "team", icon: "key", title: "Change your password", sub: "Team · you", words: "password change account sign security", to: { name: "new-password", query: { change: "" } } },
-    { kind: "team", icon: "team", title: "Enumerators", sub: "Team · the field team and their codes", words: "enumerators interviewers field team codes code", to: { name: "enumerators" } },
+    ...(can("enumerators") ? [{ kind: "team", icon: "team", title: "Enumerators", sub: "Team · the field team and their codes", words: "enumerators interviewers field team codes code", to: { name: "enumerators" } } satisfies Item] : []),
     { kind: "team", icon: "gear", title: "Connections", sub: "Team · database, AI help and search", words: "connections database ai status settings health claude search", to: { name: "connections" } },
     { kind: "team", icon: "quote", title: "Help", sub: "Team · how-to guides", words: "help guide guides how tour tutorial", to: { name: "help" } },
     { kind: "team", icon: "person", title: "Sign out", sub: "Team · you", words: "sign out log logout exit", run: signOut },
@@ -76,7 +84,7 @@ function formItem(f: FormsList["forms"][number], sub?: string): Item {
   return {
     kind: "forms", icon: f.mode === "self" ? "forms" : "team", title: f.title,
     sub: sub ?? `Form · ${statusOf(f).text} · ${plural(f.responses, "answer", "answers")}`,
-    words: `${f.id} ${f.mode}`, tags: "form survey", to: { name: "form", params: { form: f.id } },
+    words: `${f.id} ${f.mode}`, tags: "form survey", to: formTo(f.id),
   };
 }
 
@@ -147,7 +155,7 @@ async function runSearch(): Promise<void> {
   remoteState.value = null;
   extra.value = null;
   const t = text.value;
-  if (t.length < 3 || scope.value === "team") return;
+  if (t.length < 3 || scope.value === "team" || !seesForms.value) return;
   remoteState.value = "loading";
   // The first search after a quiet spell loads the models (up to a minute); say so instead of looking stuck.
   const slow = setTimeout(() => { if (mine === seq) extra.value = "warming up, the first search can take up to a minute"; }, 4000);
@@ -161,7 +169,7 @@ async function runSearch(): Promise<void> {
         icon: isAnswer ? "quote" : "forms",
         title: isAnswer ? `“${r.text}”` : r.text,
         sub: `${r.sub}${r.more ? ` · +${r.more} more like this` : ""}${r.test ? " · test answer" : ""}`,
-        ...(isAnswer ? { to: { name: "insights-form", params: { form: r.form }, query: r.test ? { test: "1" } : {} } } : { to: { name: "form", params: { form: r.form } } }),
+        ...(isAnswer ? { to: { name: "insights-form", params: { form: r.form }, query: r.test ? { test: "1" } : {} } } : { to: formTo(r.form) }),
       };
     });
     remoteState.value = "ok";

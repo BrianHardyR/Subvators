@@ -38,7 +38,9 @@ test("setup: an admin, a member and a live form with answers", async () => {
 test("until it is set up, forms show no notice and nothing is deleted", async () => {
   const pub = await publicForm();
   assert.equal(pub.privacy, null);
-  const d = await reply<PrivacyReply>(await get("team/privacy", member));
+  // The settings page is for admins (the "team" scope); members see the notice on the forms themselves.
+  assert.equal((await get("team/privacy", member)).status, 403);
+  const d = await reply<PrivacyReply>(await get("team/privacy", admin));
   assert.equal(d.privacy.controller, "");
   assert.equal(d.privacy.retentionMonths, null);
   assert.ok(d.choices.includes(24));

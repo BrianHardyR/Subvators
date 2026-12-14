@@ -1,10 +1,11 @@
-// POST /api/forms/delete {id}              - delete a whole form that has no real answers (team).
-// POST /api/forms/delete {id, confirm: id} - delete a form with real answers: admins only, once it is closed,
+// POST /api/forms/delete {id}              - delete a whole form that has no real answers (forms).
+// POST /api/forms/delete {id, confirm: id} - delete a form with real answers: admins only (the "team" scope), once it is closed,
 //                                            with its link name typed to confirm. Removes the answers too.
-// POST /api/forms/delete {id, version}     - discard an unpublished draft version of a form (team).
+// POST /api/forms/delete {id, version}     - discard an unpublished draft version of a form (forms).
 import type { Client, InArgs } from "@libsql/client";
 import { db, one } from "../../_lib/db.js";
 import { requireUser } from "../../_lib/auth.js";
+import { can } from "../../../shared/scopes.js";
 import { closedState, type FormTimes } from "../../_lib/forms.js";
 import { json, error, readJson, logEvent } from "../../_lib/http.js";
 import type { Ok } from "../../../shared/api/forms.js";
@@ -14,7 +15,7 @@ const count = async (c: Client, sql: string, args: InArgs): Promise<number> => N
 export async function POST(request: Request): Promise<Response> {
   const body = await readJson(request, 5_000);
   const c = await db();
-  const user = await requireUser(request, c);
+  const user = await requireUser(request, c, { scope: "forms" });
   const id = String(body.id || "");
   const form = await one<FormTimes & { id: string }>(c, "SELECT id, status, closed_at, closes_at FROM forms WHERE id = ?", [id]);
   if (!form) return error(404, "No form with that id.");
@@ -37,7 +38,7 @@ export async function POST(request: Request): Promise<Response> {
   const real = await count(c, "SELECT COUNT(*) AS n FROM responses WHERE form_id = ? AND is_test = 0", [id]);
   if (real) {
     const answers = `${real} real answer${real === 1 ? "" : "s"}`;
-    if (user.role !== "admin") return error(403, `This form has ${answers}. Only an admin can delete it.`);
+    if (!can(user, "team")) return error(403, `This form has ${answers}. Only an admin can delete it.`);
     if (form.status === "published" && !closedState(form).closed) return error(409, `This form is live with ${answers}. Close it first, then delete it.`);
     if (String(body.confirm || "") !== id) return error(400, `This deletes the form and its ${answers} for good. Type its link name, ${id}, to confirm.`);
   }

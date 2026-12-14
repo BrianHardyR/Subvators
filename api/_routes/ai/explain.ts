@@ -12,7 +12,7 @@ type SentRow = { question?: unknown; answer?: unknown; reference?: unknown; esti
 type SentModel = { kind?: unknown; outcome?: unknown; respondents?: unknown; leftOut?: unknown; fit?: unknown; filters?: unknown; warnings?: unknown; rows?: unknown };
 
 export async function POST(request: Request): Promise<Response> {
-  return aiRoute(request, 30_000, async (body, { c, log }) => {
+  return aiRoute(request, "results", 30_000, async (body, { c, log }) => {
     const m = body.model as SentModel | null | undefined;
     const rows = m && typeof m === "object" && Array.isArray(m.rows) ? (m.rows as (SentRow | null)[]) : [];
     if (!m || !rows.length || rows.length > 60) return error(400, "Run a model first, then ask for an explanation.");

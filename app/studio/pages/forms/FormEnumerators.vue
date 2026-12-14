@@ -9,12 +9,14 @@ import QueryState from "@/studio/components/QueryState.vue";
 import SectionList from "@/studio/components/SectionList.vue";
 import { useFormFromRoute } from "@/studio/components/forms/form.js";
 import { usePage } from "@/studio/page.js";
+import { useCan } from "@/studio/session.js";
 import { postJson } from "@/lib/api.js";
 import { confirmDialog } from "@/lib/dialog.js";
 import { ago, plural } from "@/lib/format.js";
 import { keys, queryClient, useApi } from "@/lib/query.js";
 
 const { id, form } = useFormFromRoute();
+const can = useCan();
 const q = useApi<FormEnumerators>(() => keys.formEnumerators(id.value), () => `/api/forms/enumerators?form=${encodeURIComponent(id.value)}`, { enabled: computed(() => Boolean(id.value)) });
 usePage(() => ({
   title: "Enumerators",
@@ -55,5 +57,5 @@ async function toggle(e: FormEnumerator): Promise<void> {
       <ListRow v-for="e in rows" :key="e.id" :title="e.name" :sub="busy === e.id ? 'Saving…' : line(e)" :tag="state(e) || undefined" :tag-off="Boolean(state(e))" @click="toggle(e)" />
     </SectionList>
   </QueryState>
-  <p class="hint">Tap someone to remove them from this form or assign them again. Withdrawn people are restored on <RouterLink :to="{ name: 'enumerators' }">Team › Enumerators</RouterLink>, where you also manage codes.</p>
+  <p class="hint">Tap someone to remove them from this form or assign them again.<template v-if="can('enumerators')"> Withdrawn people are restored on <RouterLink :to="{ name: 'enumerators' }">Team › Enumerators</RouterLink>, where you also manage codes.</template></p>
 </template>

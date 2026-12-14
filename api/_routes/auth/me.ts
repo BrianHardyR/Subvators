@@ -1,4 +1,5 @@
-// GET /api/auth/me - who is signed in (including whether they must change their password), or 401.
+// GET /api/auth/me - who is signed in, what they can do (their scopes) and whether they must change their
+// password, or 401. Any signed-in member.
 import { db } from "../../_lib/db.js";
 import { readSession } from "../../_lib/auth.js";
 import { json, error } from "../../_lib/http.js";

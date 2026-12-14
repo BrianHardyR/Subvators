@@ -1,4 +1,4 @@
-// POST /api/forms/publish {id, version, override} - publish a draft version (team).
+// POST /api/forms/publish {id, version, override} - publish a draft version (forms).
 // Unchecked translations or other warnings block publishing unless override is true.
 import { db, one } from "../../_lib/db.js";
 import { requireUser } from "../../_lib/auth.js";
@@ -9,7 +9,7 @@ import type { FormProblems, FormPublished } from "../../../shared/api/forms.js";
 export async function POST(request: Request): Promise<Response> {
   const body = await readJson(request, 10_000);
   const c = await db();
-  const user = await requireUser(request, c);
+  const user = await requireUser(request, c, { scope: "forms" });
   const id = String(body.id || ""), version = Number(body.version);
   const row = await one<{ definition: string; status: string }>(c, "SELECT definition, status FROM form_versions WHERE form_id = ? AND version = ?", [id, version]);
   if (!row) return error(404, "No such form version.");

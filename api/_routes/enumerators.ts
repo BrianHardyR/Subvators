@@ -1,4 +1,4 @@
-// The field team: enumerators as people, each with one code for every form they're assigned to (team).
+// The field team: enumerators as people, each with one code for every form they're assigned to (the "enumerators" scope).
 // GET  /api/enumerators                    - everyone on the list with their forms, older form-only codes, and the forms that use codes
 // POST /api/enumerators {name, forms?}     - add someone; their code is returned once
 // POST /api/enumerators {id, name}         - rename (their forms and answers follow)
@@ -24,7 +24,7 @@ async function codeForms(c: Client): Promise<CodeForm[]> {
 
 export async function GET(request: Request): Promise<Response> {
   const c = await db();
-  await requireUser(request, c);
+  await requireUser(request, c, { scope: "enumerators" });
   const rows = await all<{ id: string; person_id: string | null; form_id: string; name: string; active: number; title: string; n: number; last: string | null }>(c, `SELECT e.id, e.person_id, e.form_id, e.name, e.active, f.title,
       (SELECT COUNT(*) FROM responses r WHERE r.enumerator_id = e.id AND r.is_test = 0) AS n,
       (SELECT MAX(received_at) FROM responses r WHERE r.enumerator_id = e.id AND r.is_test = 0) AS last
@@ -45,7 +45,7 @@ export async function GET(request: Request): Promise<Response> {
 export async function POST(request: Request): Promise<Response> {
   const body = await readJson(request, 10_000);
   const c = await db();
-  const user = await requireUser(request, c);
+  const user = await requireUser(request, c, { scope: "enumerators" });
   const allowed = new Set((await codeForms(c)).map((f) => f.id));
 
   if (body.adopt) {

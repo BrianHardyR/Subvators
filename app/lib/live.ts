@@ -20,7 +20,8 @@ export function keysForArea(area: string): (readonly unknown[])[] {
     case "enumerators": return [keys.home, keys.roster, ["form-enumerators"], keys.insights()];
     case "links": return [keys.links(form), keys.home, keys.insights(form)];
     case "themes": return [keys.insights(form)];
-    case "team": return [keys.team];
+    // Members, and what each can do: the signed-in person's own scopes are read again with them.
+    case "team": return [keys.team, keys.me];
     case "settings": return [keys.privacy, keys.home];
     default: return [];
   }

@@ -580,13 +580,13 @@ Tables:
 | `enumerator_people` | The field team: one row per enumerator, with one hashed code for all their forms (and its keyed lookup id, `code_id`), active or stopped |
 | `enumerators` | Which forms each enumerator is assigned to (older rows without a person keep their own per-form code and its `code_id`) |
 | `responses` | One row per interview: the answer record above, plus received time, a test flag, the tracked link, who filled it in (`filled_by`), and where it was sent from (`geo_source`, `country`, `region`, `city`) |
-| `team_users` | Team members: name, role, password hash, must-change-password flag |
+| `team_users` | Team members: name, role, what they can do (`scopes`, a JSON list; empty means the member defaults), password hash, must-change-password flag |
 | `login_attempts` | Recent failed sign-ins, used to slow down password guessing |
 | `app_log` | Errors and notable events, since Vercel keeps logs for one hour only |
 | `app_settings` | Organisation-wide settings as JSON by key: `privacy` (the notice and retention period) and `retention-run` (when deletion last ran and how many answers it removed) |
 | `app_changes` | A counter per area that database triggers raise on every change: `responses:<form>`, `forms`, `enumerators`, `links:<form>`, `team`, `settings`, `themes:<form>` |
 
-**Live updates:** `GET /api/changes` (team only) returns every area's counter. Pages ask for it
+**Live updates:** `GET /api/changes` (anyone signed in: they are only numbers) returns every area's counter. Pages ask for it
 every 8 seconds while they are on screen, and refresh only the queries of areas whose counter
 moved, so new answers, links and enumerators appear without a reload. The counters are kept by
 triggers (migrations 12 and 13; a main-link open counts under `links:<form>`), so no route can forget to raise them, and reading them is one small
@@ -667,6 +667,48 @@ SQLite host.
   stops working after 7 days.
   Admins can reset passwords, disable people and change roles; the last
   active admin cannot be removed.
+- **What each person can do (scopes):** one list in `shared/scopes.ts`, used
+  by the server and by Studio. Each scope has an id, a label and one line
+  saying what it covers:
+
+  | Scope | Label | Covers |
+  | --- | --- | --- |
+  | `forms` | Forms | Make, edit, publish and close forms; links; test answers and draft previews; assigning enumerators to forms; AI drafting, questions and translation |
+  | `results` | Results | Insights (data, targets, models, analysis), downloads, AI themes and explanations; searching written answers |
+  | `enumerators` | Enumerators | Team › Enumerators: adding, editing and removing enumerators and their codes (also needed, with `forms`, to add someone new from a form's Assign page, since that makes a code) |
+  | `website` | Website | The public website's settings (Web settings, built next) |
+  | `enquiries` | Enquiries | Seeing website enquiries (built later) |
+  | `enquiries.manage` | Work on enquiries | Stage, owner, notes, delete and export enquiries (built later); includes `enquiries` |
+  | `team` | Team and setup | Members and their scopes, the privacy notice, backups, deleting a form with real answers |
+
+  **Admins have every scope, always.** A member has the scopes stored for
+  them in `team_users.scopes` (migration 16); nothing stored (`NULL`) means
+  the member defaults, `forms`, `results` and `enumerators`, which is what
+  every member could do before scopes, so nobody's access changed. The role
+  column stays: `team` is never given to a member, it comes only with the
+  admin role, so there is still exactly one way to be an admin (Make admin on
+  their page). Admins set the other scopes on a member's page (What they can
+  do, one switch each) through `POST /api/team/update {action: "scopes",
+  scopes}`; unknown ids and `team` are refused, an admin's scopes can't be
+  set, and `enquiries.manage` adds `enquiries`. The change applies at the
+  member's next request (sessions are re-read every time), and their open
+  Studio picks it up through live updates.
+
+  Every team route names its scope with `requireUser(request, client,
+  { scope })` (a list means any one of them). The forms list (`GET
+  /api/forms`) serves both Forms and Insights, so it takes `forms` or
+  `results`; `/api/search` takes either and searches written answers only
+  with `results`. Home, `/api/changes`, `/api/auth/me` and `/api/ai/status`
+  are for anyone signed in, but Home leaves out what a member can't see:
+  recent forms and reminders about forms need `forms`, live surveys and
+  their counts need `forms` or `results`, and the reminder about members'
+  passwords needs `team`. `/api/auth/me` (and the sign-in reply) give the
+  person's effective scopes. Missing a scope answers 403 with what it is.
+  In Studio, pages carry their scope in the route (`meta.scope`), and what
+  a person can't use isn't shown: no Forms tab without `forms`, no Insights
+  tab without `results`, only the Team sections they can open, and no
+  buttons for actions they can't take. Opening such a page's address shows
+  "You don't have access to this" in its place.
 - **Enumerators:** a code per person per form, issued and withdrawn in Studio.
   Wrong codes are limited per address (10 in 15 minutes) and per form (60). The
   form limit is far above a field team's own slips; if wrong codes from elsewhere

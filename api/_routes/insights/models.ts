@@ -1,4 +1,4 @@
-// POST /api/insights/models {form, models} - save the models a form's team wants to run (team).
+// POST /api/insights/models {form, models} - save the models a form's team wants to run (results).
 // Each model: { name, outcome: { id, kind: "binary"|"number", yes: [answer ids] }, predictors: [{ id, kind: "category"|"number" }] }
 // Only the set-up is stored; models are fitted in the browser on the answers being looked at.
 import { db, one } from "../../_lib/db.js";
@@ -41,7 +41,7 @@ export function cleanModels(list: unknown): SavedModel[] {
 export async function POST(request: Request): Promise<Response> {
   const body = await readJson(request, 50_000);
   const c = await db();
-  const user = await requireUser(request, c);
+  const user = await requireUser(request, c, { scope: "results" });
   const form = String(body.form || "");
   if (!(await one(c, "SELECT 1 FROM forms WHERE id = ?", [form]))) return error(404, "No form with that id.");
   let models: SavedModel[];

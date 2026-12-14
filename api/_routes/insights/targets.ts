@@ -1,4 +1,4 @@
-// POST /api/insights/targets {form, targets} - save a form's sample targets (team).
+// POST /api/insights/targets {form, targets} - save a form's sample targets (results).
 // targets: { total: n, by: question id or null, groups: { optionId: n }, calc: {population, margin, confidence} }
 import { db, one } from "../../_lib/db.js";
 import { requireUser } from "../../_lib/auth.js";
@@ -10,7 +10,7 @@ const whole = (n: unknown): n is number => typeof n === "number" && Number.isInt
 export async function POST(request: Request): Promise<Response> {
   const body = await readJson(request, 20_000);
   const c = await db();
-  const user = await requireUser(request, c);
+  const user = await requireUser(request, c, { scope: "results" });
   const form = String(body.form || "");
   if (!(await one(c, "SELECT 1 FROM forms WHERE id = ?", [form]))) return error(404, "No form with that id.");
   if (body.targets === null) {

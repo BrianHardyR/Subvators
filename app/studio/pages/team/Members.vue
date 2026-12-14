@@ -8,12 +8,13 @@ import { usePage } from "@/studio/page.js";
 import { keys, useApi } from "@/lib/query.js";
 import type { Member, MembersReply } from "@shared/api/team-members.js";
 import { roleName } from "@/lib/format.js";
+import { scopeSummary } from "@shared/scopes.js";
 
 usePage({ title: "Members", back: { to: { name: "team" }, label: "Team" }, action: { label: "Add member", to: { name: "member-new" } } });
 const team = useApi<MembersReply>(keys.team, "/api/team");
 
 function line(m: Member, you: string): string {
-  const parts = [m.breakglass ? "Setup account (for getting back in)" : m.email, roleName(m.role)];
+  const parts = [m.breakglass ? "Setup account (for getting back in)" : m.email, `${roleName(m.role)}: ${scopeSummary(m.role, m.scopes).toLowerCase()}`];
   if (m.email === you) parts.push("you");
   if (m.mustReset && !m.breakglass) parts.push("hasn't chosen a password yet");
   return parts.join(" · ");

@@ -7,14 +7,14 @@ import PageIntro from "@/studio/components/PageIntro.vue";
 import QueryState from "@/studio/components/QueryState.vue";
 import { useFormFromRoute } from "@/studio/components/forms/form.js";
 import { usePage } from "@/studio/page.js";
-import { useMe } from "@/studio/session.js";
+import { useCan } from "@/studio/session.js";
 import { ApiError, postJson } from "@/lib/api.js";
 import { confirmDialog, promptDialog } from "@/lib/dialog.js";
 import { localInput, plural, when } from "@/lib/format.js";
 import { queryClient } from "@/lib/query.js";
 
 const router = useRouter();
-const me = useMe();
+const can = useCan();
 const { list, form, live, missing } = useFormFromRoute();
 usePage(() => ({ title: "Publishing", back: form.value ? { to: { name: "form", params: { form: form.value.id } }, label: form.value.title } : { to: { name: "forms" }, label: "Forms" } }));
 
@@ -101,7 +101,10 @@ async function remove(): Promise<void> {
   }
   await act("delete", async () => { await postJson("/api/forms/delete", body); await router.replace({ name: "forms" }); });
 }
-const canDelete = computed(() => !form.value?.responses || (closed.value && me.data.value?.role === "admin"));
+// A form with real answers is deleted only by an admin (the "team" scope); members don't see Delete for it.
+const admin = computed(() => can("team"));
+const canDelete = computed(() => !form.value?.responses || (closed.value && admin.value));
+const showDelete = computed(() => !form.value?.responses || admin.value);
 </script>
 
 <template>
@@ -140,7 +143,7 @@ const canDelete = computed(() => !form.value?.responses || (closed.value && me.d
 
       <ErrorLine :error="problem" />
 
-      <section class="panel danger-zone">
+      <section v-if="showDelete" class="panel danger-zone">
         <h2>Delete</h2>
         <template v-if="canDelete">
           <p class="hint">{{ form.responses ? `Deletes the form and its ${plural(form.responses, "answer", "answers")} for good.` : "Removes the form, its versions, enumerator codes and test answers." }}</p>
@@ -148,7 +151,7 @@ const canDelete = computed(() => !form.value?.responses || (closed.value && me.d
             {{ busy === "delete" ? "Deleting…" : form.responses ? `Delete form and its ${plural(form.responses, "answer", "answers")}` : "Delete form" }}
           </button>
         </template>
-        <p v-else class="hint">{{ closed ? "Only an admin can delete a form that has answers." : "To delete this form and its answers, close it first. Only an admin can delete a form with answers." }}</p>
+        <p v-else class="hint">To delete this form and its answers, close it first.</p>
       </section>
     </template>
   </QueryState>

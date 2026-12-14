@@ -1,9 +1,13 @@
 // GET /api/home?tz=<minutes> - everything Studio's Home tab shows, in one call (team):
 // recent forms, live surveys in progress with their numbers, and what needs attention.
 // tz is the browser's getTimezoneOffset(), so "today" means the team's own day.
+// Any signed-in member may ask, but each part is there only for those whose scopes cover it: recent forms
+// and the reminders about forms need "forms"; live surveys and their answer counts need "forms" or
+// "results"; the reminder about members' passwords needs "team". Someone with none of these gets empty lists.
 import { all, db, one } from "../_lib/db.js";
 import { applyRetention } from "../_lib/privacy.js";
 import { requireUser } from "../_lib/auth.js";
+import { can } from "../../shared/scopes.js";
 import { json } from "../_lib/http.js";
 import { closedState, modeSql, usesCodes } from "../_lib/forms.js";
 import type { Mode } from "../../shared/form.js";
@@ -37,6 +41,7 @@ function looseDefinition(text: string | undefined): LooseDefinition | null {
 export async function GET(request: Request): Promise<Response> {
   const c = await db();
   const user = await requireUser(request, c);
+  const seesForms = can(user, "forms"), seesLive = can(user, ["forms", "results"]);
   await applyRetention(c); // at most once a day; deletes answers past the retention period, if one is set
   const tz = Math.max(-840, Math.min(840, Number(new URL(request.url).searchParams.get("tz")) || 0));
   const now = Date.now();
@@ -45,7 +50,7 @@ export async function GET(request: Request): Promise<Response> {
   const iso = (ms: number): string => new Date(ms).toISOString();
   const weekStart = localMidnight - 6 * DAY;
 
-  const forms: HomeForm[] = (await all<FormRow>(c, `
+  const forms: HomeForm[] = !seesLive ? [] : (await all<FormRow>(c, `
     SELECT f.id, f.title, ${modeSql("f.")} AS mode, f.status, f.closed_at, f.closes_at,
       (SELECT MAX(version) FROM form_versions v WHERE v.form_id = f.id) AS latest,
       (SELECT MAX(version) FROM form_versions v WHERE v.form_id = f.id AND v.status = 'published') AS published,
@@ -84,11 +89,11 @@ export async function GET(request: Request): Promise<Response> {
 
   const attention: Attention[] = [];
   // Drafts waiting to be published, and AI translations nobody has checked.
-  const latestDefs = await all<{ form_id: string; version: number; definition: string }>(c, `
+  const latestDefs = !seesForms ? [] : await all<{ form_id: string; version: number; definition: string }>(c, `
     SELECT v.form_id, v.version, v.definition FROM form_versions v
     WHERE v.version = (SELECT MAX(version) FROM form_versions x WHERE x.form_id = v.form_id)`);
   const defOf = new Map(latestDefs.map((r) => [r.form_id, r.definition]));
-  for (const f of forms) {
+  for (const f of seesForms ? forms : []) {
     const def = looseDefinition(defOf.get(f.id));
     const names = def?.languageNames || {};
     const unchecked: unknown[] = Array.isArray(def?.needsCheck) ? def.needsCheck : [];
@@ -103,7 +108,7 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   // Enumerators with a code who haven't sent anything for a few days.
-  const quiet = await all<{ name: string; form_id: string; title: string; created_at: string; last: string | null }>(c,
+  const quiet = !seesForms ? [] : await all<{ name: string; form_id: string; title: string; created_at: string; last: string | null }>(c,
     `SELECT e.name, e.form_id, f.title, e.created_at,
             (SELECT MAX(received_at) FROM responses r WHERE r.enumerator_id = e.id AND r.is_test = 0) AS last
           FROM enumerators e JOIN forms f ON f.id = e.form_id LEFT JOIN enumerator_people p ON p.id = e.person_id
@@ -116,12 +121,12 @@ export async function GET(request: Request): Promise<Response> {
     attention.push({ kind: "quiet", form: e.form_id, title: e.last ? `${e.name} hasn't sent anything for ${n} days` : `${e.name} hasn't sent any answers yet`, sub: e.title });
   }
 
-  if (user.role === "admin") {
+  if (can(user, "team")) {
     const pending = Number((await one<{ n: number }>(c, "SELECT COUNT(*) AS n FROM team_users WHERE must_reset = 1 AND disabled = 0 AND email <> 'breakglass'"))?.n ?? 0);
     if (pending) attention.push({ kind: "team", title: `${pending} team member${pending === 1 ? " hasn't" : "s haven't"} set a password yet`, sub: "They need the temporary password you gave them" });
   }
 
   const order: Record<AttentionKind, number> = { translation: 0, quiet: 1, publish: 2, empty: 3, target: 4, team: 5 };
   attention.sort((a, b) => order[a.kind] - order[b.kind]);
-  return json({ recent: forms.slice(0, 8), inProgress, attention } satisfies HomeReply, 200, { "cache-control": "private, no-store" });
+  return json({ recent: seesForms ? forms.slice(0, 8) : [], inProgress, attention } satisfies HomeReply, 200, { "cache-control": "private, no-store" });
 }

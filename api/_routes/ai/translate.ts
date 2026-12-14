@@ -9,7 +9,7 @@ import type { AiTranslateReply } from "../../../shared/api/ai.js";
 const LANG = /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/;
 
 export async function POST(request: Request): Promise<Response> {
-  return aiRoute(request, 500_000, async (body, { log }) => {
+  return aiRoute(request, "forms", 500_000, async (body, { log }) => {
     const def = body.definition;
     const lang = String(body.language || "").trim();
     const languageName = String(body.languageName || lang).trim().slice(0, 60);

@@ -16,7 +16,8 @@ router.beforeEach(async (to) => {
   if (me === undefined) return true;
   if (!me) return { name: "sign-in", query: to.fullPath === "/" ? {} : { next: to.fullPath } };
   if (me.mustReset) return { name: "new-password" };
-  if (to.meta.admin && me.role !== "admin") return { name: "team" };
+  // A page whose scope they lack still opens at its address: App.vue shows "You don't have access to this"
+  // in its place, so a bookmark works again as soon as an admin gives them the scope.
   return true;
 });
 

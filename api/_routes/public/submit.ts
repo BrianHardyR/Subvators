@@ -1,6 +1,6 @@
 // POST /api/public/submit {form, responses: [...], test} - phones send saved interviews.
-// Interviewer-led forms need the enumerator token; forms for both take answers with a token (enumerators)
-// or without (respondents). Each response's uid makes resending safe. Every answer records who filled it in,
+// Test answers need a signed-in member with the "forms" scope. Interviewer-led forms need the enumerator
+// token; forms for both take answers with a token (enumerators) or without (respondents). Each response's uid makes resending safe. Every answer records who filled it in,
 // the tracked link it came through (respondents), and roughly where it was sent from: the phone's own
 // location when it was allowed (rounded to about 100 m), else the town Vercel's network reports.
 // A refusal (consent "no") records only that consent was declined: no answers, location or times.
@@ -8,6 +8,7 @@
 import type { InStatement } from "@libsql/client";
 import { all, db, one } from "../../_lib/db.js";
 import { readSession, readToken } from "../../_lib/auth.js";
+import { can } from "../../../shared/scopes.js";
 import { cleanAnswers, closedState, modeSql } from "../../_lib/forms.js";
 import { networkPlace, LINK_CODE } from "../../_lib/place.js";
 import { tokenAssignment } from "../../_lib/enumerators.js";
@@ -42,6 +43,7 @@ export async function POST(request: Request): Promise<Response> {
   if (isTest) {
     const user = await readSession(request, c);
     if (!user || user.mustReset) return error(401, "Sign in to Studio to send test answers.");
+    if (!can(user, "forms")) return error(403, "Only people who work on forms can send test answers.");
   } else if (form.status !== "published" && form.status !== "closed") return error(403, "This form isn't accepting answers.");
   // A closed form still accepts interviews started before it closed (phones may send them days later,
   // and an interview under way at the closing time can be finished).

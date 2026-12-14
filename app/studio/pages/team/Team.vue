@@ -1,11 +1,13 @@
 <script setup lang="ts">
 // Team: you, the people you work with, and how Studio is set up. Each section opens its own page.
+// Only the sections the person's scopes cover are listed (Members, Privacy notice and Your data are for
+// admins; Enumerators needs the enumerators scope).
 import { computed } from "vue";
 import ListRow from "@/studio/components/ListRow.vue";
 import PageIntro from "@/studio/components/PageIntro.vue";
 import SectionList from "@/studio/components/SectionList.vue";
 import { usePage } from "@/studio/page.js";
-import { useMe } from "@/studio/session.js";
+import { useCan, useMe } from "@/studio/session.js";
 import { keys, useApi } from "@/lib/query.js";
 import { plural, roleName } from "@/lib/format.js";
 import { retentionWords } from "@shared/privacy-notice.js";
@@ -14,10 +16,12 @@ import type { FieldTeam, PrivacyReply } from "@shared/api/team.js";
 
 usePage({ title: "Team" });
 const me = useMe();
-const admin = computed(() => me.data.value?.role === "admin");
+const can = useCan();
+const admin = computed(() => can("team"));
+const field = computed(() => can("enumerators"));
 const members = useApi<MembersReply>(keys.team, "/api/team", { enabled: admin });
-const roster = useApi<FieldTeam>(keys.roster, "/api/enumerators");
-const privacy = useApi<PrivacyReply>(keys.privacy, "/api/team/privacy");
+const roster = useApi<FieldTeam>(keys.roster, "/api/enumerators", { enabled: field });
+const privacy = useApi<PrivacyReply>(keys.privacy, "/api/team/privacy", { enabled: admin });
 
 const memberLine = computed(() => {
   const list = members.data.value?.members.filter((m) => !m.breakglass && !m.disabled);
@@ -42,9 +46,9 @@ const privacyLine = computed(() => {
   <SectionList>
     <ListRow title="You" :sub="me.data.value ? `${me.data.value.name} · ${roleName(me.data.value.role)}` : ''" :to="{ name: 'you' }" />
   </SectionList>
-  <SectionList heading="People">
+  <SectionList v-if="admin || field" heading="People">
     <ListRow v-if="admin" title="Members" :sub="memberLine" :to="{ name: 'members' }" />
-    <ListRow title="Enumerators" :sub="rosterLine" :to="{ name: 'enumerators' }" />
+    <ListRow v-if="field" title="Enumerators" :sub="rosterLine" :to="{ name: 'enumerators' }" />
   </SectionList>
   <SectionList heading="Setup">
     <ListRow v-if="admin" title="Privacy notice" :sub="privacyLine" :to="{ name: 'privacy' }" />
