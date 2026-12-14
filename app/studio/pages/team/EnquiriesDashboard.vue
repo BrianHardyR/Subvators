@@ -2,6 +2,7 @@
 // The enquiries dashboard (the "enquiries" scope): how many came in and where from, what they turned into,
 // and how fast the team replied. Drawn with Insights' own chart views; tapping a stage or a kind opens the
 // inbox filtered to it. Enquiries are never part of Insights itself: these figures come from their own route.
+// Under the charts: how many messages the contact form turned away as likely spam lately, by reason.
 import { computed, onUnmounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import BarsView from "@/studio/insights/views/BarsView.vue";
@@ -83,6 +84,16 @@ const toInbox = (query: Record<string, string>): void => { void router.push({ na
           <BarsView :groups="counts(d.byStage)" :base="d.total" :picked="[]" :label="labeller(d.byStage)" :width="width" unit="enquiries" @pick="(k) => toInbox({ stage: String(k) })" />
         </section>
       </div>
+      <section class="panel spam" aria-labelledby="ch-spam">
+        <h2 id="ch-spam">Spam turned away</h2>
+        <p class="hint">
+          {{ d.spam.total ? `In the last ${d.spam.days} days, ${plural(d.spam.total, "message was", "messages were")} turned away as likely spam and never reached the inbox.` : `No spam turned away in the last ${d.spam.days} days.` }}
+          Only the number is kept, never who sent it.
+        </p>
+        <ul v-if="d.spam.total" class="spam-list">
+          <li v-for="r in d.spam.byReason.filter((x) => x.value)" :key="r.key"><span>{{ r.label }}</span><strong>{{ r.value }}</strong></li>
+        </ul>
+      </section>
     </div>
   </QueryState>
 </template>
@@ -97,4 +108,9 @@ const toInbox = (query: Record<string, string>): void => { void router.push({ na
 .chart :deep(.hbar) { min-height: 44px; }
 .chart :deep(.htrack) { height: 40px; }
 .stats .stat strong { font-size: 1.6rem; }
+.spam { display: grid; gap: 8px; }
+.spam h2 { margin: 0; font-size: 18px; }
+.spam .hint { margin: 0; }
+.spam-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; max-width: 420px; }
+.spam-list li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); }
 </style>

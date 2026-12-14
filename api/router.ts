@@ -40,6 +40,7 @@ import * as teamBackup from "./_routes/team/backup.js";
 import * as teamPrivacy from "./_routes/team/privacy.js";
 import * as websiteSettings from "./_routes/website/settings.js";
 import * as websitePage from "./_routes/website/page.js";
+import * as websiteContact from "./_routes/website/contact.js";
 import * as enquiries from "./_routes/enquiries/index.js";
 import * as enquiryGet from "./_routes/enquiries/get.js";
 import * as enquiryUpdate from "./_routes/enquiries/update.js";
@@ -90,6 +91,8 @@ const ROUTES: Record<string, Route> = {
   "website/settings": websiteSettings,
   // The public homepage: vercel.json rewrites "/" here.
   "website/page": websitePage,
+  // The contact page: vercel.json rewrites "/contact" here.
+  "website/contact": websiteContact,
   "enquiries": enquiries,
   "enquiries/get": enquiryGet,
   "enquiries/update": enquiryUpdate,

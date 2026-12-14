@@ -3,13 +3,26 @@
 // and the few interactive parts.
 
 import { photo, photoSet, type PhotoId } from "@shared/photos.js";
-import "./contact.js";
 
 const root = document.documentElement;
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const all = <T extends Element = HTMLElement>(selector: string, within: ParentNode = document): T[] =>
   Array.from(within.querySelectorAll<T>(selector));
 root.classList.add("js");
+
+// ---- Where this visit began (for the contact form) ----
+// The site before and the campaign in the first address of the visit, kept for this tab only, so a message
+// sent later from the contact page can say where the visitor came from (app/site/contact.ts reads it).
+try {
+  if (!sessionStorage.getItem("sv-landing")) {
+    const params = new URLSearchParams(location.search);
+    let ref = "";
+    try { const from = document.referrer ? new URL(document.referrer) : null; if (from && from.host !== location.host) ref = from.host; } catch { /* no referrer */ }
+    const landing: Record<string, string> = { ref };
+    for (const k of ["utm_source", "utm_medium", "utm_campaign"]) landing[k] = (params.get(k) ?? "").slice(0, 100);
+    sessionStorage.setItem("sv-landing", JSON.stringify(landing));
+  }
+} catch { /* storage blocked: the contact form uses its own page's address only */ }
 
 // ---- Header menu (tablet and phone) ----
 const header = document.querySelector<HTMLElement>("[data-header]");

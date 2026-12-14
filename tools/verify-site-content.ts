@@ -138,17 +138,46 @@ requireIncludes('advisory headline', 'Turn community priorities into fundable pa
 requireNotIncludes('old advisory headline removed', 'Build the concept, prove the case, connect the coalition.');
 requireIncludes('contact headline', 'Make grassroots innovation visible, credible and fundable.');
 // The parts Studio's web settings fill in on the server (api/_lib/website.ts) keep their markers.
-for (const name of ['header-button', 'hero-buttons', 'footer-actions', 'contact-form']) {
+for (const name of ['header-button', 'hero-buttons', 'footer-actions']) {
   requireIncludes('web settings marker ' + name, '<!-- web:' + name + ' -->');
   requireIncludes('web settings end marker ' + name, '<!-- /web:' + name + ' -->');
 }
-// The contact form: a real form that posts without the script, with its trap field and token, inside the footer.
-requireIncludes('contact form posts to the API', '<form class="contact-form" method="post" action="/api/public/contact"');
-requireIncludes('contact form trap field', 'name="website" type="text" tabindex="-1"');
-requireIncludes('contact form token field', '<input type="hidden" name="t" value="">');
-requireIncludes('contact form consent box', 'name="consent" type="checkbox" value="yes"');
-if (/<footer[^>]*id="contact"[\s\S]*<!-- web:contact-form -->[\s\S]*<\/footer>/.test(html)) pass.push('contact form in the footer');
-else failures.push('contact form: expected its marked block inside the #contact footer');
+// The homepage's footer is a short call to action again: the form is on its own page, which the buttons lead to.
+requireNotIncludes('no contact form on the homepage', '<form');
+requireNotIncludes('no contact form block on the homepage', 'web:contact-form');
+requireIncludes('header button goes to the contact page', 'class="button button-primary nav-cta" href="/contact?from=header"');
+requireIncludes('hero button goes to the contact page', 'class="button button-outline" href="/contact?from=hero-2"');
+if (/<footer[^>]*id="contact"[\s\S]*href="\/contact\?from=footer"[\s\S]*<\/footer>/.test(html)) pass.push('footer button goes to the contact page');
+else failures.push('footer: expected its button to go to /contact?from=footer');
+// The contact page (/contact): part of the website (its look, menu and footer), a real form that posts without
+// the script, with its trap field and token, and its own search-engine details.
+const contactPath = path.join(root, 'app', 'contact', 'index.html');
+const contactHtml = existsSync(contactPath) ? await readFile(contactPath, 'utf8') : '';
+function requireContact(label: string, needle: string) {
+  if (contactHtml.replace(/\s+/g, ' ').includes(needle)) pass.push(label);
+  else failures.push(label + ': missing in app/contact/index.html "' + needle + '"');
+}
+for (const name of ['header-button', 'contact-intro', 'contact-details', 'contact-form', 'contact-footer']) {
+  requireContact('contact page marker ' + name, '<!-- web:' + name + ' -->');
+  requireContact('contact page end marker ' + name, '<!-- /web:' + name + ' -->');
+}
+requireContact('contact form posts to the contact page', '<form class="contact-form" method="post" action="/contact"');
+requireContact('contact form trap field', 'name="website" type="text" tabindex="-1"');
+requireContact('contact form token field', '<input type="hidden" name="t" value="">');
+requireContact('contact form page field', '<input type="hidden" name="page" value="/contact">');
+requireContact('contact form consent box', 'name="consent" type="checkbox" value="yes"');
+requireContact('contact page canonical', '<link rel="canonical" href="https://subvators.org/contact">');
+requireContact('contact page og url', '<meta property="og:url" content="https://subvators.org/contact">');
+requireContact('contact page indexable', '<meta name="robots" content="index, follow');
+requireContact('contact page site look', '<link rel="stylesheet" href="../site/site.css">');
+requireContact('contact page site menu', '<a href="/#field">About Us</a>');
+requireContact('contact page site script', '<script type="module" src="../site/site.ts"></script>');
+requireContact('contact page form script', '<script type="module" src="../site/contact.ts"></script>');
+if (/^[\x00-\x7F]*$/.test(contactHtml)) pass.push('contact html ascii');
+else failures.push('contact html ascii: non-ASCII characters found');
+const sitemap = existsSync(path.join(root, 'sitemap.xml')) ? await readFile(path.join(root, 'sitemap.xml'), 'utf8') : '';
+if (sitemap.includes('<loc>https://subvators.org/contact</loc>')) pass.push('sitemap lists the contact page');
+else failures.push('sitemap: missing https://subvators.org/contact');
 requireIncludes('site script', '<script type="module" src="./site/site.ts"></script>');
 requireNotIncludes('old platform eyebrow', 'Kenya-based grassroots innovation platform');
 requireNotIncludes('old platform meta', 'partnership platform for health, wealth and Earth');

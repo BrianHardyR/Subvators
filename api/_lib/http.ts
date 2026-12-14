@@ -91,6 +91,7 @@ export async function pruneRateRows(client: Client): Promise<void> {
       { sql: "DELETE FROM rate_events WHERE at < ?", args: [day] },
       { sql: "DELETE FROM login_attempts WHERE at < ?", args: [day] },
       { sql: "DELETE FROM app_log WHERE at < ?", args: [keep] },
+      { sql: "DELETE FROM contact_refusals WHERE day < ?", args: [keep.slice(0, 10)] },
     ], "write");
   } catch { /* housekeeping must never break a request */ }
 }

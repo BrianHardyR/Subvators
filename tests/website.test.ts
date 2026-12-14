@@ -1,6 +1,6 @@
 // Web settings: changed in Studio with the "website" scope, checked by one set of rules, and filled into the
-// public homepage ("/") by the router function, escaped, with the defaults when nothing (or nothing usable)
-// is stored, CDN cache headers, the page's security headers and no cookies.
+// public homepage ("/") and the contact page ("/contact") by the router function, escaped, with the defaults
+// when nothing (or nothing usable) is stored, CDN cache headers, the pages' security headers and no cookies.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -8,8 +8,8 @@ import { dirname, join } from "node:path";
 import { useTestDatabase, post as send, get as fetchGet, reply, errorOf, cookieOf, signInAdmin, BASE } from "./helpers.js";
 import { db, resetForTests } from "../api/_lib/db.js";
 import { GET, HEAD } from "../api/router.js";
-import { PAGE_CACHE, FALLBACK_CACHE, PAGE_HEADERS, escapeHtml, renderHome } from "../api/_lib/website.js";
-import { checkWebSettings, homeTemplateFile, DEFAULT_CONTACT_FORM, DEFAULT_WEB_SETTINGS, MAX_FOOTER_LINKS, SECTIONS, type WebSettings } from "../shared/web-settings.js";
+import { PAGE_CACHE, FALLBACK_CACHE, PAGE_HEADERS, escapeHtml, renderHome, renderPage } from "../api/_lib/website.js";
+import { checkWebSettings, homeTemplateFile, pageTemplateFile, storedWebSettings, DEFAULT_CONTACT_FORM, DEFAULT_WEB_SETTINGS, MAX_FOOTER_LINKS, SECTIONS, type WebSettings } from "../shared/web-settings.js";
 import { formTokenTime } from "../api/_lib/auth.js";
 import { SCOPES, type Scope } from "../shared/scopes.js";
 import type { WebSettingsRefused, WebSettingsReply, WebSettingsSaved } from "../shared/api/website.js";
@@ -18,14 +18,16 @@ import type { MemberAdded } from "../shared/api/team-members.js";
 const BREAKGLASS = "vercel-breakglass-value-0077";
 useTestDatabase("web", { BREAKGLASS_PASSWORD: BREAKGLASS });
 
-// The built homepage the function fills in, as app/build.ts leaves it (here: the source page, under its own name).
+// The built pages the function fills in, as app/build.ts leaves them (here: the source pages, under their own names).
 const OUT = `sv-test-${process.pid}`;
 const source = readFileSync("app/index.html", "utf8");
+const contactSource = readFileSync("app/contact/index.html", "utf8");
 const templateFile = join(process.cwd(), homeTemplateFile(OUT));
 const previousOut = process.env.SV_OUT;
 process.env.SV_OUT = OUT;
 mkdirSync(dirname(templateFile), { recursive: true });
 writeFileSync(templateFile, source);
+writeFileSync(join(process.cwd(), pageTemplateFile(OUT, "contact")), contactSource);
 after(() => {
   rmSync(dirname(templateFile), { recursive: true, force: true });
   if (previousOut === undefined) delete process.env.SV_OUT; else process.env.SV_OUT = previousOut;
@@ -34,6 +36,7 @@ after(() => {
 let admin = "", member = "";
 const EMAIL = "web@example.org";
 const page = (method = "GET"): Promise<Response> => (method === "HEAD" ? HEAD : GET)(new Request(`${BASE}/api/router?__path=website/page`, { method }));
+const contactPage = (query = "", method = "GET"): Promise<Response> => (method === "HEAD" ? HEAD : GET)(new Request(`${BASE}/api/router?__path=website/contact${query}`, { method }));
 const save = (settings: unknown, cookie = admin): Promise<Response> => send("website/settings", { settings }, cookie);
 const settingsWith = (change: Partial<WebSettings>): WebSettings => ({ ...structuredClone(DEFAULT_WEB_SETTINGS), ...change });
 const problemsOf = (input: unknown): string[] => { const c = checkWebSettings(input); return c.ok ? [] : c.problems.map((p) => `${p.field}: ${p.message}`); };
@@ -60,11 +63,20 @@ test("setup: an admin and a member", async () => {
   assert.ok(admin && member);
 });
 
-test("the source page is exactly what the defaults make, with every section a button can go to", () => {
-  for (const name of ["header-button", "hero-buttons", "footer-actions", "contact-form"]) {
+test("the source pages are exactly what the defaults make, with every section a button can go to", () => {
+  for (const name of ["header-button", "hero-buttons", "footer-actions"]) {
     assert.ok(source.includes(`<!-- web:${name} -->`) && source.includes(`<!-- /web:${name} -->`), `marker ${name}`);
   }
+  for (const name of ["header-button", "contact-intro", "contact-details", "contact-form", "contact-footer"]) {
+    assert.ok(contactSource.includes(`<!-- web:${name} -->`) && contactSource.includes(`<!-- /web:${name} -->`), `contact page marker ${name}`);
+  }
   assert.equal(renderHome(source, DEFAULT_WEB_SETTINGS), source);
+  assert.equal(renderPage(contactSource, DEFAULT_WEB_SETTINGS), contactSource);
+  // The form is on its own page now: the homepage's footer is its short call to action again.
+  assert.ok(!source.includes("<form") && !source.includes("web:contact-form"), "no form on the homepage");
+  assert.match(source, /<a class="button button-primary nav-cta" href="\/contact\?from=header">Partner<\/a>/);
+  assert.match(source, /<a class="button button-outline" href="\/contact\?from=hero-2">Partner with us<\/a>/);
+  assert.match(source, /<a class="button button-paper" href="\/contact\?from=footer">Start a conversation<\/a>/);
   for (const s of SECTIONS) assert.ok(source.includes(` id="${s.id}"`), `section #${s.id} is on the page`);
   assert.equal(org(source).email, DEFAULT_WEB_SETTINGS.contactEmail);
   assert.deepEqual(org(source).sameAs, [DEFAULT_WEB_SETTINGS.social.instagram]);
@@ -130,6 +142,24 @@ test("the rules: https, mailto, tel and the page's sections only; real emails; s
   assert.deepEqual(ok.settings.contactForm, DEFAULT_CONTACT_FORM, "no contact form sent: the default one");
 });
 
+test("the contact page is a target; buttons saved as #contact (the old footer form) go to it", () => {
+  assert.deepEqual(problemsOf(settingsWith({ heroPrimary: { label: "Write", target: "/contact" }, footerLinks: [{ label: "Contact", url: "/contact" }] })), []);
+  for (const target of ["/nowhere", "/contact/", "/studio", "//evil.example/contact"]) {
+    const c = checkWebSettings(settingsWith({ heroPrimary: { label: "Go", target } }));
+    assert.equal(c.ok, false, target);
+  }
+  const old = { ...structuredClone(DEFAULT_WEB_SETTINGS), headerButton: { label: "Partner", target: "#contact" }, heroSecondary: { label: "Partner with us", target: "#contact" }, footerLinks: [{ label: "Write", url: "#contact" }] };
+  const read = storedWebSettings(JSON.stringify(old));
+  assert.equal(read.headerButton.target, "/contact");
+  assert.equal(read.heroSecondary.target, "/contact");
+  assert.equal(read.footerLinks[0]?.url, "/contact");
+  assert.ok(!SECTIONS.some((s) => (s.id as string) === "contact"), "the footer is no longer offered as where the form is");
+  // A link to the contact page says which button it is (?from=), so the enquiry can note it.
+  const html = renderHome(source, read);
+  assert.ok(html.includes('<a class="button button-primary nav-cta" href="/contact?from=header">Partner</a>'));
+  assert.ok(html.includes('<a class="text-link" href="/contact?from=link-1">Write</a>'));
+});
+
 test("bad settings are refused by the server with every problem by field, and nothing is stored", async () => {
   const r = await save(settingsWith({ headerButton: { label: "Go", target: "javascript:alert(1)" }, contactEmail: "nope" }));
   assert.equal(r.status, 400);
@@ -143,10 +173,7 @@ test("with nothing saved, / is the built page unchanged, cached by the CDN, with
   const r = await page();
   assert.equal(r.status, 200);
   const html = await r.text();
-  assert.equal(withoutToken(html), source);
-  // The contact form carries a token saying when this copy was made; nothing else differs.
-  const made = formTokenTime(tokenOf(html));
-  assert.ok(made !== null && Math.abs(Date.now() - made) < 60_000, "a fresh, signed token");
+  assert.equal(html, source);
   assert.match(r.headers.get("content-type") ?? "", /^text\/html/);
   assert.equal(r.headers.get("cache-control"), PAGE_CACHE);
   assert.match(PAGE_CACHE, /public/);
@@ -162,15 +189,65 @@ test("with nothing saved, / is the built page unchanged, cached by the CDN, with
   assert.equal(await head.text(), "");
 });
 
-test("vercel.json sends / to the function, ships the built page with it, and gives / the same headers", () => {
+test("with nothing saved, /contact is its built page with a fresh token, cached the same way, with the same headers and no cookies", async () => {
+  const r = await contactPage();
+  assert.equal(r.status, 200);
+  const html = await r.text();
+  assert.equal(withoutToken(html), contactSource);
+  // The contact form carries a token saying when this copy was made; nothing else differs.
+  const made = formTokenTime(tokenOf(html));
+  assert.ok(made !== null && Math.abs(Date.now() - made) < 60_000, "a fresh, signed token");
+  assert.match(r.headers.get("content-type") ?? "", /^text\/html/);
+  assert.equal(r.headers.get("cache-control"), PAGE_CACHE);
+  assert.equal(r.headers.get("set-cookie"), null);
+  for (const [k, v] of Object.entries(PAGE_HEADERS)) assert.equal(r.headers.get(k), v, k);
+  const signedIn = await GET(new Request(`${BASE}/api/router?__path=website/contact`, { headers: { cookie: admin } }));
+  assert.equal(withoutToken(await signedIn.text()), contactSource);
+  assert.equal(signedIn.headers.get("set-cookie"), null);
+  assert.equal(await (await contactPage("", "HEAD")).text(), "");
+  // Part of the website, for search engines too: its own title, description, canonical address and link preview.
+  assert.match(html, /<title>Contact Subvators Hub[^<]*<\/title>/);
+  assert.match(html, /<meta name="description" content="[^"]{40,}">/);
+  assert.ok(html.includes('<link rel="canonical" href="https://subvators.org/contact">'));
+  assert.ok(html.includes('<meta property="og:url" content="https://subvators.org/contact">'));
+  assert.match(html, /<meta name="robots" content="index, follow/);
+  assert.ok(html.includes('<link rel="stylesheet" href="../site/site.css">'), "the website's own look");
+  assert.ok(html.includes('<a href="/#field">About Us</a>'), "the website's menu, pointing back to the homepage");
+  assert.ok(readFileSync("sitemap.xml", "utf8").includes("<loc>https://subvators.org/contact</loc>"));
+});
+
+test("/contact?from= notes which button led there; /contact?sent=1 thanks without anything personal", async () => {
+  const via = (html: string): string => /<input type="hidden" name="via" value="([^"]*)">/.exec(html)?.[1] ?? "?";
+  assert.equal(via(await (await contactPage("&from=hero-2")).text()), "Partner with us");
+  assert.equal(via(await (await contactPage("&from=header")).text()), "Partner");
+  assert.equal(via(await (await contactPage("&from=footer")).text()), "Start a conversation");
+  assert.equal(via(await (await contactPage("&from=<script>")).text()), "", "anything else is ignored");
+  const thanks = await (await contactPage("&sent=1")).text();
+  assert.match(thanks, /Message sent/);
+  assert.ok(thanks.includes(DEFAULT_CONTACT_FORM.thanks));
+  assert.ok(!thanks.includes("<form"));
+  assert.ok(thanks.includes('<a class="text-link" href="/contact">Send another message</a>'));
+});
+
+test("vercel.json sends / and /contact to the function, ships the built pages with it, and gives both the same headers", () => {
   type Rule = { source: string; headers: { key: string; value: string }[] };
-  const v = JSON.parse(readFileSync("vercel.json", "utf8")) as { rewrites: { source: string; destination: string }[]; headers: Rule[]; functions: Record<string, { includeFiles?: string }> };
+  const v = JSON.parse(readFileSync("vercel.json", "utf8")) as { cleanUrls: boolean; trailingSlash: boolean; rewrites: { source: string; destination: string }[]; headers: Rule[]; functions: Record<string, { includeFiles?: string }> };
   assert.deepEqual(v.rewrites.find((r) => r.source === "/"), { source: "/", destination: "/api/router?__path=website/page" });
-  assert.equal(v.functions["api/router.ts"]?.includeFiles, homeTemplateFile("dist"));
-  const forRoot = Object.fromEntries(v.headers.filter((h) => h.source === "/" || h.source === "/(.*)").flatMap((h) => h.headers.map((x) => [x.key, x.value])));
-  assert.deepEqual(forRoot, PAGE_HEADERS);
-  // The build moves the homepage out of dist/ (a dist/index.html would be served instead of the function).
-  assert.match(readFileSync("app/build.ts", "utf8"), /rename\(resolve\(out, "index\.html"\), to\)/);
+  assert.deepEqual(v.rewrites.find((r) => r.source === "/contact"), { source: "/contact", destination: "/api/router?__path=website/contact" });
+  assert.equal(v.cleanUrls, true);
+  assert.equal(v.trailingSlash, false);
+  const shipped = v.functions["api/router.ts"]?.includeFiles ?? "";
+  assert.equal(shipped, "build/dist/{home,contact}.html");
+  for (const p of ["home", "contact"] as const) assert.ok(shipped.replace("{home,contact}", p) === pageTemplateFile("dist", p), p);
+  for (const path of ["/", "/contact"]) {
+    const forPath = Object.fromEntries(v.headers.filter((h) => h.source === path || h.source === "/(.*)").flatMap((h) => h.headers.map((x) => [x.key, x.value])));
+    assert.deepEqual(forPath, PAGE_HEADERS, path);
+  }
+  // The build moves both pages out of dist/ (a dist/index.html would be served instead of the function).
+  const build = readFileSync("app/build.ts", "utf8");
+  assert.match(build, /movePage\("home", "index\.html"/);
+  assert.match(build, /movePage\("contact", "contact\/index\.html"/);
+  assert.match(build, /rename\(resolve\(out, built\), to\)/);
 });
 
 test("saved settings are filled in, escaped, and the JSON-LD stays valid", async () => {
@@ -197,13 +274,14 @@ test("saved settings are filled in, escaped, and the JSON-LD stays valid", async
   assert.ok(html.includes("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &#39;co&#39;"));
   assert.ok(html.includes(`<a class="button button-primary" href="#ledger">Our partners</a>`));
   assert.ok(html.includes(`<a class="button button-outline" href="mailto:partners@example.org">Email us</a>`));
-  assert.ok(html.includes(`<a class="button button-paper" href="mailto:partners@example.org">Say hello</a>`));
+  assert.ok(html.includes(`<a class="button button-paper" href="/contact?from=footer">Say hello</a>`), "the footer's button goes to the contact page");
+  assert.ok(html.includes(`<a class="text-link" href="mailto:partners@example.org">partners@example.org</a>`), "with the email beside it");
   assert.ok(html.includes(`<a class="text-link" href="https://example.org/report.pdf">Annual report</a>`));
   assert.ok(html.includes(`<a class="text-link" href="tel:+254700000000">Call</a>`));
   assert.ok(html.includes(`<a class="text-link" href="https://www.tiktok.com/@subvators?a=1&amp;b=2">TikTok</a>`), "& in an address is escaped");
   // Social links in their fixed order, after the footer links; the old ones are gone.
   const footer = /<!-- web:footer-actions -->([\s\S]*?)<!-- \/web:footer-actions -->/.exec(html)?.[1] ?? "";
-  assert.deepEqual([...footer.matchAll(/>([^<]+)<\/a>/g)].map((m) => m[1]), ["Say hello", "Annual report", "Call", "Instagram", "LinkedIn", "TikTok"]);
+  assert.deepEqual([...footer.matchAll(/>([^<]+)<\/a>/g)].map((m) => m[1]), ["Say hello", "partners@example.org", "Annual report", "Call", "Instagram", "LinkedIn", "TikTok"]);
   assert.ok(!html.includes("hello@subvatorshub.org"));
   assert.ok(!html.includes(">subvators.org</a>"));
   // Everything outside the marked parts and the JSON-LD is untouched.
@@ -215,6 +293,16 @@ test("saved settings are filled in, escaped, and the JSON-LD stays valid", async
   assert.deepEqual(o.sameAs, ["https://www.instagram.com/subvators_hub3/", "https://www.linkedin.com/company/subvators/", "https://www.tiktok.com/@subvators?a=1&b=2"]);
   assert.equal(o.name, "Subvators Hub");
   assert.equal(jsonLd(html)["@graph"].length, 2);
+
+  // The contact page: the same header button, the email and profiles beside the form, every value escaped.
+  const contact = await (await contactPage()).text();
+  assert.ok(contact.includes(`<a class="button button-primary nav-cta" href="#evidence">${escapeHtml(sneaky)}</a>`));
+  assert.ok(contact.includes(`<dd><a class="text-link" href="mailto:partners@example.org">partners@example.org</a></dd>`));
+  assert.ok(contact.includes(`<a class="text-link" href="https://www.tiktok.com/@subvators?a=1&amp;b=2">TikTok</a>`));
+  assert.ok(!contact.includes("<script>alert"));
+  assert.ok(!contact.includes("hello@subvatorshub.org"));
+  const strip2 = (s: string): string => s.replace(/<!-- web:([a-z-]+) -->[\s\S]*?<!-- \/web:\1 -->/g, "");
+  assert.equal(strip2(contact), strip2(contactSource), "only the marked parts change");
 });
 
 test("no value can close the JSON-LD script, even one the rules would refuse", () => {
@@ -284,5 +372,17 @@ test("without the built page the function says so instead of serving something e
     assert.equal(r.headers.get("cache-control"), "no-store");
   } finally {
     writeFileSync(templateFile, source);
+  }
+});
+
+test("without the built contact page, /contact says so too", async () => {
+  const file = join(process.cwd(), pageTemplateFile(OUT, "contact"));
+  rmSync(file);
+  try {
+    const r = await contactPage();
+    assert.equal(r.status, 503);
+    assert.equal(r.headers.get("cache-control"), "no-store");
+  } finally {
+    writeFileSync(file, contactSource);
   }
 });

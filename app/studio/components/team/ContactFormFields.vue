@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Web settings › Contact form: whether the footer shows the form, its words, which questions it asks (and
+// Web settings › Contact form: whether the contact page (/contact) shows the form, its words, which questions it asks (and
 // which must be answered), the kinds of enquiry to choose from, and how long "Not a fit" enquiries are kept.
 // Edits the settings object it is given in place; the page checks and saves it (shared/web-settings.ts).
 import { RouterLink } from "vue-router";
@@ -26,13 +26,13 @@ const keepWords = (m: number): string => (m % 12 === 0 ? `${m / 12} year${m === 
 <template>
   <section class="panel group" aria-labelledby="ws-form">
     <h2 id="ws-form">Contact form</h2>
-    <p class="hint">A form in the website's footer. Messages arrive in Team › Enquiries; nobody is emailed. <RouterLink :to="{ name: 'guide', params: { guide: 'contact-form' } }">How this works</RouterLink></p>
+    <p class="hint">A short form on the website's own contact page (subvators.org/contact); buttons set to “The contact page” lead there. Messages arrive in Team › Enquiries; nobody is emailed. <RouterLink :to="{ name: 'guide', params: { guide: 'contact-form' } }">How this works</RouterLink></p>
     <ul class="list">
-      <SwitchRow title="Show the contact form" :sub="cf.enabled ? 'On: the footer shows the form' : 'Off: the footer shows only its email button and links'" :on="cf.enabled" @toggle="cf.enabled = !cf.enabled" />
+      <SwitchRow title="Show the contact form" :sub="cf.enabled ? 'On: the contact page shows the form, and the footer’s button goes there' : 'Off: the contact page shows the contact email and social links, and the footer’s button writes an email'" :on="cf.enabled" @toggle="cf.enabled = !cf.enabled" />
     </ul>
 
     <div class="field">
-      <label for="cf-heading">Heading</label>
+      <label for="cf-heading">Heading of the contact page</label>
       <input id="cf-heading" v-model="cf.heading" type="text" :maxlength="MAX_HEADING + 10" :aria-invalid="problem('contactForm.heading') ? 'true' : undefined">
       <p v-if="problem('contactForm.heading')" class="error">{{ problem("contactForm.heading") }}</p>
     </div>

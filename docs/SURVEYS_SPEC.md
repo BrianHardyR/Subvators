@@ -32,6 +32,7 @@ All parts share the website's colours, fonts and design rules (`DESIGN.md`).
 | Part | Address | Who uses it |
 | --- | --- | --- |
 | Website | `/` | Public. Plain HTML from `app/index.html`; its buttons, contact email and links come from Studio's Web settings (see below) |
+| Contact page | `/contact` | Public, indexed (in `sitemap.xml`). Plain HTML from `app/contact/index.html` with the website's header, look and footer; holds the contact form (see below) |
 | Form | `/s/<form-id>` | Respondents, or enumerators interviewing them |
 | Studio | `/studio` | Team: create, translate, test and publish forms; manage enumerator codes |
 | Insights | `/studio/insights/<form-id>` (part of Studio; old `/insights/<form-id>` links redirect) | Team: live progress, dashboard, analysis, models, exports |
@@ -41,20 +42,27 @@ Studio and Insights need a team login. Forms are reached by link.
 
 ### The homepage and Web settings
 
-The website's buttons (header "Partner", the two hero buttons), contact email (the footer's email
-button and the `email` in the page's JSON-LD), social links (Instagram, LinkedIn, Facebook, X,
+The website's buttons (header "Partner", the two hero buttons), contact email (shown on the contact
+page and in the footer, and the `email` in the page's JSON-LD), the words on the footer's button, social links (Instagram, LinkedIn, Facebook, X,
 YouTube, WhatsApp, TikTok: footer links and the JSON-LD `sameAs`) and up to four more footer links
 are set in Studio under Team › Website › Web settings, with the `website` scope. They are stored in
 `app_settings` under `website`; the rules for each field are in `shared/web-settings.ts`
 (`checkWebSettings`, used by the server and by Studio): `https://` addresses only, except `mailto:`,
-`tel:` and the page's own sections (`#contact` and the others listed there), real email addresses,
-and labels of at most 40 characters. The same object holds `contactForm`, the website's contact form
+`tel:`, the page's own sections (`#ledger` and the others in `SECTIONS`) and the site's own pages
+(`PAGES`: `/contact`), real email addresses, and labels of at most 40 characters. A target saved as
+`#contact` (where the form used to be, in the footer) is read and saved as `/contact`
+(`currentTarget`); the defaults send the header button and "Partner with us" there. A button or
+link that goes to `/contact` is written as `/contact?from=<slot>` (`header`, `hero-1`, `hero-2`,
+`footer`, `link-1`...`link-4`) so the enquiry notes which button led to the form. The same object holds `contactForm`, the website's contact form
 (see below); saving web settings without it keeps the stored one.
 
-`/` is not a file. `app/build.ts` moves the page Vite built from `dist/index.html` to
-`build/<out>/home.html` (a `dist/index.html` would be served for `/` as a file, before any rewrite),
-`vercel.json` rewrites `/` to `/api/router?__path=website/page`, and its `functions` entry ships the
-page with the router function (`includeFiles: build/dist/home.html`). Vercel runs the build command
+`/` and `/contact` are not files. `app/build.ts` moves the pages Vite built from `dist/index.html`
+and `dist/contact/index.html` to `build/<out>/home.html` and `contact.html` (a file in `dist/` would
+be served as it is, before any rewrite), `vercel.json` rewrites `/` to
+`/api/router?__path=website/page` and `/contact` to `/api/router?__path=website/contact`, and its
+`functions` entry ships both pages with the router function
+(`includeFiles: build/dist/{home,contact}.html`). With `cleanUrls` and `trailingSlash: false`,
+`/contact` is the one address (`/contact/` and `/contact.html` redirect to it). Vercel runs the build command
 (the static build) before it bundles the functions, so the file exists when `includeFiles` is read.
 The function fills the settings into the parts of the page marked `<!-- web:NAME -->` ...
 `<!-- /web:NAME -->` (every value escaped; the JSON-LD rewritten with `<` escaped) and answers with
@@ -63,22 +71,31 @@ one copy for everyone and a change shows within about 5 minutes, without a redep
 cookies and sets none. The marked parts of `app/index.html` are exactly what the default settings
 make, so if the settings can't be read the page is served as built (cached for a minute), and it
 works without JavaScript either way. The function sends the same security headers as `vercel.json`
-gives `/` (a test keeps them equal). The local dev server does the same: files first, then the
+gives `/` and `/contact` (each has its own header block, since Vercel matches headers on the address
+asked for; a test keeps them equal). The local dev server does the same: files first, then the
 rewrites, a rewrite to `/api/...` running the function.
 
 ### The contact form and Enquiries
 
-The footer's `#contact` holds the website's own contact form (no third party: the page's CSP
-stays `'self'`). Studio sets it under Web settings › Contact form (`contactForm`, checked by
+The contact page, `/contact`, holds the website's own contact form (no third party: the page's
+CSP stays `'self'`). It used to sit in the homepage's footer, which made the page long; the footer
+is a short call to action again (heading, paragraph, the "Start a conversation" button to
+`/contact?from=footer`, the contact email, footer and social links). The page is short too: name |
+organisation and email | phone two to a row on wider screens (one column on phones), the kind of
+enquiry as a select, a 4-line message box that grows with the text where the browser supports
+`field-sizing`, and the consent box beside the send button, with visible labels and 44px targets.
+The heading and intro beside it are the form's `heading` and `intro`; the contact email and social
+links sit under them. With the form switched off, the page shows the email and social links
+instead (and the footer's button writes an email), so links to `/contact` never break. Studio sets it under Web settings › Contact form (`contactForm`, checked by
 `checkContactForm` in `shared/web-settings.ts`): on or off, heading, intro, which of name,
 organisation, email, phone, kind of enquiry and message show and which are required (name and
 email always), their labels, up to 8 kinds (each keeps a fixed id, so renaming one keeps earlier
 enquiries under it), the consent sentence, the send button, the thank-you text, and how long
-"Not a fit" enquiries are kept (3 to 36 months, default 12). The form is filled into the page's
+"Not a fit" enquiries are kept (3 to 36 months, default 12). The form is filled into the contact page's
 `<!-- web:contact-form -->` part like the other settings, so it works without JavaScript: it
-posts to `POST /api/public/contact`, which answers `303` to `/?sent=1#contact` (the thank-you
-text in place of the form), or shows the page again with the values kept and each problem by its
-question. With JavaScript (`app/site/contact.ts`) the same request is sent as JSON and the result
+posts to `POST /api/public/contact`, which answers `303` to `/contact?sent=1` (the thank-you
+text in place of the form, nothing personal on it), or shows the contact page again (not cached)
+with the values kept and each problem by its question. With JavaScript (`app/site/contact.ts`) the same request is sent as JSON and the result
 shows in place; the rules and messages are shared (`shared/enquiries.ts`, `checkEnquiry`).
 
 Spam protection, all on our side:
@@ -90,10 +107,18 @@ Spam protection, all on our side:
 - per address (`clientKey`, IPv6 by /64): 30 tries and 5 sent messages an hour; at most 200 enquiries
   a day in all;
 - length limits per field (message 5,000 characters), at most 3 web addresses, and a same-origin
-  `Origin` check.
+  `Origin` check (the router's `crossSite`); a post must also name this site in its `Origin`, or in
+  its `Referer` when a browser leaves `Origin` out (browsers send one with every form post; simple
+  scripts often send neither). A post without the hidden token field is refused like a bad token.
 
-Each enquiry keeps where it came from: the page, the button that led to the form (`via`), the
-same-site referrer and `utm_*` values from the page address. Nobody is emailed: new enquiries show
+Each message turned away as a likely bot (trap filled, sent too quickly, bad or missing token, not
+from the website, over a per-connection limit) is counted per day and reason in `contact_refusals`
+(counts only, nothing about the sender); the Enquiries dashboard shows the last 30 days.
+
+Each enquiry keeps where it came from: the page (`/contact`), the button that led to the form
+(`via`: the words of the button the address's `?from=` names, filled in by the server), the site the
+visit began from and `utm_*` values from the address (the website's script keeps the first page of
+the visit's for that tab, so they survive the move from the homepage to `/contact`). Nobody is emailed: new enquiries show
 in Studio only (Home card, the Enquiries list, live updates).
 
 **Enquiries in Studio** (Team › Website › Enquiries): a list filtered by stage (New, Contacted, In
@@ -101,7 +126,7 @@ conversation, Won, Not a fit), kind, owner and name, with an unread dot; each en
 Reply by email, Call, the details and source, stage, owner (members with `enquiries`), a follow-up
 date, notes and a history of changes; and a dashboard (totals, conversion, average time to first
 reply, overdue follow-ups, charts by stage, kind, source and month, using the Insights chart
-views). Moving an enquiry to Contacted or In conversation the first time sets its
+views, and how many messages were turned away as spam in the last 30 days, by reason). Moving an enquiry to Contacted or In conversation the first time sets its
 `first_reply_at`. Routes, each checking its scope: `GET /api/enquiries` (list), `/api/enquiries/get`
 (marks it read), `/api/enquiries/dashboard` (`enquiries`); `POST /api/enquiries/update`,
 `/api/enquiries/delete` and `GET /api/enquiries/export` (CSV, cells that start like a formula are
@@ -111,9 +136,9 @@ made safe) (`enquiries.manage`).
 
 | Folder | What is in it |
 | --- | --- |
-| `api/` | The two Vercel Functions (`router.ts`, `search.ts`); route handlers in `api/_routes/`, shared server code in `api/_lib/`. `router.ts` also serves the homepage `/` (`api/_routes/website/page.ts`). |
+| `api/` | The two Vercel Functions (`router.ts`, `search.ts`); route handlers in `api/_routes/`, shared server code in `api/_lib/`. `router.ts` also serves the homepage `/` (`api/_routes/website/page.ts`) and the contact page `/contact` (`api/_routes/website/contact.ts`). |
 | `shared/` | Types used by both the API and the pages: the form format (`form.ts`) and each route's reply (`api/*.ts`). |
-| `app/` | The pages Vite builds and `build.ts`, which builds the site into `dist/`. `app/studio/` is Studio (pages in `pages/<area>/`, the editor in `editor/`, the Insights dashboard's engine, statistics and chart parts in `insights/`, one how-to guide per file in `help/`); `app/lib/` is code every page shares (requests, queries, live updates, modals, tours, the share sheet); `app/styles/base.css` is the shared look. The public website is `app/index.html` (plain HTML, so it reads without scripts) with `app/site/site.ts` (and `contact.ts`, the contact form) and `site.css`. |
+| `app/` | The pages Vite builds and `build.ts`, which builds the site into `dist/`. `app/studio/` is Studio (pages in `pages/<area>/`, the editor in `editor/`, the Insights dashboard's engine, statistics and chart parts in `insights/`, one how-to guide per file in `help/`); `app/lib/` is code every page shares (requests, queries, live updates, modals, tours, the share sheet); `app/styles/base.css` is the shared look. The public website is `app/index.html` and `app/contact/index.html` (plain HTML, so they read without scripts) with `app/site/site.ts`, `contact.ts` (the contact form, loaded by the contact page only) and `site.css`. |
 | `images/`, `shared/photos.ts` | The media library (originals, never deployed) and the list of photos the site uses: the build makes each into WebP at 480, 960 and 1440 px at `/img/<id>-s.webp`, `-m`, `-l`, plus PNG logos, app icons and the link-preview image `/img/og.jpg`. `robots.txt`, `sitemap.xml`, `404.html`, `favicon.ico` and `apple-touch-icon.png` are copied as they are. Studio, `/s` and `/api` send `X-Robots-Tag: noindex`; only the website is indexed. |
 | `app/s/` | The phone form (`/s/<form-id>`): its screens, the outbox that keeps interviews on the phone (`outbox.ts`), and its service worker (`sw.ts`, given its file list by `build.ts`). Its rules for one interview (what shows, what is sent) are in `shared/phone.ts`. |
 | `tools/` | Checks for the public website against `DESIGN.md` and `docs/WEBSITE_CONTENT.md` (`npm run verify`). |
@@ -654,6 +679,7 @@ Tables:
 | `app_settings` | Organisation-wide settings as JSON by key: `privacy` (the notice and retention period), `retention-run` (when deletion last ran and how many answers and "Not a fit" enquiries it removed) and `website` (Web settings, see section 2) |
 | `enquiries` | Messages from the website's contact form (migration 17): name, organisation, email, phone, kind, message, consent time, where it came from (page, `via`, referrer, `utm_*`), stage and when it was set, owner, follow-up date, first reply and read times |
 | `enquiry_notes` | Notes and recorded changes per enquiry (`kind` note or event), with who and when |
+| `contact_refusals` | How many contact form messages were turned away as likely spam, per day and reason (migration 18); counts only, kept 180 days |
 | `app_changes` | A counter per area that database triggers raise on every change: `responses:<form>`, `forms`, `enumerators`, `links:<form>`, `team`, `settings`, `themes:<form>`, `enquiries` |
 
 **Live updates:** `GET /api/changes` (anyone signed in: they are only numbers) returns every area's counter. Pages ask for it

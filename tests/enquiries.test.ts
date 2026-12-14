@@ -1,5 +1,6 @@
-// The website's contact form and the enquiries it brings into Studio: sending with and without JavaScript,
-// spam protection (trap field, token age, rate limits, links), the form following its settings, the
+// The website's contact form (on the contact page, /contact) and the enquiries it brings into Studio: sending
+// with and without JavaScript, spam protection (trap field, token age, origin, rate limits, links, and the
+// daily spam count), the form following its settings, the
 // enquiries routes and their scopes, stages and first reply, notes, owner, delete, CSV, retention, backup,
 // and enquiries staying out of search and Insights.
 import { test, after } from "node:test";
@@ -12,9 +13,9 @@ import { GET, POST } from "../api/router.js";
 import { GET as search } from "../api/search.js";
 import { formToken } from "../api/_lib/auth.js";
 import { applyRetention } from "../api/_lib/privacy.js";
-import { renderHome } from "../api/_lib/website.js";
-import { SENDS_PER_DAY, SENDS_PER_HOUR } from "../api/_routes/public/contact.js";
-import { DEFAULT_CONTACT_FORM, DEFAULT_WEB_SETTINGS, homeTemplateFile, type ContactFormSettings, type WebSettings } from "../shared/web-settings.js";
+import { renderHome, renderPage } from "../api/_lib/website.js";
+import { SENDS_PER_DAY, SENDS_PER_HOUR, TRIES_PER_HOUR } from "../api/_routes/public/contact.js";
+import { DEFAULT_CONTACT_FORM, DEFAULT_WEB_SETTINGS, homeTemplateFile, pageTemplateFile, type ContactFormSettings, type WebSettings } from "../shared/web-settings.js";
 import { checkEnquiry } from "../shared/enquiries.js";
 import type { Scope } from "../shared/scopes.js";
 import type { MemberAdded } from "../shared/api/team-members.js";
@@ -25,14 +26,17 @@ import type { ContactRefused, EnquiriesDashboard, EnquiriesList, EnquiryReply, E
 const BREAKGLASS = "vercel-breakglass-value-0417";
 useTestDatabase("enquiries", { BREAKGLASS_PASSWORD: BREAKGLASS, SEARCH_FAKE: "1" });
 
-// The built homepage, as app/build.ts leaves it (here: the source page), for the refused-post page.
+// The built pages, as app/build.ts leaves them (here: the source pages): the contact page holds the form and
+// answers a refused post; the homepage's buttons lead to it.
 const OUT = `sv-enq-${process.pid}`;
-const source = readFileSync("app/index.html", "utf8");
-const templateFile = join(process.cwd(), homeTemplateFile(OUT));
+const home = readFileSync("app/index.html", "utf8");
+const source = readFileSync("app/contact/index.html", "utf8");
+const templateFile = join(process.cwd(), pageTemplateFile(OUT, "contact"));
 const previousOut = process.env.SV_OUT;
 process.env.SV_OUT = OUT;
 mkdirSync(dirname(templateFile), { recursive: true });
 writeFileSync(templateFile, source);
+writeFileSync(join(process.cwd(), homeTemplateFile(OUT)), home);
 after(() => {
   rmSync(dirname(templateFile), { recursive: true, force: true });
   if (previousOut === undefined) delete process.env.SV_OUT; else process.env.SV_OUT = previousOut;
@@ -51,10 +55,13 @@ const good = (extra: Record<string, string> = {}): Record<string, string> => ({
 /** The website's script: a form post asking for JSON. */
 const sendJson = (fields: Record<string, string>, headers: Record<string, string> = {}): Promise<Response> =>
   POST(new Request(`${BASE}/api/public/contact`, { method: "POST", body: new URLSearchParams(fields), headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded", "x-forwarded-for": nextIp(), origin: BASE, ...headers } }));
-/** A browser without JavaScript: a plain form post. */
+/** A browser without JavaScript: a plain form post to "/contact" (rewritten to the contact page's route). */
 const sendForm = (fields: Record<string, string>, headers: Record<string, string> = {}): Promise<Response> =>
-  POST(new Request(`${BASE}/api/public/contact`, { method: "POST", body: new URLSearchParams(fields), headers: { "content-type": "application/x-www-form-urlencoded", "x-forwarded-for": nextIp(), origin: BASE, ...headers } }));
-const homepage = async (query = ""): Promise<string> => (await GET(new Request(`${BASE}/api/router?__path=website/page${query}`))).text();
+  POST(new Request(`${BASE}/api/router?__path=website/contact`, { method: "POST", body: new URLSearchParams(fields), headers: { "content-type": "application/x-www-form-urlencoded", "x-forwarded-for": nextIp(), origin: BASE, ...headers } }));
+/** The contact page, as the function serves "/contact" (query: more of the address, starting with "&"). */
+const contactPage = async (query = ""): Promise<string> => (await GET(new Request(`${BASE}/api/router?__path=website/contact${query}`))).text();
+const homepage = async (): Promise<string> => (await GET(new Request(`${BASE}/api/router?__path=website/page`))).text();
+const spamCount = async (reason: string): Promise<number> => count("SELECT COALESCE(SUM(n), 0) AS n FROM contact_refusals WHERE reason = ?", [reason]);
 const count = async (sql: string, args: string[] = []): Promise<number> => Number((await one<{ n: number }>(await db(), sql, args))?.n ?? 0);
 const saveForm = async (change: Partial<ContactFormSettings>): Promise<void> => {
   const settings: WebSettings = { ...structuredClone(DEFAULT_WEB_SETTINGS), contactForm: { ...structuredClone(DEFAULT_CONTACT_FORM), ...change } };
@@ -76,12 +83,20 @@ test("setup: an admin and a member", async () => {
   assert.ok(admin && member);
 });
 
-test("the homepage shows the form by default, with a fresh token and a trap field", async () => {
-  const html = await homepage();
-  assert.match(html, /<form class="contact-form" method="post" action="\/api\/public\/contact"/);
+test("the contact page shows the form by default, with a fresh token and a trap field; the homepage leads there", async () => {
+  const html = await contactPage();
+  assert.match(html, /<form class="contact-form" method="post" action="\/contact"/);
   assert.match(html, /<input type="hidden" name="t" value="[0-9a-z]+\.[\w-]{22}">/);
   assert.match(html, /<input id="cf-website" name="website" type="text" tabindex="-1" autocomplete="off">/);
   for (const t of DEFAULT_CONTACT_FORM.types) assert.ok(html.includes(`<option value="${t.id}">${t.label}</option>`));
+  assert.ok(html.includes('<input type="hidden" name="page" value="/contact">'));
+  // Two questions to a row on wider screens; the kind and the message take the whole row; a short message box.
+  assert.match(html, /<div class="contact-field is-wide">\s*<label for="cf-type">/);
+  assert.match(html, /<textarea id="cf-message" name="message" rows="4"/);
+  for (const label of ["Your name", "Organisation", "Email", "Phone", "What is it about?", "Message"]) assert.match(html, new RegExp(`<label for="cf-[a-z]+">${label.replace("?", "\\?")}`), `visible label ${label}`);
+  const front = await homepage();
+  assert.ok(!front.includes("<form"), "no form on the homepage");
+  assert.ok(front.includes('href="/contact?from=hero-2"') && front.includes('href="/contact?from=header"') && front.includes('href="/contact?from=footer"'));
   // The website's script can ask for a token of its own.
   const t = await reply<{ token: string }>(await get("public/contact"));
   assert.match(t.token, /^[0-9a-z]+\./);
@@ -105,20 +120,25 @@ test("sending from the website's script: stored with where it came from, answere
 });
 
 test("sending without JavaScript: a redirect to the thank-you, which the page shows (with nothing personal in it)", async () => {
-  const r = await sendForm(good({ name: "Brian Kiptoo", email: "brian@example.org" }), { referer: `${BASE}/?utm_source=poster&utm_campaign=kakuma` });
+  // As the page sends it: page "/contact" and the button that led there (filled from ?from= by the server).
+  const r = await sendForm(good({ name: "Brian Kiptoo", email: "brian@example.org", page: "/contact", via: "Partner with us" }), { referer: `${BASE}/contact?from=hero-2&utm_source=poster&utm_campaign=kakuma` });
   assert.equal(r.status, 303);
-  assert.equal(r.headers.get("location"), "/?sent=1#contact");
+  assert.equal(r.headers.get("location"), "/contact?sent=1");
   const row = await one<Record<string, string>>(await db(), "SELECT * FROM enquiries WHERE name = 'Brian Kiptoo'");
   assert.equal(row?.utm_source, "poster", "the campaign is read from the page it was sent from");
-  assert.equal(row?.source, "/");
-  const thanks = await homepage("&sent=1");
+  assert.equal(row?.source, "/contact");
+  assert.equal(row?.via, "Partner with us");
+  // Without the hidden page field, the Referer says which page it was.
+  assert.equal((await sendForm(good({ name: "Referer Only" }), { referer: `${BASE}/contact` })).status, 303);
+  assert.equal((await one<{ source: string }>(await db(), "SELECT source FROM enquiries WHERE name = 'Referer Only'"))?.source, "/contact");
+  const thanks = await contactPage("&sent=1");
   assert.match(thanks, /Message sent/);
   assert.ok(thanks.includes(DEFAULT_CONTACT_FORM.thanks));
   assert.ok(!thanks.includes("<form class=\"contact-form\""));
   assert.ok(!thanks.includes("Brian"));
 });
 
-test("a refused post without JavaScript gets the page again, uncached, with what was typed and what is wrong", async () => {
+test("a refused post without JavaScript gets the contact page again, uncached, with what was typed and what is wrong", async () => {
   const r = await sendForm(good({ name: "Chao <b>Li</b>", email: "not-an-email" }));
   assert.equal(r.status, 400);
   assert.equal(r.headers.get("cache-control"), "no-store");
@@ -127,17 +147,34 @@ test("a refused post without JavaScript gets the page again, uncached, with what
   assert.match(html, /<p class="contact-error" id="cf-email-error">Enter an email address/);
   assert.ok(html.includes('value="Chao &lt;b&gt;Li&lt;/b&gt;"'), "what was typed is escaped");
   assert.match(html, /<input type="hidden" name="t" value="[0-9a-z]+\./, "a new token, so sending again works");
+  assert.ok(html.includes('<link rel="canonical" href="https://subvators.org/contact">'), "it is the contact page");
+  for (const [k, v] of Object.entries({ "content-security-policy": "default-src 'self'", "x-frame-options": "DENY" })) assert.match(r.headers.get(k) ?? "", new RegExp(v), k);
+  assert.equal(r.headers.get("set-cookie"), null);
   assert.equal(await count("SELECT COUNT(*) AS n FROM enquiries WHERE name LIKE 'Chao%'"), 0);
 });
 
-test("the trap field: answered as sent, nothing stored", async () => {
+test("the trap field: answered as sent, nothing stored, counted as spam", async () => {
   const before = await count("SELECT COUNT(*) AS n FROM enquiries");
+  const trapped = await spamCount("trap");
   const r = await sendJson(good({ name: "Spam Bot", website: "https://spam.example" }));
   assert.equal(r.status, 200);
   assert.deepEqual(await r.json(), { ok: true });
   const f = await sendForm(good({ name: "Spam Bot", website: "x" }));
   assert.equal(f.status, 303);
   assert.equal(await count("SELECT COUNT(*) AS n FROM enquiries"), before);
+  assert.equal(await spamCount("trap"), trapped + 2);
+});
+
+test("a post that doesn't say it came from the website (no Origin, no Referer of this host) is refused and counted", async () => {
+  const before = await count("SELECT COUNT(*) AS n FROM enquiries"), counted = await spamCount("origin");
+  const bare = await POST(new Request(`${BASE}/api/public/contact`, { method: "POST", body: new URLSearchParams(good({ name: "No Origin" })), headers: { "content-type": "application/x-www-form-urlencoded", "x-forwarded-for": nextIp() } }));
+  assert.equal(bare.status, 403);
+  assert.match(await bare.text(), /from the contact page/);
+  assert.equal((await sendJson(good({ name: "No Origin" }), { origin: "", referer: "https://elsewhere.example/contact" })).status, 403);
+  assert.equal(await count("SELECT COUNT(*) AS n FROM enquiries"), before);
+  assert.equal(await spamCount("origin"), counted + 2);
+  // A browser that leaves Origin out but sends the page it was on is fine.
+  assert.equal((await sendJson(good({ name: "Referer Ok" }), { origin: "", referer: `${BASE}/contact` })).status, 200);
 });
 
 test("a post from another site's page is refused, nothing stored", async () => {
@@ -148,16 +185,21 @@ test("a post from another site's page is refused, nothing stored", async () => {
   assert.equal(await count("SELECT COUNT(*) AS n FROM enquiries"), before);
 });
 
-test("the token: too quick, too old, forged or missing is refused", async () => {
+test("the token: too quick, too old, forged or missing is refused, and counted as spam", async () => {
+  const fast = await spamCount("too-fast"), bad = await spamCount("token");
   const quick = await sendJson(good({ t: token(500) }));
   assert.equal(quick.status, 400);
   assert.match(await errorOf(quick), /very quick/);
+  const { t: _t, ...noToken } = good({ name: "Old Page" });
+  assert.equal((await sendJson(noToken)).status, 400, "the hidden token field left out");
   for (const t of [token(4 * 86_400_000), "", "abc.def", token().replace(/.$/, (ch) => (ch === "A" ? "B" : "A")), formToken(Date.now() + 3_600_000)]) {
     const r = await sendJson(good({ name: "Old Page", t }));
     assert.equal(r.status, 400, `token ${t}`);
     assert.equal((await reply<ContactRefused>(r)).token, true);
   }
   assert.equal(await count("SELECT COUNT(*) AS n FROM enquiries WHERE name = 'Old Page'"), 0);
+  assert.equal(await spamCount("too-fast"), fast + 1);
+  assert.equal(await spamCount("token"), bad + 6);
 });
 
 test("the questions follow the form's settings: shown, required, kinds, consent, lengths and links", async () => {
@@ -187,7 +229,7 @@ test("the questions follow the form's settings: shown, required, kinds, consent,
   assert.deepEqual((await reply<ContactRefused>(refused)).problems?.map((p) => p.field), ["organisation"]);
   assert.equal((await sendJson(good({ name: "Dee Phone", phone: "+254 799 999 999" }))).status, 200);
   assert.equal((await one<{ phone: string }>(await db(), "SELECT phone FROM enquiries WHERE name = 'Dee Phone'"))?.phone, "", "a hidden question isn't stored");
-  const html = await homepage();
+  const html = await contactPage();
   assert.ok(!html.includes('id="cf-phone"'), "a hidden question isn't on the page");
   assert.match(html, /<input id="cf-organisation" name="organisation" type="text" autocomplete="organization" maxlength="150" required>/);
   await saveForm({});
@@ -197,7 +239,7 @@ test("renaming a kind keeps its id, so enquiries already sent keep their kind un
   await saveForm({ types: DEFAULT_CONTACT_FORM.types.map((t) => (t.id === "partner" ? { id: "partner", label: "Partnership" } : t)) });
   const l = await list();
   assert.ok(l.enquiries.filter((e) => e.typeId === "partner").every((e) => e.typeLabel === "Partnership"));
-  assert.match(await homepage(), /<option value="partner">Partnership<\/option>/);
+  assert.match(await contactPage(), /<option value="partner">Partnership<\/option>/);
   // A kind removed from the form still shows on enquiries that carry it, and can still be filtered by.
   await saveForm({ types: DEFAULT_CONTACT_FORM.types.filter((t) => t.id !== "partner") });
   const after = await list("?type=partner");
@@ -211,7 +253,7 @@ test("configured words are escaped on the page", async () => {
   const cf: ContactFormSettings = { ...structuredClone(DEFAULT_CONTACT_FORM), heading: sneaky, intro: sneaky, consent: sneaky, thanks: sneaky, submitLabel: "<b>Go</b>",
     fields: { ...DEFAULT_CONTACT_FORM.fields, name: { label: sneaky.slice(0, 40), shown: true, required: true } }, types: [{ id: "x", label: "<script>" }] };
   await saveForm(cf);
-  const html = await homepage();
+  const html = await contactPage();
   assert.ok(!html.includes("<img src=x"));
   assert.ok(!html.includes("<script>\""));
   assert.ok(html.includes("&lt;img src=x onerror=&quot;alert(1)&quot;&gt; &amp; &#39;co&#39;"));
@@ -223,22 +265,30 @@ test("configured words are escaped on the page", async () => {
   await saveForm({});
 });
 
-test("a form switched off isn't on the page, and refuses messages", async () => {
+test("a form switched off isn't on the page, which shows the email and social links instead, and refuses messages", async () => {
   await saveForm({ enabled: false });
-  const html = await homepage();
+  const html = await contactPage();
   assert.ok(!html.includes('class="contact-form"'));
-  assert.match(html, /<!-- web:contact-form -->\s*<!-- \/web:contact-form -->/);
-  assert.match(html, /Start a conversation/, "the footer keeps its buttons and links");
+  assert.match(html, /<div class="contact contact-closed" data-contact>/);
+  assert.ok(html.includes('<a class="button button-primary" href="mailto:hello@subvatorshub.org">Start a conversation</a>'), "the page still leads somewhere");
+  assert.ok(html.includes('<a class="text-link" href="https://www.instagram.com/subvators_hub3/">Instagram</a>'));
+  assert.match(html, /<h1 class="contact-heading" id="contact-title">Contact Subvators Hub<\/h1>/);
+  // The homepage's footer button writes an email again; buttons set to the contact page still work.
+  const front = await homepage();
+  assert.ok(front.includes('<a class="button button-paper" href="mailto:hello@subvatorshub.org">Start a conversation</a>'));
+  assert.ok(front.includes('href="/contact?from=header"'));
   const r = await sendJson(good({ name: "Too Late" }));
   assert.equal(r.status, 403);
   assert.match(await errorOf(r), /closed/);
   const f = await sendForm(good({ name: "Too Late" }));
   assert.equal(f.status, 403);
-  assert.match(await f.text(), /Message not sent/);
+  const page = await f.text();
+  assert.match(page, /<p class="contact-status" role="alert">The contact form is closed/);
   assert.equal(await count("SELECT COUNT(*) AS n FROM enquiries WHERE name = 'Too Late'"), 0);
   await saveForm({});
   // The defaults: on.
-  assert.equal(renderHome(source, DEFAULT_WEB_SETTINGS), source);
+  assert.equal(renderPage(source, DEFAULT_WEB_SETTINGS), source);
+  assert.equal(renderHome(home, DEFAULT_WEB_SETTINGS), home);
 });
 
 test("rate limits: per connection (an IPv6 /64 counts as one) and for everyone in a day", async () => {
@@ -258,6 +308,24 @@ test("rate limits: per connection (an IPv6 /64 counts as one) and for everyone i
   assert.equal(full.status, 429);
   assert.match(await errorOf(full), /a lot of messages today/);
   await c.execute("DELETE FROM enquiries WHERE name = 'Bulk'");
+});
+
+test("tries per connection are limited too (any outcome), and refusals by the limits are counted as spam", async () => {
+  const rated = await spamCount("rate");
+  const one = { "x-forwarded-for": "203.0.113.77" };
+  for (let i = 0; i < TRIES_PER_HOUR; i++) await sendJson(good({ name: "", t: token() }), one);
+  const over = await sendJson(good({ name: "Too Many Tries" }), one);
+  assert.equal(over.status, 429);
+  assert.match(await errorOf(over), /Too many tries/);
+  assert.ok((await spamCount("rate")) > rated);
+  // The dashboard shows the last 30 days' count, by reason; nothing about who sent them.
+  const d = await reply<EnquiriesDashboard>(await get("enquiries/dashboard", admin));
+  assert.equal(d.spam.days, 30);
+  assert.ok(d.spam.total >= 1);
+  assert.deepEqual(d.spam.byReason.map((x) => x.key), ["trap", "too-fast", "token", "origin", "rate"]);
+  assert.equal(d.spam.total, d.spam.byReason.reduce((a, b) => a + b.value, 0));
+  const cols = (await (await db()).execute("SELECT * FROM contact_refusals LIMIT 1")).columns;
+  assert.deepEqual([...cols].sort(), ["day", "n", "reason"], "counts only");
 });
 
 test("every enquiries route needs its scope; working on them needs enquiries.manage", async () => {

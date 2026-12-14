@@ -1,9 +1,10 @@
 // Builds the site into dist/, which Vercel serves: Vite builds the pages in app/ (the public website, Studio,
 // the phone form), the website's photos are made into web sizes (shared/photos.ts), and the fonts, icons,
 // robots.txt, sitemap and 404 page are copied as they are.
-// The homepage is the one page not left in dist/: it is moved to build/<out>/home.html, where the function that
-// serves "/" fills in the web settings (api/_lib/website.ts). A dist/index.html would be served for "/" as a
-// file, and the function would never run.
+// The homepage and the contact page are not left in dist/: they are moved to build/<out>/home.html and
+// contact.html, where the function that serves "/" and "/contact" fills in the web settings
+// (api/_lib/website.ts). A dist/index.html (or dist/contact/index.html) would be served as a file, and the
+// function would never run.
 // Runs as part of `npm run vercel-build`; lives in app/ because .vercelignore leaves scripts/ out of deploys.
 import { cp, rm, mkdir, readdir, readFile, rename } from "node:fs/promises";
 import { createHash } from "node:crypto";
@@ -12,7 +13,7 @@ import { dirname, resolve } from "node:path";
 import { build } from "vite";
 import sharp from "sharp";
 import { ICON_WIDTHS, LOGO_WIDTHS, PHOTOS, WIDTHS } from "../shared/photos.js";
-import { homeTemplateFile } from "../shared/web-settings.js";
+import { pageTemplateFile, type SitePage } from "../shared/web-settings.js";
 import { appRoot, pages } from "./pages.js";
 
 const site = resolve(appRoot, "..");
@@ -30,17 +31,19 @@ await webImages();
 const names = Object.keys(pages);
 await build({ configFile: resolve(site, "vite.config.ts"), logLevel: "warn" });
 if ("s" in pages) await phoneWorker();
-await moveHomepage();
+await movePage("home", "index.html", ["header-button", "hero-buttons", "footer-actions"]);
+await movePage("contact", "contact/index.html", ["header-button", "contact-intro", "contact-details", "contact-form", "contact-footer"]);
+await rm(resolve(out, "contact"), { recursive: true, force: true });
 console.log(`Built dist/: ${(await readdir(out)).length} entries; pages: ${names.join(", ")}.`);
 
-// The built homepage goes to build/<out>/home.html (vercel.json ships it with api/router.ts).
-async function moveHomepage(): Promise<void> {
-  const to = resolve(site, homeTemplateFile(out));
+// A built page the function fills in goes to build/<out>/<page>.html (vercel.json ships them with api/router.ts).
+async function movePage(page: SitePage, built: string, markers: string[]): Promise<void> {
+  const to = resolve(site, pageTemplateFile(out, page));
   await mkdir(dirname(to), { recursive: true });
-  await rename(resolve(out, "index.html"), to);
+  await rename(resolve(out, built), to);
   const html = await readFile(to, "utf8");
-  for (const name of ["header-button", "hero-buttons", "footer-actions"]) {
-    if (!html.includes(`<!-- web:${name} -->`) || !html.includes(`<!-- /web:${name} -->`)) throw new Error(`The built homepage lost its <!-- web:${name} --> markers, so web settings can't be filled in.`);
+  for (const name of markers) {
+    if (!html.includes(`<!-- web:${name} -->`) || !html.includes(`<!-- /web:${name} -->`)) throw new Error(`The built ${page} page lost its <!-- web:${name} --> markers, so web settings can't be filled in.`);
   }
 }
 

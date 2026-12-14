@@ -1,12 +1,13 @@
-// The public website's settings: its buttons, contact email, social links and footer links. Changed in
-// Studio under Team › Website › Web settings (the "website" scope), stored in app_settings under "website",
-// and filled into the homepage by the function that serves "/" (api/_lib/website.ts).
+// The public website's settings: its buttons, contact email, social links, footer links and contact form.
+// Changed in Studio under Team › Website › Web settings (the "website" scope), stored in app_settings under
+// "website", and filled into the homepage and the contact page by the function that serves "/" and
+// "/contact" (api/_lib/website.ts).
 //
 // DEFAULT_WEB_SETTINGS is exactly what app/index.html says, so the page reads the same before anything is
 // saved and whenever the settings can't be read (a test checks the two match). checkWebSettings is the one
 // set of rules: the server refuses what it refuses, and Studio shows the same messages beside each field.
 
-/** A button: its words and where it goes (#section, https:// address, mailto: or tel:). */
+/** A button: its words and where it goes (#section, a page of the site such as /contact, https:// address, mailto: or tel:). */
 export type WebButton = { label: string; target: string };
 /** A footer link: its words and where it goes (same kinds of address as a button). */
 export type WebLink = { label: string; url: string };
@@ -30,8 +31,22 @@ export const SECTIONS = [
   { id: "evidence", label: "Evidence" },
   { id: "founder", label: "Founder" },
   { id: "advisory", label: "Advisory" },
-  { id: "contact", label: "Contact (the footer)" },
 ] as const;
+
+export const CONTACT_PAGE = "/contact";
+/**
+ * The website's other pages a button can go to. /contact (app/contact/index.html) holds the contact form,
+ * or the contact email and social links when the form is off, so a link to it never breaks.
+ */
+export const PAGES = [
+  { path: CONTACT_PAGE, label: "The contact page" },
+] as const;
+
+/**
+ * Where a stored target goes now. The contact form used to sit in the homepage's footer (#contact); it has
+ * its own page, so buttons and links saved as "#contact" go to /contact (read and saved that way).
+ */
+export const currentTarget = (v: string): string => (v === "#contact" ? CONTACT_PAGE : v);
 
 export type WebSettings = {
   /** The button at the right of the header ("Partner"). */
@@ -39,15 +54,15 @@ export type WebSettings = {
   /** The first page's two buttons. */
   heroPrimary: WebButton;
   heroSecondary: WebButton;
-  /** Where "Start a conversation" sends email, and the email in the page's search-engine details. */
+  /** Shown on the contact page and in the footer; the footer's button writes to it when the form is off; the email in the page's search-engine details. */
   contactEmail: string;
-  /** The words on the footer's email button. */
+  /** The words on the footer's button: it goes to the contact page (/contact) when the form is on, else writes an email. */
   contactButtonLabel: string;
   /** A web address per network; empty means it isn't shown. Shown in the footer and as the page's sameAs. */
   social: Record<SocialId, string>;
   /** Up to MAX_FOOTER_LINKS more links in the footer, shown before the social links. */
   footerLinks: WebLink[];
-  /** The contact form in the footer (#contact): what it asks, its words, and whether it shows. Enquiries sent with it go to Studio › Team › Enquiries. */
+  /** The contact form on the contact page (/contact): what it asks, its words, and whether it shows. Enquiries sent with it go to Studio › Team › Enquiries. */
   contactForm: ContactFormSettings;
 };
 
@@ -67,7 +82,7 @@ export type ContactField = { label: string; shown: boolean; required: boolean };
 export type EnquiryType = { id: string; label: string };
 
 export type ContactFormSettings = {
-  /** Off: the footer shows only its buttons and links. */
+  /** Off: the contact page shows the contact email and social links instead, and the footer's button writes an email. */
   enabled: boolean;
   heading: string;
   intro: string;
@@ -131,9 +146,9 @@ export const MAX_EMAIL = 254;
 export const MAX_FOOTER_LINKS = 4;
 
 export const DEFAULT_WEB_SETTINGS: WebSettings = {
-  headerButton: { label: "Partner", target: "#contact" },
+  headerButton: { label: "Partner", target: CONTACT_PAGE },
   heroPrimary: { label: "See partners", target: "#ledger" },
-  heroSecondary: { label: "Partner with us", target: "#contact" },
+  heroSecondary: { label: "Partner with us", target: CONTACT_PAGE },
   contactEmail: "hello@subvatorshub.org",
   contactButtonLabel: "Start a conversation",
   social: { instagram: "https://www.instagram.com/subvators_hub3/", linkedin: "", facebook: "", x: "", youtube: "", whatsapp: "", tiktok: "" },
@@ -163,9 +178,10 @@ export function httpsProblem(v: string): string | null {
   return null;
 }
 
-/** Problem with where a button or link goes, or null: a section (#contact), https://, mailto: or tel:. */
+/** Problem with where a button or link goes, or null: a section (#ledger), a page (/contact), https://, mailto: or tel:. */
 export function targetProblem(v: string): string | null {
   if (!v) return "Say where it goes.";
+  if (v.startsWith("/") && !v.startsWith("//")) return PAGES.some((p) => p.path === v) ? null : `There's no page called ${v.slice(0, 40)} on the website.`;
   if (v.startsWith("#")) return SECTIONS.some((s) => "#" + s.id === v) ? null : `There's no section called ${v.slice(0, 40)} on the page.`;
   if (/^mailto:/i.test(v)) return isEmail(v.slice(7)) ? null : "Enter one email address, like hello@example.org";
   if (/^tel:/i.test(v)) return TEL.test(v.slice(4)) ? null : "Enter a phone number with only digits, like +254700000000";
@@ -252,7 +268,7 @@ export function checkWebSettings(input: unknown): WebCheck {
 
   const button = (key: "headerButton" | "heroPrimary" | "heroSecondary", what: string): WebButton => {
     const given = key in raw ? obj(raw[key]) : DEFAULT_WEB_SETTINGS[key];
-    const b = { label: tidy(given.label), target: tidyAddress(given.target) };
+    const b = { label: tidy(given.label), target: currentTarget(tidyAddress(given.target)) };
     note(`${key}.label`, labelProblem(b.label, what));
     note(`${key}.target`, targetProblem(b.target));
     return b;
@@ -279,7 +295,7 @@ export function checkWebSettings(input: unknown): WebCheck {
   else {
     if (givenLinks.length > MAX_FOOTER_LINKS) note("footerLinks", `Use at most ${MAX_FOOTER_LINKS} footer links.`);
     givenLinks.slice(0, MAX_FOOTER_LINKS).forEach((v, i) => {
-      const l = { label: tidy(obj(v).label), url: tidyAddress(obj(v).url) };
+      const l = { label: tidy(obj(v).label), url: currentTarget(tidyAddress(obj(v).url)) };
       note(`footerLinks.${i}.label`, labelProblem(l.label, "link"));
       note(`footerLinks.${i}.url`, targetProblem(l.url));
       footerLinks.push(l);
@@ -305,10 +321,14 @@ export function storedWebSettings(value: string | null | undefined): WebSettings
 export const socialLinks = (s: WebSettings): { id: SocialId; label: string; url: string }[] =>
   SOCIALS.filter((x) => s.social[x.id]).map((x) => ({ id: x.id, label: x.label, url: s.social[x.id] }));
 
+/** The pages the router function fills in: the homepage ("/", app/index.html) and the contact page ("/contact", app/contact/index.html). */
+export type SitePage = "home" | "contact";
+
 /**
- * Where the build puts the homepage as Vite made it (relative to the project root), for the function that
- * serves "/" to fill in. It is kept out of the output folder on purpose: a dist/index.html would be served as
- * a file for "/" and the function would never run. vercel.json's includeFiles ships it with the function.
- * `out` is the build's output folder (dist, or SV_OUT).
+ * Where the build puts a page as Vite made it (relative to the project root), for the function that serves
+ * it to fill in. Kept out of the output folder on purpose: a dist/index.html (or dist/contact/index.html)
+ * would be served as a file and the function would never run. vercel.json's includeFiles ships them with
+ * the function. `out` is the build's output folder (dist, or SV_OUT).
  */
-export const homeTemplateFile = (out: string): string => `build/${out.split(/[\\/]/).filter(Boolean).pop() ?? "dist"}/home.html`;
+export const pageTemplateFile = (out: string, page: SitePage): string => `build/${out.split(/[\\/]/).filter(Boolean).pop() ?? "dist"}/${page}.html`;
+export const homeTemplateFile = (out: string): string => pageTemplateFile(out, "home");

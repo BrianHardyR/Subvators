@@ -359,6 +359,19 @@ export const MIGRATIONS: Migration[] = [
       `CREATE TRIGGER chg_enquiry_notes_delete AFTER DELETE ON enquiry_notes BEGIN INSERT INTO app_changes (key, v, at) VALUES ('enquiries', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
     ],
   },
+  {
+    id: 18,
+    name: "a daily count of contact form messages turned away as spam",
+    sql: [
+      // One row per day and reason (shared/enquiries.ts SPAM_REASONS): counts only, nothing about the sender.
+      `CREATE TABLE contact_refusals (
+        day TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        n INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (day, reason)
+      )`,
+    ],
+  },
 ];
 
 export async function migrate(client: Client): Promise<number> {

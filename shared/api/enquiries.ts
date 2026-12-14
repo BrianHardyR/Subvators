@@ -81,4 +81,6 @@ export type EnquiriesDashboard = {
   bySource: Tally[];
   /** The last 12 months, oldest first ("2026-01"). */
   byMonth: Tally[];
+  /** Messages turned away as likely spam in the last `days` days, by reason (shared/enquiries.ts SPAM_REASONS). */
+  spam: { days: number; total: number; byReason: Tally[] };
 };

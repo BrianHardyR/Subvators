@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Web settings: the public website's buttons, contact email, social links, footer links and contact form (the
-// "website" scope). Saved settings show on the homepage within about 5 minutes (its CDN copy; see api/_lib/website.ts).
+// "website" scope). Saved settings show on the homepage and the contact page within about 5 minutes (their CDN
+// copies; see api/_lib/website.ts).
 // The rules for each field are shared with the server (checkWebSettings), so problems show beside the field.
 import { computed, reactive, ref, watch } from "vue";
 import ErrorLine from "@/studio/components/ErrorLine.vue";
@@ -72,7 +73,7 @@ function addLink(): void {
 const removeLink = (i: number): void => { form.footerLinks.splice(i, 1); };
 
 const BUTTONS = [
-  { key: "headerButton", title: "Header button", hint: "At the right of the menu, on every screen size." },
+  { key: "headerButton", title: "Header button", hint: "At the right of the menu, on every screen size and on the contact page too." },
   { key: "heroPrimary", title: "First button", hint: "The filled button at the top of the page." },
   { key: "heroSecondary", title: "Second button", hint: "The outlined button beside it." },
 ] as const;
@@ -91,6 +92,7 @@ usePage(() => ({ title: "Web settings", back: { to: { name: "team" }, label: "Te
   <PageIntro title="Web settings" lead="The buttons, contact email, links and contact form on the public website." guide="website">
     <p class="live">
       <a class="button small outline" href="/" target="_blank" rel="noopener">View the website</a>
+      <a class="button small outline" href="/contact" target="_blank" rel="noopener">View the contact page</a>
       <span class="hint">Changes show on the website within about 5 minutes.</span>
     </p>
   </PageIntro>
@@ -124,18 +126,19 @@ usePage(() => ({ title: "Web settings", back: { to: { name: "team" }, label: "Te
           <label for="ws-email">Contact email</label>
           <input id="ws-email" v-model="form.contactEmail" type="email" autocomplete="email" autocapitalize="off" spellcheck="false" :aria-invalid="problem('contactEmail') ? 'true' : undefined">
           <p v-if="problem('contactEmail')" class="error">{{ problem("contactEmail") }}</p>
-          <p class="hint">The footer's email button writes to it, and search engines show it as the organisation's email.</p>
+          <p class="hint">Shown on the contact page and in the footer. Search engines show it as the organisation's email.</p>
         </div>
         <div class="field">
-          <label for="ws-cta">Words on the email button</label>
+          <label for="ws-cta">Words on the footer's button</label>
           <input id="ws-cta" v-model="form.contactButtonLabel" type="text" :maxlength="MAX_LABEL + 10" :aria-invalid="problem('contactButtonLabel') ? 'true' : undefined">
           <p v-if="problem('contactButtonLabel')" class="error">{{ problem("contactButtonLabel") }}</p>
+          <p class="hint">{{ form.contactForm.enabled ? "It goes to the contact page while the contact form is on." : "It writes an email while the contact form is off." }}</p>
         </div>
       </section>
 
       <section class="panel group" aria-labelledby="ws-social">
         <h2 id="ws-social">Social links</h2>
-        <p class="hint">Leave a network empty to hide it. Shown in the footer, and given to search engines as the organisation's profiles.</p>
+        <p class="hint">Leave a network empty to hide it. Shown in the footer and on the contact page, and given to search engines as the organisation's profiles.</p>
         <div v-for="s in SOCIALS" :key="s.id" class="field">
           <label :for="`ws-social-${s.id}`">{{ s.label }}</label>
           <input
@@ -148,7 +151,7 @@ usePage(() => ({ title: "Web settings", back: { to: { name: "team" }, label: "Te
 
       <section class="panel group" aria-labelledby="ws-footer">
         <h2 id="ws-footer">Footer links</h2>
-        <p class="hint">Up to {{ MAX_FOOTER_LINKS }} more links beside the email button, before the social links.</p>
+        <p class="hint">Up to {{ MAX_FOOTER_LINKS }} more links beside the footer's button, before the social links. The contact page's footer shows them too.</p>
         <p v-if="!form.footerLinks.length" class="hint">No footer links.</p>
         <fieldset v-for="(l, i) in form.footerLinks" :key="i" class="item">
           <legend>Link {{ i + 1 }}</legend>
@@ -178,15 +181,26 @@ usePage(() => ({ title: "Web settings", back: { to: { name: "team" }, label: "Te
           </div>
           <p class="hint">Footer</p>
           <div class="row forest">
-            <div v-if="form.contactForm.enabled" class="pv-form">
-              <strong>{{ form.contactForm.heading || "…" }}</strong>
-              <span v-if="form.contactForm.intro" class="pv-intro">{{ form.contactForm.intro }}</span>
-              <span v-for="f in previewFields" :key="f.id" class="pv-field">{{ f.label }}<em v-if="!f.required"> (optional)</em></span>
-              <span class="pv-consent">☐ {{ form.contactForm.consent || "…" }}</span>
-              <span class="pv pv-paper">{{ form.contactForm.submitLabel || "…" }}</span>
-            </div>
             <span class="pv pv-paper">{{ form.contactButtonLabel || "…" }}</span>
+            <span v-if="form.contactForm.enabled" class="pv-link">{{ form.contactEmail }}</span>
             <span v-for="(l, i) in preview.links" :key="i" class="pv-link">{{ l.label }}</span>
+          </div>
+          <p class="hint">Contact page (subvators.org/contact)</p>
+          <div v-if="form.contactForm.enabled" class="pv-form">
+            <strong>{{ form.contactForm.heading || "…" }}</strong>
+            <span v-if="form.contactForm.intro" class="pv-intro">{{ form.contactForm.intro }}</span>
+            <div class="pv-grid">
+              <span v-for="f in previewFields" :key="f.id" class="pv-field" :class="{ wide: f.id === 'type' || f.id === 'message' }">{{ f.label }}<em v-if="!f.required"> (optional)</em></span>
+            </div>
+            <div class="pv-end">
+              <span class="pv-consent">☐ {{ form.contactForm.consent || "…" }}</span>
+              <span class="pv pv-primary">{{ form.contactForm.submitLabel || "…" }}</span>
+            </div>
+          </div>
+          <div v-else class="pv-form">
+            <strong>Contact Subvators Hub</strong>
+            <span class="pv-intro">Write to the team at {{ form.contactEmail || "…" }}.</span>
+            <span class="pv pv-primary">{{ form.contactButtonLabel || "…" }}</span>
           </div>
         </div>
       </section>
@@ -221,10 +235,13 @@ usePage(() => ({ title: "Web settings", back: { to: { name: "team" }, label: "Te
 .pv-primary { background: var(--forest); color: var(--white); }
 .pv-outline { border: 1px solid var(--forest); color: var(--forest); }
 .pv-paper { background: var(--paper); color: var(--forest); }
-.pv-form { display: grid; gap: 6px; width: 100%; padding-bottom: 10px; margin-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,.22); color: var(--paper); font-size: 14px; }
+.pv-form { display: grid; gap: 8px; width: 100%; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); color: var(--ink); font-size: 14px; }
 .pv-form strong { font-size: 16px; }
-.pv-intro { opacity: .85; }
-.pv-field { display: block; padding: 8px 10px; border-radius: 8px; background: var(--paper); color: var(--ink); overflow-wrap: anywhere; }
+.pv-intro { color: var(--muted); }
+.pv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 6px; }
+.pv-grid .wide { grid-column: 1 / -1; }
+.pv-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.pv-field { display: block; padding: 8px 10px; border: 1px solid var(--muted); border-radius: 8px; background: var(--white); color: var(--ink); overflow-wrap: anywhere; }
 .pv-field em { color: var(--muted); font-style: normal; }
 .pv-consent { overflow-wrap: anywhere; }
 .pv-form .pv { justify-self: start; }

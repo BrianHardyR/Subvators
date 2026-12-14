@@ -1,9 +1,10 @@
-// The contact form in the footer, with JavaScript. The form works without this (a plain post to
-// /api/public/contact, see api/_routes/public/contact.ts); this sends it in place instead, so the visitor
+// The contact form on the contact page (/contact), with JavaScript. The form works without this (a plain post
+// to /api/public/contact, see api/_routes/public/contact.ts); this sends it in place instead, so the visitor
 // stays on the page: problems show beside each question and are announced, and the thank-you replaces the
-// form. It also notes where the message came from (the page, the campaign in the address, the site before,
-// and the button that led to the form) in the form's hidden fields, and asks for a fresh token once someone
-// starts typing, since the page itself may be a cached copy made minutes or hours before.
+// form. It also notes where the message came from (the page, the campaign in the address and the site before)
+// in the form's hidden fields; the button that led here is already in "via", filled by the server from the
+// address's ?from=. It asks for a fresh token once someone starts typing, since the page itself may be a
+// cached copy made minutes or hours before.
 import { CONSENT_MESSAGE, EMAIL_MESSAGE, TYPE_MESSAGE, missingMessage, type EnquiryProblem } from "@shared/enquiries.js";
 import { isEmail } from "@shared/web-settings.js";
 import type { ContactRefused, ContactSent, ContactToken } from "@shared/api/enquiries.js";
@@ -25,15 +26,18 @@ function setUp(form: HTMLFormElement): void {
   // Where the message came from.
   const params = new URLSearchParams(location.search);
   setHidden("page", location.pathname);
-  for (const k of ["utm_source", "utm_medium", "utm_campaign"]) { const v = params.get(k); if (v) setHidden(k, v.slice(0, 100)); }
+  // Where the visit began (app/site/site.ts keeps it for this tab), unless this page's own address says more.
+  let landing: Record<string, string> = {};
+  try { landing = JSON.parse(sessionStorage.getItem("sv-landing") ?? "{}") as Record<string, string>; } catch { /* none */ }
+  for (const k of ["utm_source", "utm_medium", "utm_campaign"]) {
+    const v = params.get(k) || (typeof landing[k] === "string" ? landing[k] : "");
+    if (v) setHidden(k, v.slice(0, 100));
+  }
   try {
     const from = document.referrer ? new URL(document.referrer) : null;
     if (from && from.host !== location.host) setHidden("ref", from.host);
+    else if (typeof landing.ref === "string" && landing.ref) setHidden("ref", landing.ref.slice(0, 120));
   } catch { /* no referrer */ }
-  document.addEventListener("click", (event) => {
-    const link = event.target instanceof Element ? event.target.closest('a[href="#contact"]') : null;
-    if (link) setHidden("via", (link.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 60));
-  });
 
   async function freshToken(): Promise<void> {
     try {
@@ -94,12 +98,16 @@ function setUp(form: HTMLFormElement): void {
     done.id = "contact-thanks";
     done.setAttribute("role", "status");
     done.tabIndex = -1;
-    const h = document.createElement("h3");
+    const h = document.createElement("h2");
     h.className = "title contact-title";
     h.textContent = "Message sent";
     const p = document.createElement("p");
     p.textContent = form.dataset.thanks ?? "Thank you.";
-    done.append(h, p);
+    const again = document.createElement("a");
+    again.className = "text-link";
+    again.href = "/contact";
+    again.textContent = "Send another message";
+    done.append(h, p, again);
     box.replaceWith(done);
     done.focus();
   }

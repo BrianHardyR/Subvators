@@ -22,6 +22,19 @@ export const REPLY_STAGES: readonly Stage[] = ["contacted", "in_conversation"];
 export const isStage = (v: unknown): v is Stage => STAGES.some((s) => s.id === v);
 export const stageLabel = (id: string): string => STAGES.find((s) => s.id === id)?.label ?? id;
 
+/**
+ * Why the contact form turned a message away as a likely bot, counted per day (contact_refusals) so the team
+ * can see how much spam arrives (Enquiries dashboard). Counts only: nothing about the sender is kept.
+ */
+export const SPAM_REASONS = [
+  { id: "trap", label: "Filled the hidden field" },
+  { id: "too-fast", label: "Sent too quickly" },
+  { id: "token", label: "Old, forged or missing page token" },
+  { id: "origin", label: "Not sent from the website" },
+  { id: "rate", label: "Too many from one connection" },
+] as const;
+export type SpamReason = (typeof SPAM_REASONS)[number]["id"];
+
 /** The longest each part of a message may be, in characters. */
 export const ENQUIRY_MAX: Record<ContactFieldId, number> = { name: 100, organisation: 150, email: 254, phone: 40, type: 40, message: 5000 };
 /** Where a message came from (hidden fields the website's script fills): each at most this long. */
