@@ -1,23 +1,20 @@
-// The dashboard's state for one load of a form's answers: crossfilter holds the answers, each chart's
-// filters live here (so they stay on while moving between sections), and every change is recounted
-// from the raw answers by a second route that doesn't use crossfilter (see check()).
-// Charts are drawn by the cards on screen; they read and change filters only through this object.
+// One load of a form's answers, read for the dashboard: the rows, one entry per chart (what it counts
+// and how it can be shown), and the filters (filters.ts), which are kept in one place only. Charts are
+// plain views: they read counts from here and change filters through here, nothing else.
 import { dayLabel, daysBetween, localDay } from "./dates.js";
-import crossfilter from "crossfilter2";
 import { shallowRef } from "vue";
-import { bin, range } from "d3";
 import type { FormDefinition, Question } from "@shared/form.js";
 import type { InsightsData, ResponseRow } from "@shared/api/insights.js";
-import { redrawAll, type BarChartT, type PieChartT, type RowChartT } from "./charts.js";
+import { AREA, Filters, THEME, tally, type Area, type Count, type Saved, type Theme } from "./filters.js";
 import { answerLabels, answerOrder, keepsOrder, tr, type Key } from "./labels.js";
+import { bins } from "./scale.js";
 
 export type Row = { i: number; r: ResponseRow; day: string; e: string; done: string; lang: string };
 export type View = "bars" | "pie" | "stack" | "groups" | "summary" | "total" | "table";
 export type Section = "collection" | "questions";
-type Dim = crossfilter.Dimension<Row, Key>;
-type Grouping = { key: Key; value: number };
-type Group = { all(): readonly Grouping[] };
-type Chart = RowChartT | BarChartT | PieChartT;
+export type MapArea = Area;
+export type ThemeFilter = Theme;
+export type Snapshot = Saved;
 
 export type Entry = {
   /** Stable across reloads: "q:<question>", "row:<name>" or "day". */
@@ -29,201 +26,107 @@ export type Entry = {
   /** A layout hint for the collection grid ("t-day"). */
   tile?: string;
   q?: Question;
-  dim?: Dim;
-  group?: Group;
-  base: () => number;
   labels: Record<string, string>;
-  /** The order bars are drawn in, or null to sort by count. */
-  order: Key[] | null;
+  /** Every answer the chart shows, in the order it draws them (answers nobody gave show as 0). */
+  keys: Key[];
   keysOf: (d: Row) => Key | Key[];
   answered: (d: Row) => boolean;
   numberOf?: (d: Row) => number;
-  meanCheck?: () => { s: number; n: number };
   views: View[];
   /** Pie and stacked views: the answers that make the whole, and whether they are ordered. */
   whole?: { order: Key[]; ordinal: boolean };
-  extra?: () => string;
+  /** A line after the base, worked out from the answered rows the chart counts. */
+  extra?: (answered: Row[]) => string;
   days?: string[];
   /** A rating whose range changed between versions. */
   mixedNote?: string;
   /** The question offers "Other" with a box to type in. */
   others?: boolean;
-  chartType: "row" | "bar" | "none";
-  filters: Key[];
-  problems: string[];
+  /** Bars across ("row"), columns ("bar"), or nothing to draw. */
+  chart: "row" | "bar" | "none";
 };
-export type MapArea = { s: number; w: number; n: number; e: number };
-export type ThemeFilter = { id: string; name: string; uids: Set<string> };
-export type Snapshot = { filters: Record<string, Key[]>; theme: ThemeFilter | null; area: MapArea | null };
+export type Counts = { base: number; groups: Count[] };
+type Skip = Entry | "theme" | "area" | null;
 
 let made = 0;
 
 export class Dashboard {
   readonly D: InsightsData;
   readonly def: FormDefinition;
-  /** dc.js chart group, so each load redraws only its own charts. */
-  readonly chartGroup = `ins-${++made}`;
+  /** Different for every load, so the sections redraw for new answers. */
+  readonly id = ++made;
   readonly rows: Row[];
   readonly entries: Entry[] = [];
-  /** Bumped after every change; components read it to update. */
+  /** Bumped after every filter change; components read it to update. */
   readonly tick = shallowRef(0);
-  theme: ThemeFilter | null = null;
-  area: MapArea | null = null;
-  /** The last recount's problems: [] when every chart matches. */
-  failures: { chart: string; problems: string[] }[] = [];
-  runs = 0;
-  private ndx: crossfilter.Crossfilter<Row>;
-  private everyone: crossfilter.GroupAll<Row, number>;
-  private themeDim: crossfilter.Dimension<Row, string>;
-  private mapDim: crossfilter.Dimension<Row, number>;
-  private charts = new Map<Entry, Set<Chart>>();
-  private muted = false;
-  private pending = false;
+  private readonly f: Filters<Row>;
+  private counted = new Map<string, Counts>();
 
   constructor(D: InsightsData) {
     this.D = D;
     this.def = D.definition;
     this.rows = D.responses.map((r, i) => ({ i, r, day: localDay(r.started || r.received), e: r.e || "(no enumerator)", done: r.complete ? "Finished" : "Stopped early", lang: r.lang }));
-    this.ndx = crossfilter(this.rows);
-    this.everyone = this.ndx.groupAll<number>().reduceCount();
-    this.themeDim = this.ndx.dimension((d) => d.r.uid);
-    this.mapDim = this.ndx.dimension((d) => d.i);
+    this.f = new Filters<Row>(this.rows, (d) => d.r.uid, (d) => (d.r.lat != null && d.r.lng != null ? [d.r.lat, d.r.lng] : null), () => {
+      this.counted.clear();
+      this.tick.value++;
+    });
     if (this.rows.length) { this.buildCollection(); this.buildQuestions(); }
-    this.check();
   }
 
   // ---------- reading ----------
-  get size(): number { return this.ndx.size(); }
-  get shown(): number { return this.everyone.value(); }
-  filtered(): Row[] { return this.ndx.allFiltered(); }
+  get size(): number { return this.rows.length; }
+  get shown(): number { return this.f.rows().length; }
+  get theme(): Theme | null { return this.f.theme; }
+  get area(): Area | null { return this.f.area; }
+  /** Rows passing every filter. */
+  filtered(): Row[] { return this.f.rows(); }
+  /** Rows passing every filter except `skip`'s own ("theme" and "area" skip those filters). */
+  rowsExcept(skip: Skip): Row[] { return this.f.rows(skip === null ? null : typeof skip === "string" ? (skip === "theme" ? THEME : AREA) : skip.id); }
+  /** The rows a chart counts: every filter except its own, answered. */
+  answeredRows(e: Entry): Row[] { return this.rowsExcept(e).filter(e.answered); }
+  /** A chart's base and its count for each answer. */
+  counts(e: Entry): Counts {
+    let c = this.counted.get(e.id);
+    if (!c) { const rows = this.answeredRows(e); c = { base: rows.length, groups: tally(rows, e.keysOf, e.keys) }; this.counted.set(e.id, c); }
+    return c;
+  }
+  selected(e: Entry): readonly Key[] { return this.f.picked(e.id); }
+  isOn(e: Entry, k: Key): boolean { return this.f.isOn(e.id, k); }
   label(t: Record<string, string> | undefined): string { return tr(this.def, t); }
   bySection(s: Section): Entry[] { return this.entries.filter((e) => e.section === s); }
   entry(id: string): Entry | undefined { return this.entries.find((e) => e.id === id); }
-  anyFilter(): boolean { return Boolean(this.theme || this.area || this.entries.some((e) => e.filters.length)); }
-
-  /** Rows that pass every filter except `skip`'s own ("theme" skips the theme filter). */
-  rowsExcept(skip: Entry | "theme" | null): Row[] {
-    const active = this.entries.filter((e) => e !== skip && e.filters.length);
-    return this.rows.filter((d) => {
-      if (this.area && !(d.r.lat != null && d.r.lng != null && inArea(this.area, d.r.lat, d.r.lng))) return false;
-      if (this.theme && skip !== "theme" && !this.theme.uids.has(d.r.uid)) return false;
-      return active.every((e) => keyPass(e, d));
-    });
-  }
+  anyFilter(): boolean { return this.f.any(); }
+  /** The charts with a filter, in page order. */
+  filteredEntries(): Entry[] { return this.entries.filter((e) => this.f.picked(e.id).length); }
 
   // ---------- changing filters ----------
-  toggle(entry: Entry, key: Key): void {
-    const at = entry.filters.indexOf(key);
-    this.setFilters(entry, at >= 0 ? entry.filters.filter((k) => k !== key) : [...entry.filters, key]);
-  }
-  setFilters(entry: Entry, keys: Key[]): void {
-    entry.filters = keys;
-    this.applyDim(entry);
-    this.syncCharts(entry);
-    this.changed(true);
-  }
-  setTheme(t: { id: string; name: string; uids: string[] } | null): void {
-    if (!t || this.theme?.id === t.id) { this.theme = null; this.themeDim.filterAll(); }
-    else { const uids = new Set(t.uids); this.theme = { id: t.id, name: t.name, uids }; this.themeDim.filterFunction((u) => uids.has(u)); }
-    this.changed(true);
-  }
-  setArea(a: MapArea | null): void {
-    this.area = a;
-    if (!a) this.mapDim.filterAll();
-    else this.mapDim.filterFunction((i) => { const r = this.rows[i]?.r; return r?.lat != null && r.lng != null && inArea(a, r.lat, r.lng); });
-    this.changed(true);
-  }
-  clearAll(): void {
-    for (const e of this.entries) if (e.filters.length) { e.filters = []; this.applyDim(e); this.syncCharts(e); }
-    this.theme = null; this.themeDim.filterAll();
-    this.area = null; this.mapDim.filterAll();
-    this.changed(true);
-  }
+  toggle(e: Entry, k: Key): void { this.f.toggle(e.id, k); }
+  setFilters(e: Entry, keys: readonly Key[]): void { this.f.set(e.id, keys); }
+  clear(e: Entry): void { this.f.clear(e.id); }
+  setTheme(t: { id: string; name: string; uids: readonly string[] } | null): void { this.f.setTheme(t && { id: t.id, name: t.name, uids: new Set(t.uids) }); }
+  setArea(a: Area | null): void { this.f.setArea(a); }
+  clearAll(): void { this.f.clearAll(); }
 
-  snapshot(): Snapshot {
-    return { filters: Object.fromEntries(this.entries.filter((e) => e.filters.length).map((e) => [e.id, [...e.filters]])), theme: this.theme, area: this.area };
-  }
+  snapshot(): Snapshot { return this.f.snapshot(); }
   /** Puts back filters from an earlier load of the same answers (live updates bring new answers in). */
   restore(s: Snapshot): void {
-    for (const [id, keys] of Object.entries(s.filters)) { const e = this.entry(id); if (e) { e.filters = keys; this.applyDim(e); } }
     // A theme filter stays only while that theme is still there (themes can be worked out again), with its current people.
     const at = s.theme ? s.theme.id.lastIndexOf(":") : -1;
     const now = s.theme ? this.D.themes[s.theme.id.slice(0, at)]?.themes[Number(s.theme.id.slice(at + 1))] : undefined;
-    if (s.theme && now && now.name === s.theme.name) {
-      const uids = new Set(now.uids);
-      this.theme = { id: s.theme.id, name: now.name, uids };
-      this.themeDim.filterFunction((u) => uids.has(u as string));
-    }
-    if (s.area) this.setArea(s.area); else this.changed(false);
+    const theme = s.theme && now && now.name === s.theme.name ? { id: s.theme.id, name: now.name, uids: new Set(now.uids) } : null;
+    this.f.restore(s, (id) => this.entry(id)?.keys, theme);
   }
 
-  // ---------- charts on screen ----------
-  /** A card's dc.js chart: its clicks change this entry's filters, and it shows them. */
-  attach(entry: Entry, chart: Chart): void {
-    chart.filterHandler((_dim, filters) => {
-      if (this.muted) return filters;
-      entry.filters = [...filters];
-      this.applyDim(entry);
-      // dc redraws the group itself after a click; the rest of the page follows on the next tick.
-      if (!this.pending) { this.pending = true; queueMicrotask(() => { this.pending = false; this.syncCharts(entry); this.changed(false); }); }
-      return filters;
-    });
-    let set = this.charts.get(entry);
-    if (!set) this.charts.set(entry, (set = new Set()));
-    set.add(chart);
-    this.show(chart, entry.filters);
+  // ---------- building the entries ----------
+  private add(e: Entry): Entry {
+    this.entries.push(e);
+    if (e.chart !== "none") this.f.add({ id: e.id, keysOf: e.keysOf });
+    return e;
   }
-  detach(entry: Entry, chart: Chart): void { this.charts.get(entry)?.delete(chart); }
-  redraw(): void { redrawAll(this.chartGroup); }
-
-  private show(chart: Chart, keys: Key[]): void {
-    this.muted = true;
-    try { chart.filter(null); if (keys.length) chart.filter([[...keys]]); } finally { this.muted = false; }
-  }
-  private syncCharts(entry: Entry): void {
-    for (const c of this.charts.get(entry) ?? []) {
-      const now = c.filters();
-      if (now.length !== entry.filters.length || now.some((k) => !entry.filters.includes(k))) this.show(c, entry.filters);
-    }
-  }
-  private applyDim(entry: Entry): void {
-    if (!entry.dim) return;
-    const keys = entry.filters;
-    if (!keys.length) entry.dim.filterAll();
-    else entry.dim.filterFunction((k) => keys.includes(k as Key));
-  }
-  private changed(redraw: boolean): void {
-    if (redraw) this.redraw();
-    this.check();
-    this.tick.value++;
-  }
-
-  // ---------- checking the figures while in use ----------
-  // After every change, each chart's numbers are recounted straight from the raw answers, by a route that
-  // doesn't use crossfilter: which rows pass every filter except the chart's own, then which answers they
-  // gave. A chart that disagrees says so on its card (and in the console).
-  private check(): void {
-    this.runs++;
-    this.failures = [];
-    const total = this.rowsExcept(null).length;
-    if (total !== this.shown) this.failures.push({ chart: "Respondent count", problems: [`shown ${this.shown}, recount ${total}`] });
-    for (const e of this.entries) {
-      if (!e.group) continue;
-      e.problems = checkEntry(this, e);
-      if (e.problems.length) this.failures.push({ chart: e.title, problems: e.problems });
-    }
-    if (this.failures.length) console.error("Insights figures didn't match a recount:", this.failures);
-    window.SVChecks = { runs: this.runs, charts: this.entries.filter((e) => e.group).length, failures: this.failures };
-  }
-
-  // ---------- building the charts' data ----------
-  private dim(fn: (d: Row) => Key | Key[], multi = false): Dim {
-    return this.ndx.dimension(fn as (d: Row) => Key, multi);
-  }
-  private add(e: Omit<Entry, "filters" | "problems">): Entry {
-    const entry: Entry = { ...e, filters: [], problems: [] };
-    this.entries.push(entry);
-    return entry;
+  /** Keys by how many gave them overall (most first), so bars keep their places while filtering. */
+  private byTotal(keys: Key[], keysOf: (d: Row) => Key | Key[]): Key[] {
+    const n = new Map(tally(this.rows, keysOf, keys).map((c) => [c.key, c.value]));
+    return keys.map((k, i) => ({ k, i })).sort((a, b) => (n.get(b.k) ?? 0) - (n.get(a.k) ?? 0) || a.i - b.i).map((x) => x.k);
   }
 
   private buildCollection(): void {
@@ -256,30 +159,24 @@ export class Dashboard {
   }
 
   private addRow(key: string, title: string, sub: string, fn: (d: Row) => string): Entry {
-    const dim = this.dim(fn);
-    const base = dim.groupAll<number>().reduceCount();
-    const group = dim.group<Key, number>().reduceCount();
-    const keys = group.all().map((g) => g.key);
+    const keys = this.byTotal([...new Set(this.rows.map(fn))].sort(), fn);
     const whole = keys.length >= 2 && keys.length <= 8 ? keys : null;
     return this.add({
-      id: `row:${key}`, kind: "row", section: "collection", title, sub, dim, group, base: () => base.value(), labels: {}, order: null,
-      keysOf: fn, answered: () => true, chartType: "row",
+      id: `row:${key}`, kind: "row", section: "collection", title, sub, labels: {}, keys,
+      keysOf: fn, answered: () => true, chart: "row",
       views: ["bars", ...(whole ? (["pie", "stack"] as View[]) : []), "table"],
       ...(whole ? { whole: { order: whole, ordinal: false } } : {}),
     });
   }
 
   private addDays(): void {
-    const dim = this.dim((d) => d.day);
-    const ks = dim.group<Key, number>().all().map((g) => String(g.key)).filter(Boolean).sort();
+    const ks = [...new Set(this.rows.map((d) => d.day))].filter(Boolean).sort();
     const days = daysBetween(ks[0] ?? "", ks.at(-1) ?? "");
-    const base = dim.groupAll<number>().reduceCount();
     const labels: Record<string, string> = {};
     for (const d of days) labels[d] = dayLabel(d);
     this.add({
       id: "day", kind: "day", section: "collection", title: "Interviews per day", sub: "By the day the interview started; click days to filter", tile: "t-day",
-      dim, group: fixedGroup(dim.group<Key, number>().reduceCount(), days), base: () => base.value(), labels, order: days, days,
-      keysOf: (d) => d.day, answered: () => true, chartType: "bar", views: ["bars", "total", "table"],
+      labels, keys: days, days, keysOf: (d) => d.day, answered: () => true, chart: "bar", views: ["bars", "total", "table"],
     });
   }
 
@@ -299,27 +196,11 @@ export class Dashboard {
     const labels = answerLabels(this.def, q), order = answerOrder(q);
     const keysOf = (d: Row): Key | Key[] => { const a = d.r.a[q.id]; return multi ? (Array.isArray(a) ? a : []) : a == null || a === "" ? "__none" : (a as Key); };
     const answered = (d: Row): boolean => { const a = d.r.a[q.id]; return multi ? Array.isArray(a) && a.length > 0 : a != null && a !== ""; };
-    const dim = this.dim(keysOf, multi);
-    let base: () => number;
-    if (multi) {
-      // Each respondent counts once, even when they chose several answers.
-      type Seen = { n: number; seen: Record<string, number> };
-      const g = dim.groupAll<Seen>().reduce(
-        (p, d) => { if (!answered(d)) return p; const k = d.r.uid; p.seen[k] = (p.seen[k] ?? 0) + 1; if (p.seen[k] === 1) p.n++; return p; },
-        (p, d) => { if (!answered(d)) return p; const k = d.r.uid; p.seen[k] = (p.seen[k] ?? 0) - 1; if (p.seen[k] === 0) { p.n--; delete p.seen[k]; } return p; },
-        () => ({ n: 0, seen: {} }),
-      );
-      base = () => g.value().n;
-    } else {
-      const g = dim.groupAll<number>().reduceSum((d) => (answered(d) ? 1 : 0));
-      base = () => g.value();
-    }
     const whole = !multi && order.length >= 2 && order.length <= 8;
     this.add({
       id: `q:${q.id}`, kind: "answers", section: "questions", q, title: this.label(q.text),
       sub: `${tag} · ${multi ? "several answers allowed; percentages can add up to more than 100%" : q.type === "scale" ? "scale" : "one answer"}`,
-      dim, group: fixedGroup(dim.group<Key, number>().reduceCount(), order), base, labels, order: keepsOrder(q) ? order : null,
-      keysOf, answered, chartType: "row", others: Boolean(q.other),
+      labels, keys: keepsOrder(q) ? order : this.byTotal(order, keysOf), keysOf, answered, chart: "row", others: Boolean(q.other),
       views: ["bars", ...(whole ? (["pie", "stack"] as View[]) : []), "table"],
       ...(whole ? { whole: { order, ordinal: q.type === "scale" || q.role === "age" } } : {}),
     });
@@ -331,12 +212,8 @@ export class Dashboard {
     let lo = qlo, hi = qhi;
     // With all versions together, an older version may have used another range: show every number answered.
     for (const r of this.D.responses) { const a = r.a[q.id]; if (typeof a === "number" && Number.isInteger(a)) { lo = Math.min(lo, a); hi = Math.max(hi, a); } }
-    const keys = range(lo, hi + 1);
+    const keys = Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
     const num = (d: Row): number | null => { const a = d.r.a[q.id]; return typeof a === "number" ? a : null; };
-    const dim = this.dim((d) => num(d) ?? -1);
-    const base = dim.groupAll<number>().reduceSum((d) => (num(d) == null ? 0 : 1));
-    type Mean = { s: number; n: number };
-    const mean = dim.groupAll<Mean>().reduce((p, d) => { const a = num(d); if (a != null) { p.s += a; p.n++; } return p; }, (p, d) => { const a = num(d); if (a != null) { p.s -= a; p.n--; } return p; }, () => ({ s: 0, n: 0 }));
     // The range changed between versions (all versions shown together): the numbers don't share a scale.
     const mixed = this.D.allVersions ? this.D.ratingRanges[q.id] : undefined;
     const labels: Record<string, string> = {};
@@ -344,77 +221,40 @@ export class Dashboard {
     this.add({
       id: `q:${q.id}`, kind: "score", section: "questions", q, title: this.label(q.text), sub: `${tag} · rating from ${qlo} to ${qhi}; click a number to filter`,
       ...(mixed ? { mixedNote: `This rating's range changed (${Object.entries(mixed).map(([v, r]) => `version ${v} ${r[0]} to ${r[1]}`).join(", ")}), so a number doesn't mean the same in every version and no average is shown. Pick one version above to compare like with like.` } : {}),
-      dim, group: fixedGroup(dim.group<Key, number>().reduceCount(), keys), base: () => base.value(), labels, order: keys,
-      keysOf: (d) => num(d) ?? -1, answered: (d) => num(d) != null, numberOf: (d) => num(d) ?? NaN, meanCheck: () => mean.value(),
-      extra: () => { const m = mean.value(); return m.n && !mixed ? `Average ${(m.s / m.n).toFixed(1)} on ${qlo} to ${qhi}` : ""; },
-      chartType: "bar",
+      labels, keys, keysOf: (d) => num(d) ?? -1, answered: (d) => num(d) != null, numberOf: (d) => num(d) ?? NaN,
+      extra: (rows) => { if (!rows.length || mixed) return ""; const s = rows.reduce((t, d) => t + (num(d) ?? 0), 0); return `Average ${(s / rows.length).toFixed(1)} on ${qlo} to ${qhi}`; },
+      chart: "bar",
       // Groups (0-6 / 7-8 / 9-10 and the net score) are a 0-10 convention; other ranges get Summary instead.
       views: ["bars", ...(mixed ? [] : lo === 0 && hi === 10 ? (["groups"] as View[]) : (["summary"] as View[])), "table"],
     });
   }
 
   private addNumber(q: Question, tag: string): void {
-    const vals = this.D.responses.map((r) => r.a[q.id]).filter((v): v is number => typeof v === "number");
+    const vals = this.D.responses.map((r) => r.a[q.id]).filter((v): v is number => typeof v === "number" && Number.isFinite(v));
     const title = this.label(q.text), sub = `${tag} · number`;
     if (!vals.length) {
-      this.add({ id: `q:${q.id}`, kind: "number", section: "questions", q, title, sub, base: () => 0, labels: {}, order: [], keysOf: () => -Infinity, answered: () => false, chartType: "none", views: [] });
+      this.add({ id: `q:${q.id}`, kind: "number", section: "questions", q, title, sub, labels: {}, keys: [], keysOf: () => -Infinity, answered: () => false, chart: "none", views: [] });
       return;
     }
-    const bins = bin().thresholds(Math.min(10, new Set(vals).size))(vals);
-    const keys = bins.map((b) => b.x0 ?? 0);
+    const { starts, step } = bins(vals, Math.min(10, new Set(vals).size));
     const labels: Record<string, string> = {};
-    bins.forEach((b, i) => { const x0 = b.x0 ?? 0, x1 = b.x1 ?? x0; labels[x0] = i === bins.length - 1 || x1 === x0 ? `${x0}+` : `${x0}–${x1 - (Number.isInteger(x1) ? 1 : 0)}`; });
-    const binOf = (v: number): number => { for (let i = bins.length - 1; i >= 0; i--) if (v >= (bins[i]?.x0 ?? 0)) return bins[i]?.x0 ?? 0; return keys[0] ?? 0; };
-    const num = (d: Row): number | null => { const a = d.r.a[q.id]; return typeof a === "number" ? a : null; };
-    const keyOf = (d: Row): Key => { const a = num(d); return a == null ? -Infinity : binOf(a); };
-    const dim = this.dim(keyOf);
-    const base = dim.groupAll<number>().reduceSum((d) => (num(d) == null ? 0 : 1));
+    starts.forEach((x0, i) => {
+      const x1 = x0 + step, whole = Number.isInteger(x0) && Number.isInteger(step);
+      labels[x0] = starts.length > 1 && i === starts.length - 1 ? `${x0}+` : whole ? (step === 1 ? String(x0) : `${x0}–${x1 - 1}`) : `${x0}–${Number(x1.toPrecision(12))}`;
+    });
+    const binOf = (v: number): number => { for (let i = starts.length - 1; i >= 0; i--) if (v >= (starts[i] ?? 0)) return starts[i] ?? 0; return starts[0] ?? 0; };
+    const num = (d: Row): number | null => { const a = d.r.a[q.id]; return typeof a === "number" && Number.isFinite(a) ? a : null; };
     this.add({
-      id: `q:${q.id}`, kind: "number", section: "questions", q, title, sub,
-      dim, group: fixedGroup(dim.group<Key, number>().reduceCount(), keys), base: () => base.value(), labels, order: keys,
-      keysOf: keyOf, answered: (d) => num(d) != null, numberOf: (d) => num(d) ?? NaN, chartType: "row", views: ["bars", "summary", "table"],
+      id: `q:${q.id}`, kind: "number", section: "questions", q, title, sub, labels, keys: starts,
+      keysOf: (d) => { const a = num(d); return a == null ? -Infinity : binOf(a); }, answered: (d) => num(d) != null, numberOf: (d) => num(d) ?? NaN,
+      chart: "row", views: ["bars", "summary", "table"],
     });
   }
 
   private addQuotes(q: Question, tag: string): void {
     this.add({
       id: `q:${q.id}`, kind: "quotes", section: "questions", q, title: this.label(q.text), sub: `${tag} · written answers from the respondents matching your filters`,
-      base: () => 0, labels: {}, order: null, keysOf: () => "", answered: () => false, chartType: "none", views: [],
+      labels: {}, keys: [], keysOf: () => "", answered: () => false, chart: "none", views: [],
     });
   }
-}
-
-/** A group with a fixed list of keys: answers nobody chose still show as 0, and "no answer" is left out. */
-function fixedGroup(group: crossfilter.Group<Row, Key, number>, keys: Key[]): Group {
-  return { all: () => { const m = new Map<Key, number>(); for (const g of group.all()) m.set(g.key, g.value); return keys.map((k) => ({ key: k, value: m.get(k) ?? 0 })); } };
-}
-const inArea = (a: MapArea, lat: number, lng: number): boolean => lat >= a.s && lat <= a.n && lng >= a.w && lng <= a.e;
-function keyPass(e: Entry, d: Row): boolean {
-  if (!e.filters.length) return true;
-  const k = e.keysOf(d);
-  return Array.isArray(k) ? k.some((x) => e.filters.includes(x)) : e.filters.includes(k);
-}
-function checkEntry(dash: Dashboard, entry: Entry): string[] {
-  const rows = dash.rowsExcept(entry).filter(entry.answered);
-  const want = new Map<string, number>();
-  for (const d of rows) { const k = entry.keysOf(d); for (const x of Array.isArray(k) ? k : [k]) want.set(String(x), (want.get(String(x)) ?? 0) + 1); }
-  const problems: string[] = [];
-  const name = (k: Key | string): string => entry.labels[k] ?? String(k);
-  if (rows.length !== entry.base()) problems.push(`base ${entry.base()}, recount ${rows.length}`);
-  const seen = new Set<string>();
-  for (const g of entry.group?.all() ?? []) {
-    seen.add(String(g.key));
-    if ((want.get(String(g.key)) ?? 0) !== g.value) problems.push(`${name(g.key)}: shown ${g.value}, recount ${want.get(String(g.key)) ?? 0}`);
-  }
-  for (const [k, n] of want) if (!seen.has(k)) problems.push(`${name(k)}: ${n} answers not shown`);
-  if (entry.meanCheck && entry.numberOf) {
-    const m = entry.meanCheck(), vals = rows.map(entry.numberOf);
-    const mean = vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : 0, shownMean = m.n ? m.s / m.n : 0;
-    if (Math.abs(mean - shownMean) > 1e-9 || m.n !== vals.length) problems.push(`average shown ${shownMean.toFixed(2)}, recount ${mean.toFixed(2)}`);
-  }
-  return problems;
-}
-
-declare global {
-  interface Window { SVChecks?: { runs: number; charts: number; failures: { chart: string; problems: string[] }[] } }
 }
