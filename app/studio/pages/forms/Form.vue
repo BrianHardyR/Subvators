@@ -46,15 +46,16 @@ const publishingLine = computed(() => {
         </p>
       </header>
 
-      <div class="actions">
-        <button v-if="live" class="act primary" type="button" :disabled="sharing" @click="share">
-          <span class="ic"><Icon name="share" /></span><span>{{ sharing ? "Getting your link…" : "Share" }}</span>
+      <!-- Quick actions: the phone form opens in a new tab; sections below each open their own page. -->
+      <div class="actions-row">
+        <button v-if="live" class="button small" type="button" :disabled="sharing" @click="share">
+          <Icon name="share" />{{ sharing ? "Getting your link…" : "Share" }}
         </button>
-        <a class="act" :href="`/s/${enc}?preview=${form.latest}`" target="_blank" rel="noopener">
-          <span class="ic"><Icon name="phone" /></span><span>Test on this phone</span>
+        <a class="button small outline" :href="`/s/${enc}?preview=${form.latest}`" target="_blank" rel="noopener">
+          <Icon name="phone" />Test on this phone
         </a>
-        <a v-if="live" class="act" :href="`/s/${enc}`" target="_blank" rel="noopener">
-          <span class="ic"><Icon name="open" /></span><span>Open live form</span>
+        <a v-if="live" class="button small outline" :href="`/s/${enc}`" target="_blank" rel="noopener">
+          <Icon name="open" />Open live form
         </a>
       </div>
       <ErrorLine :error="problem" />
