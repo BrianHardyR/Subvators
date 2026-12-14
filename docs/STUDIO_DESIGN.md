@@ -58,6 +58,12 @@ added, it goes into an existing section or gets a section of its own here first.
    (answers, links, enumerators, members), so nothing needs a reload button.
 9. **Phone first.** Every page works at 375px wide with one column; wider screens may
    show the section list beside the open section, but the addresses are the same.
+   Studio and the phone form can be added to the Home Screen (each has a manifest with
+   `display: standalone`). Pages use `viewport-fit=cover` and stay inside the screen's
+   safe areas with `env(safe-area-inset-*)`: a paper strip covers the status bar, the
+   sticky bars sit below it, and paper fades in behind the floating tab bar down to the
+   screen edge, so content never shows under the home indicator or the browser toolbar.
+   The iOS status bar style is `default` (dark text on the light paper).
 
 ## 2. Page map
 
