@@ -51,6 +51,7 @@
     "overrides": {
         "dc": {
             "d3": "7.9.2"
-        }
+        },
+        "@ranfdev/deepobj": "1.0.4"
     }
 }
