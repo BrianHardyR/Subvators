@@ -1,7 +1,9 @@
 // Step 4 tests: Insights data, sample targets, made-up test answers.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { useTestDatabase, post, get, reply, signInAdmin, sampleForm } from "./helpers.js";
+import { useTestDatabase, post, get, reply, errorOf, signInAdmin, sampleForm } from "./helpers.js";
+import { db, one } from "../api/_lib/db.js";
+import { MAX_TEST_ANSWERS } from "../api/_routes/forms/sample-answers.js";
 import type { InsightsData, SampleAnswersCleared, SampleAnswersReply } from "../shared/api/insights.js";
 
 const BREAKGLASS = "vercel-breakglass-value-0005";
@@ -36,6 +38,23 @@ test("made-up answers are test answers only, and refusals are counted but not se
   assert.ok(t.responses.every((r) => r.lat == null || Math.round(r.lat * 1000) === r.lat * 1000), "locations stay rounded");
   const cleared = await reply<SampleAnswersCleared>(await post("forms/sample-answers", { id: sample.id, clear: true }, cookie));
   assert.equal(cleared.removed, 200);
+});
+
+test("made-up refusals keep no location or times, and a form holds a limited number of test answers", async () => {
+  await post("forms/sample-answers", { id: sample.id, count: 400 }, cookie);
+  const c = await db();
+  const placed = await one<{ n: number }>(c, `SELECT COUNT(*) AS n FROM responses WHERE form_id = ? AND consent = 0
+    AND (lat IS NOT NULL OR lng IS NOT NULL OR geo_source IS NOT NULL OR country IS NOT NULL OR city IS NOT NULL OR started_at IS NOT NULL)`, [sample.id]);
+  assert.equal(Number(placed?.n), 0);
+  const fill = await reply<SampleAnswersReply>(await post("forms/sample-answers", { id: sample.id, count: 1000 }, cookie));
+  assert.equal(fill.added, 1000);
+  await post("forms/sample-answers", { id: sample.id, count: 1000 }, cookie);
+  const top = await reply<SampleAnswersReply>(await post("forms/sample-answers", { id: sample.id, count: 1000 }, cookie));
+  assert.equal(top.added, MAX_TEST_ANSWERS - 2400, "only what fits is added");
+  const full = await post("forms/sample-answers", { id: sample.id, count: 10 }, cookie);
+  assert.equal(full.status, 409);
+  assert.match(await errorOf(full), /Clear them/);
+  assert.equal((await reply<SampleAnswersCleared>(await post("forms/sample-answers", { id: sample.id, clear: true }, cookie))).removed, MAX_TEST_ANSWERS);
 });
 
 test("sample targets are saved and validated", async () => {

@@ -142,7 +142,8 @@ ease, listening frequency). Insights shows the rating's own range; Groups (0-6 /
   or setting names. The sign-in page explains the first sign-in under "Setting up
   Studio for the first time?"; the break-glass account is called the "setup account".
   Technical reasons (missing settings and the like) appear only behind "Details for
-  the website manager" on the Team tab, in the server logs and at `/api/health`.
+  the website manager" on the Team tab, in the server logs and at `/api/health` for
+  signed-in team members (anyone else only learns that the setup needs fixing).
   Ids are "link name" (forms) and "short name" (questions and answers).
 - **Editor** (`#new`, `#edit/<id>`) opens inside the app, so the tab bar stays. Save,
   Test and Publish sit in a floating card just above the tab bar. Leaving with
@@ -224,8 +225,9 @@ ease, listening frequency). Insights shows the rating's own range; Groups (0-6 /
      "Enumerator? Sign in with your code" once to interview people on theirs. Each answer
      records who filled it in. (Stored as mode `interviewer` with `forms.self_link = 1`, since
      the forms table only allows the first two modes and migrations only add.)
-   - **Where answers were given:** every form asks the phone for its location when an
-     interview starts (rounded to about 100 m on the server). If that isn't allowed, the
+   - **Where answers were given:** every form asks the phone for its location once the person
+     has agreed to take part (after "Yes" to consent, or when the interview starts on a form
+     without a consent question; rounded to about 100 m on the server). If that isn't allowed, the
      server records the country, region and town that Vercel's network reports for the
      connection (`x-vercel-ip-*` headers; never the address itself). Each answer records which
      it was (`geo_source`: device or network). Network towns can be wrong: mobile networks
@@ -264,7 +266,8 @@ Claude Opus 5.5 for JSON matching a fixed schema (structured outputs, adaptive
 thinking, server-side refusal fallback), then the server tidies ids and runs the
 same checks as a hand-made form. `needsCheck` lists AI-translated languages not
 yet confirmed by a team member; each one is a publishing warning. The team
-shares a cap of 100 AI requests a day. Token counts are written to the app log.
+shares a cap of 100 AI requests a day, and no one person may use more than half of it
+(50); sign-in is checked before a request's body is read. Token counts are written to the app log.
 For local work, `FAKE_AI=1 npm run dev` gives the AI buttons canned replies.
 
 ## 5. Answering a form (phone first)
@@ -272,7 +275,11 @@ For local work, `FAKE_AI=1 npm run dev` gives the AI buttons canned replies.
 - One question per screen, large tap targets, progress bar, back button.
 - Language picker on the first screen; enumerators can switch mid-interview.
 - Consent first. "No" ends the form and records only that consent was
-  declined.
+  declined, with what counting refusals needs: the form and version, when it
+  arrived, the test flag, the language, and who asked (the enumerator, or the
+  tracked link a respondent came through). No answers, no location of any kind
+  (phone or network) and no interview times. The phone only asks for its
+  location after "Yes", and never sends one with a refusal.
 - Screening questions can end a form early (Bidibidi: "Do you listen?").
   Early finishes are kept and marked incomplete.
 - **Works without signal.** The form is cached on the phone and answers are
@@ -363,7 +370,8 @@ switches the drag back to panning). Sample targets are
 stored per form (`form_settings`) and use the formula above. "Download shown
 answers" gives a CSV of the filtered respondents. Studio's "Add 300 made-up test
 answers" fills a form with test answers to try all this before fieldwork; test
-answers never appear in real results. Open-answer grouping with AI and the
+answers never appear in real results. A form holds at most 3,000 made-up test answers:
+a request that would pass that adds only what fits, and once full they must be cleared first. Open-answer grouping with AI and the
 breakdown toggle move to step 5 with the crosstabs.
 
 ## 7. Analysis and models
@@ -461,6 +469,11 @@ server function.
     server reads the latest 400 itself.
   - Claude returns the answer numbers in each theme, and these are mapped back to
     interviews, so theme counts follow the filters.
+  - Respondents' words are untrusted data: each answer is sent inside its own
+    `<answer i="n">` tag within `<answers>`, with any `<` or `>` they typed replaced so an
+    answer can't close its tag, and the system prompt says the answers are to be grouped,
+    never followed. Theme names (80 characters), descriptions (300) and the note (600) are
+    clipped. The model explanation's results table is sent the same way, inside `<results>`.
   - Replies are cached in `ai_cache`, so asking again costs nothing.
 - **Made-up test answers** carry a hidden trait, so the analysis tabs have patterns to
   find before fieldwork.
@@ -523,6 +536,8 @@ Insights is a Studio page, so it reads through the same queries and refreshes wi
 **Publishing settings (the form page's Publishing section):** publish a version, discard a draft
 version, set a closing date and time, close now, reopen, and delete.
 - *Closing:* a closed form's link says the survey has closed and enumerator codes stop signing in.
+  The server's reply names nothing about the form (no title or mode), so a phone shows the title
+  only if it opened the form before.
   Interviews *started* before the close are still accepted whenever phones send them, so offline work
   and an interview under way at the deadline aren't lost. Publishing a new version keeps a closed
   form closed; reopening is a deliberate step (and clears any closing date).
@@ -562,8 +577,8 @@ Tables:
 | `forms` | One row per form: id, title, mode, status, `self_link` (forms for both), opens of the main link |
 | `share_links` | Tracked links per form: code, name, active, opens; a link with a `sharer` (a team member or an enumerator) is that person's own "Shared by" link |
 | `form_versions` | Every saved version of a form's definition (JSON), draft or published |
-| `enumerator_people` | The field team: one row per enumerator, with one hashed code for all their forms, active or stopped |
-| `enumerators` | Which forms each enumerator is assigned to (older rows without a person keep their own per-form code) |
+| `enumerator_people` | The field team: one row per enumerator, with one hashed code for all their forms (and its keyed lookup id, `code_id`), active or stopped |
+| `enumerators` | Which forms each enumerator is assigned to (older rows without a person keep their own per-form code and its `code_id`) |
 | `responses` | One row per interview: the answer record above, plus received time, a test flag, the tracked link, who filled it in (`filled_by`), and where it was sent from (`geo_source`, `country`, `region`, `city`) |
 | `team_users` | Team members: name, role, password hash, must-change-password flag |
 | `login_attempts` | Recent failed sign-ins, used to slow down password guessing |
@@ -590,6 +605,7 @@ SQLite host.
 - exports are CSV, generated on request, never public
 - data is stored in the EU: the Turso database is in Ireland (`aws-eu-west-1`) and the
   Vercel functions run in Dublin (`dub1`, pinned in `vercel.json`); `/api/health` shows both
+  to signed-in team members
 - **Privacy notice (configurable).** Admins set it once for the whole organisation on the Team
   tab (`/api/team/privacy`, migration 9): who is responsible for the answers (the data
   controller), a contact for privacy requests, how long answers are kept, and optional extra
@@ -616,7 +632,7 @@ SQLite host.
   Previews are not checked.
 - **Updates never remove data.** Forms and answers live in the Turso database, not in the
   deployment, so a new deployment starts with the same data. Migrations only add tables
-  and columns (a test refuses any that drop or delete). `/api/health` shows a short
+  and columns (a test refuses any that drop or delete). `/api/health` shows the team a short
   fingerprint of the database address (`databaseId`) and the date it was first set up
   (`since`), so two deployments can be compared. Admins see the counts of forms and
   answers on the Team tab ("Your data") and can download a full backup as JSON
@@ -632,8 +648,15 @@ SQLite host.
   re-checked on every request, so a disabled person, a changed password or
   signing out ends them at once on every device.
 - **Sign-in limits:** failed attempts in 15 minutes are limited per address and
-  account (8), per account from anywhere (20) and per address (40). Wrong guesses
-  of the current password when changing it are limited too (8).
+  account (8), per account from anywhere (20) and per address (40). The two
+  per-address limits are checked before the password; the per-account limit only
+  after it, so wrong guesses sent from elsewhere can't lock someone out of their
+  own account (past it, wrong passwords get "too many attempts"). Wrong guesses
+  of the current password when changing it are limited too (8). Addresses are
+  kept only as a keyed hash, and an IPv6 address counts by its /64 network (one
+  phone or home usually holds a whole /64); IPv4 addresses count whole. The email
+  typed is kept in the limits as a keyed hash too, and a failed sign-in for an email
+  with no account is logged as that hash, never as typed.
 - **Break-glass admin:** no terminal is needed to set up access. Set
   `BREAKGLASS_PASSWORD` (16 or more characters) in Vercel, then sign in at
   `/studio` with the name `breakglass`. A new password is forced at once and
@@ -645,7 +668,14 @@ SQLite host.
   Admins can reset passwords, disable people and change roles; the last
   active admin cannot be removed.
 - **Enumerators:** a code per person per form, issued and withdrawn in Studio.
-  Wrong codes are limited per address (10 in 15 minutes) and per form (60).
+  Wrong codes are limited per address (10 in 15 minutes) and per form (60). The
+  form limit is far above a field team's own slips; if wrong codes from elsewhere
+  reach it, only new sign-ins on that form wait (phones already signed in keep
+  sending). Each code is stored with a keyed lookup id (`code_id`, an HMAC with a
+  key from `SESSION_SECRET`, migration 14) beside its scrypt hash, so sign-in finds
+  the one matching row and checks only that with scrypt. Codes without a current
+  id (made before migration 14, or under an earlier `SESSION_SECRET`) are tried
+  one by one as before and get their id at their next sign-in.
   Phones get a signed token; tokens and session cookies are signed for
   different purposes, so one can't stand in for the other.
 - **Browser protections:** Studio, Insights and the phone form send a strict

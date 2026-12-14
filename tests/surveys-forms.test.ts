@@ -7,7 +7,7 @@ import { db, one, all } from "../api/_lib/db.js";
 import { checkDefinition, cleanAnswers } from "../api/_lib/forms.js";
 import type { FormDefinition, Question } from "../shared/form.js";
 import type { EnumeratorIssued, FormDetail, FormProblems, FormSaved, FormSummary, FormsList } from "../shared/api/forms.js";
-import type { EnumeratorSignedIn, PublicFormReply, Submitted } from "../shared/api/public.js";
+import type { EnumeratorSignedIn, PublicFormClosed, PublicFormReply, Submitted } from "../shared/api/public.js";
 
 const BREAKGLASS = "vercel-breakglass-value-0002";
 useTestDatabase("forms", { BREAKGLASS_PASSWORD: BREAKGLASS });
@@ -257,7 +257,8 @@ test("publishing settings: close now, close on a date, reopen, and delete a form
   assert.equal((await post("forms/close", { id: "closing-form" }, admin)).status, 200);
   const shut = await get("public/form?id=closing-form");
   assert.equal(shut.status, 410);
-  assert.match(await errorOf(shut), /closed/);
+  // It says only that it has closed: not the form's title or who fills it in.
+  assert.deepEqual(await reply<PublicFormClosed>(shut), { error: "This survey has closed. Thank you for your interest.", closed: true });
   assert.equal((await post("public/enumerator", { form: "closing-form", code: "abc-123" })).status, 410);
   assert.deepEqual((await reply<Submitted>(await send(2, before))).rejected, [], "started before it closed: accepted");
   const late = await reply<Submitted>(await send(3, new Date(Date.now() + 1000).toISOString()));
