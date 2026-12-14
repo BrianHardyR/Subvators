@@ -135,12 +135,12 @@ export function cleanAnswers(def: FormDefinition, input: unknown): { clean: Answ
     const ids = optionIds(q.options);
     if (q.type === "one" || q.type === "scale") {
       if (q.other && a === "other") clean[q.id] = a;
-      else if (typeof a !== "string" || !ids.includes(a)) return { error: `"${String(a)}" is not an answer to ${q.id}.` };
+      else if (typeof a !== "string" || !ids.includes(a)) return { error: `${q.id} was given an answer that isn't one of its choices.` };
       else clean[q.id] = a;
     } else if (q.type === "many") {
       if (!Array.isArray(a)) return { error: `${q.id} expects a list of answers.` };
       const bad = a.find((v) => !ids.includes(v) && !(q.other && v === "other"));
-      if (bad !== undefined) return { error: `"${String(bad)}" is not an answer to ${q.id}.` };
+      if (bad !== undefined) return { error: `${q.id} was given an answer that isn't one of its choices.` };
       clean[q.id] = [...new Set(a as string[])];
     } else if (q.type === "consent") {
       if (a !== "yes" && a !== "no") return { error: `${q.id} must be yes or no.` };

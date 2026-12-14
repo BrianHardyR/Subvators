@@ -4,26 +4,34 @@
 // own form-only code until someone moves them onto the list.
 import { randomUUID } from "node:crypto";
 import type { Client } from "@libsql/client";
-import { enumeratorCode, hashCode, checkCode } from "./auth.js";
+import { enumeratorCode, hashCode, checkCode, codeKey } from "./auth.js";
 import { all, one } from "./db.js";
 
 const cleanName = (v: unknown): string => String(v || "").replace(/\s+/g, " ").trim().slice(0, 80);
 export { cleanName as cleanEnumeratorName };
 
 // The assignment a code signs in to on a form, or null. Withdrawn people and withdrawn assignments don't sign in.
-export async function findByCode(c: Client, form: string, code: string): Promise<{ id: string; name: string; person: string | null } | null> {
+export async function findByCode(c: Client, form: string, code: string): Promise<{ id: string; name: string; person: string | null; key: string } | null> {
   const rows = await all<{ id: string; name: string; person_id: string | null; h: string }>(c, `SELECT e.id, e.name, e.person_id, COALESCE(p.code_hash, e.code_hash) AS h
     FROM enumerators e LEFT JOIN enumerator_people p ON p.id = e.person_id
     WHERE e.form_id = ? AND e.active = 1 AND (p.id IS NULL OR p.active = 1)`, [form]);
-  for (const r of rows) if (await checkCode(code, r.h)) return { id: r.id, name: r.name, person: r.person_id || null };
+  for (const r of rows) if (await checkCode(code, r.h)) return { id: r.id, name: r.name, person: r.person_id || null, key: codeKey(r.h) };
   return null;
 }
 
-// Whether an assignment can still send answers (its person and the assignment are both active).
-export type Assignment = { id: string; name: string; person_id: string | null; assigned: number; person_active: number };
-export async function assignment(c: Client, id: string, form: string): Promise<Assignment | null> {
-  return (await one<Assignment>(c, `SELECT e.id, e.name, e.person_id, e.active AS assigned, COALESCE(p.active, 1) AS person_active
-    FROM enumerators e LEFT JOIN enumerator_people p ON p.id = e.person_id WHERE e.id = ? AND e.form_id = ?`, [id, form])) ?? null;
+// The assignment a phone token speaks for, if it can still send answers: the person and the assignment are
+// both active, and the token was made with the code that is current now (not one since replaced).
+export type Assignment = { id: string; name: string; person_id: string | null };
+export type TokenCheck = { ok: true; e: Assignment } | { ok: false; status: 401 | 403; message: string };
+export async function tokenAssignment(c: Client, token: Record<string, unknown> | null, form: string): Promise<TokenCheck> {
+  const again = { ok: false, status: 401, message: "Sign this phone in with your enumerator code again." } as const;
+  if (!token || token.kind !== "enumerator" || token.f !== form || typeof token.k !== "string") return again;
+  const e = await one<Assignment & { assigned: number; person_active: number; h: string }>(c, `SELECT e.id, e.name, e.person_id, e.active AS assigned,
+    COALESCE(p.active, 1) AS person_active, COALESCE(p.code_hash, e.code_hash) AS h
+    FROM enumerators e LEFT JOIN enumerator_people p ON p.id = e.person_id WHERE e.id = ? AND e.form_id = ?`, [String(token.e), form]);
+  if (!e || !Number(e.assigned) || !Number(e.person_active)) return { ok: false, status: 403, message: "This enumerator code has been withdrawn. Check with your supervisor." };
+  if (codeKey(e.h) !== token.k) return { ok: false, status: 401, message: "Your enumerator code was replaced. Sign this phone in with the new code." };
+  return { ok: true, e: { id: e.id, name: e.name, person_id: e.person_id } };
 }
 
 export async function createPerson(c: Client, name: string, by: string): Promise<{ id: string; name: string; code: string }> {

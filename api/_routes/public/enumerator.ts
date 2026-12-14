@@ -28,7 +28,7 @@ export async function POST(request: Request): Promise<Response> {
   if (closedState(f).closed) return error(410, "This form has closed. Check with your supervisor.");
   // One code per person works on every form they're assigned to; older form-only codes still work on theirs.
   const hit = await findByCode(c, form, code);
-  if (hit) return json({ name: hit.name, token: signToken({ kind: "enumerator", e: hit.id, f: form }) } satisfies EnumeratorSignedIn);
+  if (hit) return json({ name: hit.name, token: signToken({ kind: "enumerator", e: hit.id, f: form, k: hit.key }) } satisfies EnumeratorSignedIn);
   await c.batch([key, formKey].map((k) => ({ sql: "INSERT INTO login_attempts (key) VALUES (?)", args: [k] })), "write");
   return error(401, "That code isn't valid for this form. Check it with your supervisor.");
 }

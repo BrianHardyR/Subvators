@@ -9,7 +9,7 @@ import { all, db, one } from "../../_lib/db.js";
 import { readSession, readToken } from "../../_lib/auth.js";
 import { cleanAnswers, closedState, modeSql } from "../../_lib/forms.js";
 import { networkPlace, LINK_CODE } from "../../_lib/place.js";
-import { assignment } from "../../_lib/enumerators.js";
+import { tokenAssignment } from "../../_lib/enumerators.js";
 import { json, error, readJson, clientKey, logEvent, pruneRateRows } from "../../_lib/http.js";
 import type { FormDefinition } from "../../../shared/form.js";
 import type { SentResponse, Submitted } from "../../../shared/api/public.js";
@@ -20,6 +20,7 @@ type Received = Partial<Record<keyof SentResponse, unknown>>;
 const MAX_BATCH = 200;
 // Per connection, as a guard against flooding. Mobile networks put many phones behind one address, so this is generous.
 const SELF_PER_HOUR = 300;
+const RESPONDENT_GRACE_MS = 24 * 3600e3;
 const UID = /^[A-Za-z0-9_-]{8,64}$/;
 const iso = (v: unknown): string | null => (typeof v === "string" && v && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
 
@@ -50,12 +51,13 @@ export async function POST(request: Request): Promise<Response> {
   // On a form for both, a phone signed in with a code sends its interviews with the token; respondents don't.
   const byEnumerator = !isTest && (form.mode === "interviewer" || (form.mode === "both" && Boolean(request.headers.get("authorization"))));
   if (byEnumerator) {
-    const t = readToken(request);
-    if (!t || t.kind !== "enumerator" || t.f !== formId) return error(401, "Sign this phone in with your enumerator code again.");
-    const e = await assignment(c, String(t.e), formId);
-    if (!e || !Number(e.assigned) || !Number(e.person_active)) return error(403, "This enumerator code has been withdrawn. Check with your supervisor.");
-    enumeratorId = String(t.e);
+    const check = await tokenAssignment(c, readToken(request), formId);
+    if (!check.ok) return error(check.status, check.message);
+    enumeratorId = check.e.id;
   }
+  // Respondents' own times can't be trusted, so after a day past the closing time their answers are refused
+  // whatever start time they claim. Enumerators' interviews (signed phones) may arrive later.
+  if (!byEnumerator && closedAt !== null && Date.now() - Date.parse(closedAt) > RESPONDENT_GRACE_MS) return error(410, "This survey has closed.");
   if (!byEnumerator && !isTest) {
     const key = "self|" + formId + "|" + clientKey(request);
     const since = new Date(Date.now() - 3600e3).toISOString();

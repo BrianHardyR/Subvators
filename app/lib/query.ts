@@ -12,19 +12,16 @@ export const queryClient = new QueryClient({
   },
 });
 
-/** Query keys, one family per area of the change feed (see AREA_KEYS in live.ts). */
+/** Query keys, one family per area of the change feed (see keysForArea in live.ts). */
 export const keys = {
   me: ["me"] as const,
   home: ["home"] as const,
   forms: ["forms"] as const,
-  form: (id: string) => ["form", id] as const,
   links: (form: string) => ["links", form] as const,
   formEnumerators: (form: string) => ["form-enumerators", form] as const,
   roster: ["enumerators"] as const,
   team: ["team"] as const,
   privacy: ["privacy"] as const,
-  health: ["health"] as const,
-  aiStatus: ["ai-status"] as const,
   backup: ["backup"] as const,
   /** Insights data: ["insights", form, version, "live" | "test"]; a shorter prefix refreshes every view. */
   insights: (form?: string, ...scope: string[]) => (form === undefined ? ["insights"] : ["insights", form, ...scope]) as readonly string[],

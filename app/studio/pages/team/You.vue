@@ -7,11 +7,8 @@ import ListRow from "@/studio/components/ListRow.vue";
 import PageIntro from "@/studio/components/PageIntro.vue";
 import SectionList from "@/studio/components/SectionList.vue";
 import { usePage } from "@/studio/page.js";
-import { resetSession, useMe } from "@/studio/session.js";
-import { postJson } from "@/lib/api.js";
+import { signOut as endSession, useMe } from "@/studio/session.js";
 import { resetTours } from "@/lib/tour.js";
-import { forgetAll } from "@/studio/editor/keep.js";
-import type { LogoutReply } from "@shared/api/auth.js";
 
 usePage({ title: "You", back: { to: { name: "team" }, label: "Team" } });
 const router = useRouter();
@@ -27,11 +24,14 @@ function replayTours(): void {
 async function signOut(): Promise<void> {
   busy.value = true;
   problem.value = null;
-  try { await postJson<LogoutReply>("/api/auth/logout"); } catch { /* signed out on this device anyway */ }
-  forgetAll();
-  resetSession(null);
-  busy.value = false;
-  await router.replace({ name: "sign-in" });
+  try {
+    await endSession();
+    await router.replace({ name: "sign-in" });
+  } catch (err) {
+    problem.value = err;
+  } finally {
+    busy.value = false;
+  }
 }
 </script>
 

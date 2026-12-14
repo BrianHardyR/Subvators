@@ -12,8 +12,11 @@ const EVERY = 8_000;
 export function keysForArea(area: string): (readonly unknown[])[] {
   const [kind, form = ""] = area.split(":");
   switch (kind) {
-    case "responses": return [keys.home, keys.forms, keys.form(form), keys.links(form), keys.formEnumerators(form), keys.insights(form)];
-    case "forms": return [keys.home, keys.forms, ["form"], keys.insights()];
+    // A new answer: that form's counts everywhere, people's answer counts, and what a backup or retention would hold.
+    case "responses": return [keys.home, keys.forms, keys.links(form), keys.formEnumerators(form), keys.insights(form), keys.roster, keys.backup, keys.privacy];
+    // Forms change often (each main-link open counts there), so no dashboard is refetched for it: an open
+    // dashboard keeps its answers, and picks up a new title or version the next time it is opened.
+    case "forms": return [keys.home, keys.forms, keys.roster, ["links"]];
     case "enumerators": return [keys.home, keys.roster, ["form-enumerators"], keys.insights()];
     case "links": return [keys.links(form), keys.home, keys.insights(form)];
     case "themes": return [keys.insights(form)];

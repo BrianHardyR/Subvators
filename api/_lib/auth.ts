@@ -161,6 +161,10 @@ export function signToken(data: Record<string, unknown>, days = 30): string {
   return `${payload}.${sign("phone", payload)}`;
 }
 
+// A short fingerprint of the code a phone signed in with, kept in its token. Replacing the code changes the
+// fingerprint, so phones still holding the old code are signed out (a lost phone stops working).
+export const codeKey = (codeHash: string): string => sign("code", codeHash).slice(0, 16);
+
 export function readToken(request: Request): Signed | null {
   return verify("phone", (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, ""));
 }

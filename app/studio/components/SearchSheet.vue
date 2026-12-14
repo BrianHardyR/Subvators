@@ -8,7 +8,8 @@ import { recentSearches, rememberSearch, startWith } from "./home/search.js";
 import { ApiError, getJson, postJson } from "@/lib/api.js";
 import { keys, useApi } from "@/lib/query.js";
 import { plural, statusOf } from "@/lib/format.js";
-import { resetSession, useMe } from "@/studio/session.js";
+import { signOut as endSession, useMe } from "@/studio/session.js";
+import { alertDialog } from "@/lib/dialog.js";
 import type { FormsList } from "@shared/api/forms.js";
 import type { MembersReply } from "@shared/api/team-members.js";
 import type { SearchReply } from "@shared/api/search.js";
@@ -44,9 +45,12 @@ const input = ref<HTMLInputElement | null>(null);
 const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
 async function signOut(): Promise<void> {
-  try { await postJson("/api/auth/logout"); } catch { /* signed out anyway */ }
-  resetSession(null);
-  await router.replace({ name: "sign-in" });
+  try {
+    await endSession();
+    await router.replace({ name: "sign-in" });
+  } catch (err) {
+    await alertDialog({ title: "Still signed in", body: err instanceof Error ? err.message : String(err) });
+  }
 }
 
 function commands(): Item[] {
