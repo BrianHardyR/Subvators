@@ -17,4 +17,15 @@ router.beforeEach(async (to) => {
   return true;
 });
 
+// After a release, a tab opened earlier asks for page files that no longer exist (their names change with
+// every build), and the navigation fails silently. Load the page afresh instead, once per address.
+router.onError((err: unknown, to) => {
+  const text = err instanceof Error ? err.message : String(err);
+  if (!/dynamically imported module|Importing a module script failed|Unable to preload CSS/i.test(text)) return;
+  const href = router.resolve(to).href;
+  try { if (sessionStorage.getItem("sv-reloaded") === href) return; sessionStorage.setItem("sv-reloaded", href); } catch { /* reload anyway */ }
+  location.assign(href);
+});
+router.afterEach(() => { try { sessionStorage.removeItem("sv-reloaded"); } catch { /* nothing kept */ } });
+
 createApp(App).use(router).use(VueQueryPlugin, { queryClient }).mount("#app");

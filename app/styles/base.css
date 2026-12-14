@@ -437,6 +437,9 @@ body.in-app .filterbar { top: 60px; }
 .button.danger { background: var(--burgundy); }
 .button.danger:hover { background: #5a0c0d; }
 .button.danger[disabled] { opacity: .45; cursor: not-allowed; }
+/* A quieter destructive action: burgundy outline and text on white. */
+.button.outline.danger { background: var(--white); color: var(--burgundy); border-color: var(--burgundy); }
+.button.outline.danger:hover { background: var(--shade); }
 @media (max-width: 480px) { .svdialog-actions .button { flex: 1 1 auto; } }
 
 /* Privacy notice settings */

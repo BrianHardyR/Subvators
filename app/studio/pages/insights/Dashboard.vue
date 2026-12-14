@@ -11,7 +11,7 @@ import PageIntro from "@/studio/components/PageIntro.vue";
 import QueryState from "@/studio/components/QueryState.vue";
 import { usePage } from "@/studio/page.js";
 import { keys, useApi } from "@/lib/query.js";
-import { Dashboard } from "@/studio/insights/engine.js";
+import { Dashboard, type Snapshot } from "@/studio/insights/engine.js";
 import { buildVars } from "@/studio/insights/analysis.js";
 import { INSIGHTS } from "@/studio/insights/context.js";
 import { MODE_WORDS, short } from "@/studio/insights/labels.js";
@@ -33,14 +33,19 @@ const dash = shallowRef<Dashboard | null>(null);
 const themes = shallowRef<Record<string, AiThemesReply>>({});
 const breakdown = ref("");
 let scope = "";
+// The filters to carry over. A load with no answers (all test answers removed, say) has no charts to hold
+// filters, so the ones from before it are kept until answers come back.
+let kept: Snapshot | null = null;
 watch(() => data.data.value, (D) => {
   if (!D) return;
   S.configure(D.analysis);
   const next = markRaw(new Dashboard(D));
   const now = `${D.form.id}|${D.allVersions ? "all" : D.version}|${D.test}`;
   // New answers for the same view keep the filters; another version or Live/Test starts afresh.
-  if (dash.value && now === scope) next.restore(dash.value.snapshot());
-  else breakdown.value = "";
+  if (now === scope) {
+    kept = dash.value?.size ? dash.value.snapshot() : kept;
+    if (kept) next.restore(kept);
+  } else { breakdown.value = ""; kept = null; }
   scope = now;
   themes.value = D.themes;
   dash.value = next;
