@@ -203,6 +203,17 @@
   ],
   "redirects": [
     {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.subvators.org"
+        }
+      ],
+      "destination": "https://subvators.org/",
+      "permanent": true
+    },
+    {
       "source": "/:path*",
       "has": [
         {
