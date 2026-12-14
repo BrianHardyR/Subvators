@@ -401,7 +401,13 @@ For local work, `FAKE_AI=1 npm run dev` gives the AI buttons canned replies.
   table and map all filter the same way. Answers picked on one chart widen the selection (OR),
   filters on different charts narrow it (AND); each chart's own counts leave out its own filter.
   Every answer is a button that toggles; picked answers are highlighted and others greyed, and
-  answer order stays fixed while filtering.
+  answer order stays fixed while filtering. This is crossfilter's rule ("a grouping intersects
+  the crossfilter's current filters, except for the associated dimension's filter"), so every
+  figure is exact, but a filtered chart describes a different group from the rest; each chart's
+  base line says which (`Scope.vue`). A chart holding a filter is outlined in the pills'
+  burgundy, and under its base a shaded line with a funnel names the filters that do apply as
+  small chips ("Of the people matching [15–24]") and says its own pick filters the other charts,
+  not this one. Every other chart says "Matching your filter / both filters / all n filters".
 - One chart per question, generated from the form definition.
 - Clicking any answer filters every chart. Filters show with a live count ("101 of 920
   respondents") as one pill per question, in one row under the count and buttons that

@@ -29,6 +29,7 @@ import Crosstab from "./Crosstab.vue";
 import OthersList from "./OthersList.vue";
 import ThemeNotes from "./ThemeNotes.vue";
 import ThemeBlock from "./ThemeBlock.vue";
+import Scope from "./Scope.vue";
 import { NOT_THEMED } from "../themes.js";
 import { useWidth } from "../width.js";
 
@@ -55,7 +56,6 @@ const picked = computed<readonly Key[]>(() => (props.dash.tick.value, [...props.
 const answered = computed(() => (props.dash.tick.value, props.entry.numberOf ? props.dash.answeredRows(props.entry).map(props.entry.numberOf) : []));
 const base = computed(() => counts.value.base);
 const extra = computed(() => (props.dash.tick.value, props.entry.extra ? props.entry.extra(props.dash.answeredRows(props.entry)) : ""));
-const baseText = computed(() => `Base: ${base.value} respondent${base.value === 1 ? "" : "s"}${extra.value ? ` · ${extra.value}` : ""}`);
 const label = (k: Key): string => props.entry.labels[k] ?? String(k);
 const toggle = (k: Key): void => props.dash.toggle(props.entry, k);
 const setKeys = (keys: Key[]): void => props.dash.setFilters(props.entry, keys);
@@ -82,11 +82,12 @@ const width = useWidth(body);
 </script>
 
 <template>
-  <article class="card" :class="[entry.tile, { qsec: entry.section === 'questions' }]" :id="entry.q ? `q-${entry.q.id}` : undefined" :data-q="entry.q?.id" :data-entry="entry.id">
+  <article class="card" :class="[entry.tile, { qsec: entry.section === 'questions', filtering: picked.length > 0 }]" :id="entry.q ? `q-${entry.q.id}` : undefined" :data-q="entry.q?.id" :data-entry="entry.id">
     <header class="cardhead">
       <h3>{{ entry.title }}</h3>
       <p v-if="entry.sub" class="sub">{{ entry.sub }}</p>
-      <p class="base">{{ entry.chart === "none" ? "No answers yet." : baseText }}</p>
+      <p v-if="entry.chart === 'none'" class="base">No answers yet.</p>
+      <Scope v-else :dash="dash" :entry="entry" :base="base" :extra="extra" />
       <p v-if="entry.mixedNote" class="note mixedscale">{{ entry.mixedNote }}</p>
     </header>
     <div class="cardtools" role="group" aria-label="Chart controls">
