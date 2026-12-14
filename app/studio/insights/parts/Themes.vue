@@ -59,7 +59,7 @@ const info = computed(() => {
     <template v-if="!saved">
       <BusyButton class="button outline small" :busy="busy" label="Group into themes (AI)" busy-label="Grouping… about 20 seconds" @click="run(false)" />
       <p v-if="problem" class="error">{{ problem }}</p>
-      <p v-else class="hint">Sends these written answers (up to the latest 400) to the AI to group. No names are sent.</p>
+      <p v-else class="hint">Sends these written answers (up to the latest 400) to the AI to group. Only the answer text goes, but that includes anything people wrote in it, such as a name.</p>
     </template>
     <div v-else class="themelist">
       <h3>Themes</h3>

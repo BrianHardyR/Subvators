@@ -295,8 +295,12 @@ For local work, `FAKE_AI=1 npm run dev` gives the AI buttons canned replies.
   spreadsheet download has link, filled_by, location_from, country, region and town columns.
 
 **Dashboard: click to filter**
-- Built on dc.js, crossfilter and D3, the approach shown in the working demo
-  of December 2026.
+- One filter list is the only source of truth (`app/studio/insights/filters.ts`); every chart is a
+  plain Vue view of it (`app/studio/insights/views/`), so bars, columns, pie, stacked, groups,
+  table and map all filter the same way. Answers picked on one chart widen the selection (OR),
+  filters on different charts narrow it (AND); each chart's own counts leave out its own filter.
+  Every answer is a button that toggles; picked answers are highlighted and others greyed, and
+  answer order stays fixed while filtering.
 - One chart per question, generated from the form definition.
 - Clicking any answer filters every chart. Filters show with a live count ("101 of 920
   respondents") as one pill per question, in a row under the count and buttons: the
@@ -314,16 +318,14 @@ For local work, `FAKE_AI=1 npm run dev` gives the AI buttons canned replies.
   answers are grouped, by hand or with AI suggestions.
 - Breakdown toggle: show a chart split by gender, age band or location.
 - Map that filters with the charts: Leaflet with circle markers at the rounded
-  locations, redrawn on each filter change (dc.leaflet was written for older D3 and
-  Leaflet, so it isn't used).
+  locations, redrawn on each filter change; points outside a drawn area are greyed.
 
 **How it is built (step 4).** `/studio/insights/<form-id>` (team only) loads
 `/api/insights/data`: the form, its versions and the consenting interviews
 (refusals are counted, never sent). Defaults to the newest version with answers;
 "all versions together" matches questions by id. The page controls sit on one row, even on a phone: a
 Live / Test switch, a version menu and a colours menu. Several-answer bases count
-each respondent once (crossfilter's own count is per answer, so a custom
-reducer is used). Bars are the share of the base (who answered that
+each respondent once. Bars are the share of the base (who answered that
 question and match the other filters) on a fixed 0-100% scale, so a bar's length is
 its %. Each chart has one switch that changes the view in place and keeps its
 filter; the choice is remembered per question on that device. Views offered where
@@ -335,10 +337,9 @@ average, lowest, highest); Running total for interviews per day. Colours follow 
 answer, not its rank; ordered answers (scales, age) use one hue light to dark. A
 "Colours" menu offers presets - Subvators (default, brand colours), Bright, Ocean,
 Colour-blind safe - each checked for colour-blind separation and lightness on white,
-saved on that device; every colour is also named with its % beside it. **Live
-check:** after every filter change each chart's base, counts and averages are
-recomputed straight from the answers (without crossfilter) and compared; a mismatch
-shows a warning on that card. Cards keep the same layers - heading and base, then a
+saved on that device; every colour is also named with its % beside it. **Checked counts:**
+`tests/insights-filters.test.ts` applies hundreds of random filter changes across every chart
+type and compares every chart's base and counts with a slow independent recount. Cards keep the same layers - heading and base, then a
 controls row (view switch, clear this filter), then the figure, then extras (codes,
 "Other" answers, AI themes) - always below the figure, side by side when there is
 room, so a chart never changes width when a breakdown appears. No divider lines
@@ -668,9 +669,6 @@ SQLite host.
 | TypeScript 6.0.3, vue-tsc 3.3.14, tsx 4.23.15 | Apache-2.0 / MIT | Type checking; running TypeScript locally and in tests |
 | @tanstack/vue-query 5.108.4 | MIT | The one data layer for the Vue pages |
 | qrcode-generator 1.4.4 | MIT | QR codes for form links (bundled from npm) |
-| dc.js 4.2.7 | Apache-2.0 | Linked dashboard charts |
-| crossfilter2 1.5.4 | Apache-2.0 | Filtering engine |
-| D3 7.9.2 | ISC | Chart drawing |
 | Leaflet 1.9.4 | BSD-2-Clause | Map |
 | scipy, statsmodels (development only) | BSD | Reference numbers that `app/studio/insights/stats.ts` is tested against |
 | @libsql/client 0.18 | MIT | Database client |
@@ -680,10 +678,9 @@ SQLite host.
 | bge-reranker-base (Xenova 8-bit build) | MIT | Search reranking |
 | Besley, Figtree | SIL Open Font License | Brand fonts, served from the site so forms work offline |
 
-Libraries are npm packages at exact versions, bundled into the site by Vite (dc.js, crossfilter2, D3
-and Leaflet load only with the Insights dashboard; dc shares the one D3 through an npm override);
-fonts are in `fonts/`. So the site never depends on another site at run time. dc.js is looking for new maintainers; it
-is stable, and the pinned copy can be maintained here if needed.
+Libraries are npm packages at exact versions, bundled into the site by Vite (Leaflet loads only
+with the Insights dashboard; the charts are the app's own Vue views); fonts are in `fonts/`. So the
+site never depends on another site at run time.
 
 ## 11. Build order
 

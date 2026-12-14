@@ -77,7 +77,7 @@ and from the tab bar.
   live updates. Analysis has two views, What's related and Models (`?view=models`).
   The old `/insights/<form-id>` page is gone; Vercel redirects it (and `/insights`) here,
   keeping the query string. Code: pages in `app/studio/pages/insights/`, the engine
-  (crossfilter dimensions and the recount checks), statistics, CSV and chart parts in
+  (`filters.ts`, the one filter list, and `engine.ts`, which counts every chart from it), the chart views in `views/`, statistics, CSV and chart parts in
   `app/studio/insights/`.
 
 ### Team `/team`
