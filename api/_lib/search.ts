@@ -2,7 +2,9 @@
 // 1. syncIndex keeps one row per searchable text in search_index, with its embedding (a 384-number
 //    vector from an open-source model; see api/_lib/models.ts). Only new or changed texts are embedded.
 // 2. searchIndex finds candidates two ways - nearest vectors (meaning) and plain word matches - then
-//    a cross-encoder reranker reads the query beside each candidate and orders them.
+//    a cross-encoder reranker reads the query beside each candidate. The three orderings (meaning, words,
+//    reranker) are combined by Reciprocal Rank Fusion, so a result high in any one of them rises.
+// Questions and their answers carry the question's number as Insights shows it (Q4), so "Q4" finds them.
 // Only consented answers are indexed. Locations, names and enumerator details are never indexed.
 import { createHash } from "node:crypto";
 import type { Client } from "@libsql/client";
@@ -19,11 +21,18 @@ export type Models = {
 };
 type Doc = { id: string; kind: SearchKind; form: string; text: string; body: string; sub: string; test: 0 | 1; hash?: string };
 type IndexRow = { id: string; kind: SearchKind; form_id: string; text: string; body: string; sub: string; test: number; d: number };
-type Candidate = IndexRow & { sim: number; exact: boolean; more: number; score: number; rank: number };
+type Candidate = IndexRow & { sim: number; exact: boolean; byNum: boolean; words: number; more: number; score: number; rank: number };
 
 export const DIM = 384;
 const MAX_TEXT = 600;
-const CANDIDATES = 50, KEYWORD = 20, RERANK = 40;
+const CANDIDATES = 50, KEYWORD = 200, RERANK = 40;
+// Reciprocal Rank Fusion (Cormack, Clarke and Buettcher, SIGIR 2009): each list a result is in adds
+// 1 / (RRF_K + its place in that list). 60 is the constant from the paper and the usual default.
+const RRF_K = 60;
+/** A question number as Insights shows it: Q followed by digits. Typed alone, it is a lookup, not a meaning. */
+const QNUM = /^q\d+$/i;
+/** "question 7", "question no. 7", "qn 7", "Q 7", "Q.7" and "Q#7" are all written Q7 before words are matched. */
+export const asNumbers = (q: string): string => q.replace(/(^|[^\p{L}\p{N}])(?:questions?|qn|q)\s*(?:no\.?|number|#)?\s*\.?\s*#?\s*(\d+)(?![\p{L}\p{N}])/giu, "$1q$2");
 // When a result is kept. Measured on the real models with the sample form: on short texts (question
 // titles, short answers) the reranker is noisy - "Gender of respondent" scored -2.2 for "new member",
 // as high as genuine matches - while closeness in meaning separates them (genuine 0.39-0.46,
@@ -51,6 +60,9 @@ export async function collectDocs(c: Client): Promise<Doc[]> {
     if (!seen || seen.v < Number(r.version)) latest.set(r.form_id, { v: Number(r.version), def });
   }
   const docs: Doc[] = [];
+  // Question numbers follow the latest version, as in Insights: Q1 is the first question.
+  const nums = new Map<string, string>();
+  for (const [form, { def }] of latest) (def.questions || []).forEach((q, i) => nums.set(form + ":" + q.id, "Q" + (i + 1)));
   for (const [form, { def }] of latest) {
     const main = def.languages?.[0] || "en";
     const title = clip(tr(def.title, main) || form, 200);
@@ -59,7 +71,7 @@ export async function collectDocs(c: Client): Promise<Doc[]> {
       const text = clip(tr(q.text, main), 300);
       if (!text) continue;
       const options = (q.options || []).map((o) => tr(o.label, main)).filter(Boolean).join(", ");
-      docs.push({ id: "q:" + form + ":" + q.id, kind: "question", form, text, body: clip(text + (options ? " (" + options + ")" : "")), sub: "Question in " + title, test: 0 });
+      docs.push({ id: "q:" + form + ":" + q.id, kind: "question", form, text, body: clip(text + (options ? " (" + options + ")" : "")), sub: nums.get(form + ":" + q.id) + " · Question in " + title, test: 0 });
     }
   }
   const responses = await all<{ uid: string; form_id: string; version: number; is_test: number; answers: string }>(c, "SELECT uid, form_id, version, is_test, answers FROM responses WHERE consent = 1");
@@ -74,9 +86,9 @@ export async function collectDocs(c: Client): Promise<Doc[]> {
       // Only free text: written-answer questions and "Other, please specify".
       const other = key.endsWith("_other"), q = byId.get(other ? key.slice(0, -6) : key);
       if (!q || (!other && q.type !== "text")) continue;
-      const text = clip(value);
+      const text = clip(value), num = nums.get(r.form_id + ":" + q.id);
       docs.push({ id: "a:" + r.uid + ":" + key, kind: "answer", form: r.form_id, text, body: text,
-        sub: clip(tr(q.text, main), 120) + (other ? " (Other)" : "") + " · " + clip(tr(def.title, main) || r.form_id, 80), test: Number(r.is_test) ? 1 : 0 });
+        sub: (num ? num + " · " : "") + clip(tr(q.text, main), 120) + (other ? " (Other)" : "") + " · " + clip(tr(def.title, main) || r.form_id, 80), test: Number(r.is_test) ? 1 : 0 });
     }
   }
   return docs;
@@ -128,41 +140,69 @@ export async function searchIndex(c: Client, query: string, scope: SearchScope, 
   const near = await all<IndexRow>(c,
     `SELECT ${cols}, vector_distance_cos(emb, vector32(?)) AS d FROM search_index WHERE ${inKinds} ORDER BY d LIMIT ${CANDIDATES * 4}`,
     [JSON.stringify(Array.from(qv)), ...kinds]);
-  const like = "%" + q.replace(/[\\%_]/g, (m) => "\\" + m) + "%";
-  const words = await all<IndexRow>(c,
-    `SELECT ${cols}, vector_distance_cos(emb, vector32(?)) AS d FROM search_index WHERE ${inKinds} AND (body LIKE ? ESCAPE '\\' OR sub LIKE ? ESCAPE '\\') LIMIT ${KEYWORD}`,
-    [JSON.stringify(Array.from(qv)), ...kinds, like, like]);
+  // Word candidates: every row with any word typed in its text or its place (sub), questions first.
+  const terms = [...new Set(asNumbers(q).toLowerCase().match(/[\p{L}\p{N}]+/gu) || [])];
+  const likes = terms.map((t) => "%" + t.replace(/[\\%_]/g, (m) => "\\" + m) + "%");
+  const words = likes.length ? await all<IndexRow>(c,
+    `SELECT ${cols}, vector_distance_cos(emb, vector32(?)) AS d FROM search_index WHERE ${inKinds} AND (${likes.map(() => "body LIKE ? ESCAPE '\\' OR sub LIKE ? ESCAPE '\\'").join(" OR ")})
+     ORDER BY CASE kind WHEN 'form' THEN 0 WHEN 'question' THEN 1 ELSE 2 END LIMIT ${KEYWORD}`,
+    [JSON.stringify(Array.from(qv)), ...kinds, ...likes.flatMap((l) => [l, l])]) : [];
   // One candidate per distinct text in the same form and place (sub); `more` counts the repeats.
   const byKey = new Map<string, Candidate>();
   const keyOf = (r: IndexRow): string => [r.kind, r.form_id, r.sub, r.text.toLowerCase(), Number(r.test)].join("\u0000");
+  const fresh = (r: IndexRow): Candidate => ({ ...r, sim: 1 - Number(r.d), exact: false, byNum: false, words: 0, more: 0, score: 0, rank: 0 });
   for (const r of near) {
     const k = keyOf(r), hit = byKey.get(k);
-    if (hit) hit.more++; else if (byKey.size < CANDIDATES) byKey.set(k, { ...r, sim: 1 - Number(r.d), exact: false, more: 0, score: 0, rank: 0 });
+    if (hit) hit.more++; else if (byKey.size < CANDIDATES) byKey.set(k, fresh(r));
   }
-  // The SQL LIKE above finds candidates (it matches inside words: "age" in "language"). A result counts
-  // as an exact match only if every word typed starts a word in its own text.
-  const terms = q.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+  for (const r of words) if (!byKey.has(keyOf(r))) byKey.set(keyOf(r), fresh(r));
+  // SQL LIKE finds candidates (it matches inside words: "age" in "language"). Here a word counts only
+  // where it starts a word; a question number (Q4) counts only as a whole word in the place, so Q4 is not Q40.
   const esc = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const exactIn = (body: string): boolean => terms.length > 0 && terms.every((t) => new RegExp("(^|[^\\p{L}\\p{N}])" + esc(t), "iu").test(body));
-  for (const r of near) { const hit = byKey.get(keyOf(r)); if (hit && exactIn(r.body)) hit.exact = true; }
-  for (const r of words) {
-    const k = keyOf(r), hit = byKey.get(k);
-    if (hit) hit.exact = hit.exact || exactIn(r.body);
-    else byKey.set(k, { ...r, sim: 1 - Number(r.d), exact: exactIn(r.body), more: 0, score: 0, rank: 0 });
+  const starts = (hay: string, t: string): boolean => new RegExp("(^|[^\\p{L}\\p{N}])" + esc(t), "iu").test(hay);
+  const whole = (hay: string, t: string): boolean => new RegExp("(^|[^\\p{L}\\p{N}])" + esc(t) + "($|[^\\p{L}\\p{N}])", "iu").test(hay);
+  const ids = terms.filter((t) => QNUM.test(t)), plain = terms.filter((t) => !QNUM.test(t));
+  for (const r of byKey.values()) {
+    const idOk = ids.every((t) => whole(r.sub, t));
+    r.byNum = ids.length > 0 && idOk;
+    r.exact = terms.length > 0 && idOk && plain.every((t) => starts(r.body, t));
+    r.words = ids.filter((t) => whole(r.sub, t)).length * 2 + plain.filter((t) => starts(r.body, t)).length * 2 + plain.filter((t) => !starts(r.body, t) && starts(r.sub, t)).length;
   }
-  const byId = byKey;
-  // Exact word matches first, then the nearest in meaning, up to what the reranker reads.
-  const cands = [...byId.values()].sort((a, b) => (Number(b.exact) - Number(a.exact)) || (b.sim - a.sim)).slice(0, RERANK);
+  const cands = [...byKey.values()];
   if (!cands.length) return [];
-  const scores = await rerank(q, cands.map((r) => r.body));
-  cands.forEach((r, i) => { r.score = scores[i] ?? 0; });
-  cands.forEach((r) => { r.rank = r.score + SIM_WEIGHT * r.sim + (r.exact ? 2 : 0); });
-  return cands
+  // The three orderings. Meaning and the reranker only list results they find at least loosely relevant,
+  // so a query such as "Q4", which means nothing to them, is decided by the words.
+  const KIND_ORDER: Record<SearchKind, number> = { form: 0, question: 1, answer: 2 };
+  const byMeaning = cands.filter((r) => r.sim >= LOOSE).sort((a, b) => b.sim - a.sim);
+  const byWords = cands.filter((r) => r.words > 0).sort((a, b) => b.words - a.words || KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.body.length - b.body.length);
+  const fuse = (lists: Candidate[][]): Map<Candidate, number> => {
+    const f = new Map<Candidate, number>();
+    for (const list of lists) list.forEach((r, i) => f.set(r, (f.get(r) ?? 0) + 1 / (RRF_K + i + 1)));
+    return f;
+  };
+  // The reranker reads the best of the first two orderings, fused.
+  const first = fuse([byMeaning, byWords]);
+  const toRead = cands.filter((r) => first.has(r)).sort((a, b) => (first.get(b) ?? 0) - (first.get(a) ?? 0)).slice(0, RERANK);
+  if (!toRead.length) return [];
+  const scores = await rerank(q, toRead.map((r) => r.body));
+  toRead.forEach((r, i) => { r.score = scores[i] ?? 0; });
+  const byReranker = toRead.filter((r) => r.score >= RERANK_SURE).sort((a, b) => b.score - a.score);
+  const fused = fuse([byMeaning, byWords, byReranker]);
+  toRead.forEach((r) => { r.rank = fused.get(r) ?? 0; });
+  return toRead
     .filter((r) => !(r.kind === "answer" && isEmptyAnswer(r.text)))
-    .filter((r) => r.exact || r.sim >= CLOSE || (r.score >= RERANK_SURE && r.sim >= LOOSE))
-    .sort((a, b) => b.rank - a.rank)
+    .filter((r) => r.exact || r.byNum || r.sim >= CLOSE || (r.score >= RERANK_SURE && r.sim >= LOOSE))
+    // A question number typed is a lookup: what has it comes first, ordered by the fusion.
+    .sort((a, b) => Number(b.byNum) - Number(a.byNum) || b.rank - a.rank)
     .slice(0, limit)
-    .map((r) => ({ kind: r.kind, text: r.text, sub: r.sub, form: r.form_id, test: Boolean(Number(r.test)), more: r.more, score: Math.round(r.score * 100) / 100 }));
+    .map((r) => ({ kind: r.kind, text: r.text, sub: r.sub, form: r.form_id, q: questionOf(r), test: Boolean(Number(r.test)), more: r.more, score: Math.round(r.score * 100) / 100 }));
+}
+
+/** The question a result belongs to, from its index id: q:<form>:<question> or a:<response>:<question>[_other]. */
+function questionOf(r: IndexRow): string | null {
+  if (r.kind === "form") return null;
+  const key = r.id.slice(r.id.lastIndexOf(":") + 1);
+  return key.endsWith("_other") ? key.slice(0, -6) : key;
 }
 
 // A stand-in for the models in tests and local runs without them (SEARCH_FAKE=1): words and

@@ -2,7 +2,8 @@
 // Questions: one card per question, in the order they were asked. "Break down by" splits every card
 // by another question, with a test of the difference. A written question grouped into AI themes is one
 // card: the themes chart, then its answers; "Other" themes sit inside their question's card.
-import { computed } from "vue";
+import { computed, nextTick, onMounted, watch } from "vue";
+import { useRoute } from "vue-router";
 import { useDash } from "@/studio/insights/context.js";
 import FilterBar from "@/studio/insights/parts/FilterBar.vue";
 import ChartCard from "@/studio/insights/parts/ChartCard.vue";
@@ -11,6 +12,15 @@ import QuoteList from "@/studio/insights/parts/QuoteList.vue";
 
 const dash = useDash();
 const entries = computed(() => dash.bySection("questions").filter((e) => !e.within));
+// A link to one question (#q-<id>, from search) opens the page at its card.
+const route = useRoute();
+async function toHash(): Promise<void> {
+  if (!route.hash) return;
+  await nextTick();
+  document.getElementById(decodeURIComponent(route.hash.slice(1)))?.scrollIntoView({ block: "start" });
+}
+onMounted(toHash);
+watch(() => route.hash, toHash);
 function jump(e: Event): void {
   const sel = e.target as HTMLSelectElement;
   document.getElementById(`q-${sel.value}`)?.scrollIntoView({ behavior: "smooth", block: "start" });

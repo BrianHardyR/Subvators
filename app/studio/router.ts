@@ -76,5 +76,6 @@ const routes: RouteRecordRaw[] = [
 export const router = createRouter({
   history: createWebHistory("/studio/"),
   routes,
-  scrollBehavior: (_to, _from, saved) => saved ?? { top: 0 },
+  // A link to a place on a page (#q-4) is scrolled to by that page once its content is drawn.
+  scrollBehavior: (to, _from, saved) => saved ?? (to.hash ? false : { top: 0 }),
 });

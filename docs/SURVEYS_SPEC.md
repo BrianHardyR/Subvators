@@ -231,6 +231,9 @@ ease, listening frequency). Insights shows the rating's own range; Groups (0-6 /
   checking an enumerator code shows "Checking the code…", and after an interview the
   screen follows the sending live: "Sending it now…", then "Sent", or that it will go
   when there is signal.
+- **Empty states** (Studio's `EmptyState` component). A list, page or search with
+  nothing to show says so with an icon in a round tile, one short line ("No forms
+  yet", "No matches for “…”"), the next step in words, and buttons for it if any.
 - **Plain wording.** Nothing a person sees names the hosting, database or AI vendor,
   or setting names. The sign-in page explains the first sign-in under "Setting up
   Studio for the first time?"; the break-glass account is called the "setup account".
@@ -265,15 +268,33 @@ ease, listening frequency). Insights shows the rating's own range; Groups (0-6 /
     `F32_BLOB(384)`). Each search first brings it up to date (at most once a minute,
     up to 800 new or changed texts at a time; identical texts are embedded once) and
     drops texts whose form or answer is gone.
-  - **Finding:** the 50 nearest texts by meaning plus up to 20 plain word matches;
-    the reranker reads the query beside each. A result is kept if every word typed
-    starts a word in it, or it is close in meaning (cosine >= 0.35), or the reranker
-    is fairly sure (>= -1) and it is loosely close (>= 0.2); they are ordered by
-    reranker score + 10 x closeness. These numbers were measured on the real models:
-    on short texts the reranker alone rated unrelated questions as high as genuine
-    matches. Non-answers ("N/A", "none", "don't know"...) are never indexed, since
-    the reranker scored them as matches for almost anything. Identical answers fold
-    into one result ("+N more like this"). Test answers are marked.
+  - **Question numbers:** questions and their written answers carry the question's
+    number as Insights shows it (Q1 is the first question of the latest version).
+    "Q7", "Q 7", "question 7", "qn 7" and "question no. 7" are all read as Q7, and a
+    number matches only as a whole word (Q1 is not Q12). A number typed is a lookup:
+    results with it come first. With a form's name ("REF-FMKK question 7") that
+    form's question leads. A question or answer opens its card in Insights
+    (`/studio/insights/<form>/questions#q-<id>`).
+  - **Finding:** three orderings, combined by Reciprocal Rank Fusion (Cormack, Clarke
+    and Buettcher, SIGIR 2009; each list adds 1 / (60 + place)):
+    1. meaning: the 50 nearest texts, listed if at least loosely close (cosine >= 0.2);
+    2. words: up to 200 texts with any word typed, ranked by the words that start a
+       word in the text (2 each) or its place (1 each), a question number counting 2;
+    3. the reranker, which reads the query beside the 40 best of the first two lists
+       fused, listing those it is fairly sure of (>= -1).
+    A text in only one list can still rank high: that is what lets "Q7" or an exact
+    phrase win over near meanings. A result is kept if it has the question number
+    typed, or every word typed starts a word in it, or it is close in meaning
+    (cosine >= 0.35), or the reranker is fairly sure and it is loosely close. These
+    thresholds were measured on the real models: on short texts the reranker alone
+    rated unrelated questions as high as genuine matches. Non-answers ("N/A", "none",
+    "don't know"...) are never indexed, since the reranker scored them as matches for
+    almost anything. Identical answers fold into one result ("+N more like this").
+    Test answers are marked.
+  - **While it works:** the line under the field shows a spinner with "Searching by
+    meaning" ("Starting search" after 4 seconds, while the models load on a cold
+    start) and grey placeholder rows hold the results' place; then the count. Nothing
+    found shows the empty state, with "Search everything" when a scope is picked.
   - **Order on screen:** things on the device that match every word typed (a person,
     "Add a team member") come first, then matches by meaning, then things that match
     only some of the words.

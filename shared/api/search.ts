@@ -9,6 +9,8 @@ export type SearchResult = {
   /** Where it is, such as "Question in <form title>". */
   sub: string;
   form: string;
+  /** The question it is or answers, for a link to its card in Insights; null for a form. */
+  q: string | null;
   test: boolean;
   /** How many identical texts were folded into this one. */
   more: number;

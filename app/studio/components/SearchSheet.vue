@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // The search sheet. Instant matching on this device for forms, people and settings; the server adds
-// matches by meaning (questions and written answers) from /api/search. Only what the person's scopes cover is
+// matches by meaning and by question number (Q4) from /api/search. A question or answer opens its card in Insights. Only what the person's scopes cover is
 // offered: forms with forms or results, written answers with results, members and setup for admins.
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import EmptyState from "./EmptyState.vue";
 import { useRouter, type RouteLocationRaw } from "vue-router";
 import Icon, { type IconName } from "./Icon.vue";
 import { recentSearches, rememberSearch, startWith } from "./home/search.js";
@@ -149,6 +150,8 @@ const state = computed<{ icon: IconName | "spin"; label: string; more?: string }
   if (!text.value) return null;
   if (remoteState.value === "slow") return { icon: "spin", label: "Starting search", more: "up to a minute the first time" };
   if (remoteState.value === "loading") return { icon: "spin", label: "Searching by meaning" };
+  // Nothing found: the empty state below says so; this line keeps only a note from the server.
+  if (!shown.value.length) return extra.value ? { icon: remoteState.value === "failed" ? "stop" : "clock", label: extra.value } : null;
   if (remoteState.value === "failed") return { icon: "stop", label: plural(shown.value.length, "result", "results"), more: extra.value ?? undefined };
   return { icon: remoteState.value === "ok" ? "spark" : "search", label: plural(shown.value.length, "result", "results"), more: extra.value ?? undefined };
 });
@@ -176,7 +179,9 @@ async function runSearch(): Promise<void> {
         icon: isAnswer ? "quote" : "forms",
         title: isAnswer ? `“${r.text}”` : r.text,
         sub: `${r.sub}${r.more ? ` · +${r.more} more like this` : ""}${r.test ? " · test answer" : ""}`,
-        ...(isAnswer ? { to: { name: "insights-form", params: { form: r.form }, query: r.test ? { test: "1" } : {} } } : { to: formTo(r.form) }),
+        to: r.q && can("results")
+          ? { name: "insights-questions", params: { form: r.form }, query: r.test ? { test: "1" } : {}, hash: `#q-${r.q}` }
+          : isAnswer ? { name: "insights-form", params: { form: r.form }, query: r.test ? { test: "1" } : {} } : formTo(r.form),
       };
     });
     remoteState.value = "ok";
@@ -252,7 +257,7 @@ onUnmounted(() => {
       <p class="searchstate" role="status" aria-live="polite">
         <template v-if="state">
           <span v-if="state.icon === 'spin'" class="spin" aria-hidden="true" /><Icon v-else :name="state.icon" />
-          <span class="stnow">{{ state.label }}</span><span v-if="state.more" class="stmore">{{ state.more }}</span>
+          <span class="stnow">{{ state.label }}</span><span v-if="state.more" class="stmore">· {{ state.more }}</span>
         </template>
       </p>
       <ul class="results">
@@ -284,9 +289,12 @@ onUnmounted(() => {
           <template v-if="searching">
             <li v-for="n in (shown.length ? 1 : 3)" :key="'s' + n" class="skel-row" aria-hidden="true"><span class="skel-lines"><span class="skel skel-w60" /><span class="skel skel-w40" /></span></li>
           </template>
-          <li v-else-if="!shown.length" class="hint empty">Nothing close. Try other words, or another language.</li>
         </template>
       </ul>
+      <EmptyState v-if="text && !searching && !shown.length" icon="search" :title="`No matches for “${text}”`"
+        body="Try other words or another language, or a question number such as Q7.">
+        <button v-if="scope !== 'all'" class="button outline" type="button" @click="scope = 'all'">Search everything</button>
+      </EmptyState>
     </div>
   </div>
 </template>

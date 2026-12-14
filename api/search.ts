@@ -41,7 +41,7 @@ export const GET = answerErrors(async (request) => {
       lastSync = pending ? 0 : Date.now();
     }
     const results = await searchIndex(c, q, scope, m);
-    return json({ results, pending, note: pending ? "Still reading " + pending + " newer texts; results will fill in over the next searches." : null } satisfies SearchReply);
+    return json({ results, pending, note: pending ? "Still indexing " + pending + " new texts" : null } satisfies SearchReply);
   } catch (err) {
     console.error("search failed", err);
     return error(503, "Search by meaning isn't available right now. Matches by name still work.");

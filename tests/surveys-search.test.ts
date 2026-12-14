@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { useTestDatabase, post, getRequest, reply, signInAdmin, sampleForm } from "./helpers.js";
 import { db, one } from "../api/_lib/db.js";
 import { GET as search } from "../api/search.js";
-import { collectDocs, syncIndex, searchIndex, fakeModels, isEmptyAnswer } from "../api/_lib/search.js";
+import { collectDocs, syncIndex, searchIndex, fakeModels, isEmptyAnswer, asNumbers } from "../api/_lib/search.js";
 import type { SearchReply, SearchScope } from "../shared/api/search.js";
 
 const BREAKGLASS = "vercel-breakglass-value-0007";
@@ -59,6 +59,29 @@ test("search finds answers and questions, with scopes and test answers marked", 
   assert.equal(music.find((r) => r.text.includes("music shows"))?.test, true);
   // Nothing about locations is ever returned.
   assert.ok(!JSON.stringify(all).includes("34.86"));
+});
+
+test("a question number (Q4, as Insights shows it) finds that question and its answers first", async () => {
+  const num = (id: string): string => "Q" + (sample.questions.findIndex((q) => q.id === id) + 1);
+  const q12 = num("q12");
+  const hits = await results(q12.toLowerCase());
+  assert.equal(hits[0]?.kind, "question", JSON.stringify(hits));
+  assert.equal(hits[0]?.q, "q12");
+  assert.match(hits[0]?.sub ?? "", new RegExp("^" + q12 + " · Question in "));
+  // Its written answers come next and link to it; nothing numbered Q1x is taken for Q1.
+  assert.ok(hits.some((r) => r.kind === "answer" && r.q === "q12" && r.text.startsWith("We need clean water")));
+  assert.ok(hits.filter((r) => r.kind !== "form").every((r) => r.q === "q12" || !r.sub.startsWith(q12 + " ")));
+  const q1 = await results("Q1", "forms");
+  assert.ok(q1.every((r) => !/^Q1\d/.test(r.sub)), JSON.stringify(q1));
+  // "Other, please specify" answers belong to their question; a number and words together narrow it.
+  assert.ok((await results(num("q2"), "answers")).some((r) => r.q === "q2" && r.text === "Neighbour's phone"));
+  // "question 12", "Q 12" and "qn 12" mean the same; a form's name with a number puts that form's question first.
+  for (const said of ["question " + q12.slice(1), "Q " + q12.slice(1), "qn " + q12.slice(1)]) assert.equal((await results(said, "forms"))[0]?.q, "q12", said);
+  const named = await results("REF-FMKK " + q12, "forms");
+  assert.equal(named[0]?.q, "q12", JSON.stringify(named));
+  assert.equal(asNumbers("faq 7"), "faq 7");
+  const both = await results(q12 + " water", "answers");
+  assert.equal(both[0]?.text, "We need clean water near block 4", JSON.stringify(both));
 });
 
 test("the index follows changes: new answers are added and deleted forms disappear", async () => {
