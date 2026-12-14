@@ -39,10 +39,11 @@ async function submit(): Promise<void> {
     <label for="add-email">Email</label>
     <input id="add-email" v-model="email" type="email" autocomplete="off" autocapitalize="none" spellcheck="false" required>
     <label for="add-role">Role</label>
-    <select id="add-role" v-model="role">
-      <option value="member">Member: makes forms and reads results</option>
-      <option value="admin">Admin: also manages the team and the setup</option>
+    <select id="add-role" v-model="role" aria-describedby="add-role-hint">
+      <option value="member">Member</option>
+      <option value="admin">Admin</option>
     </select>
+    <p id="add-role-hint" class="hint">{{ role === "admin" ? "Admins also manage the team and the setup." : "Members make forms and read results." }}</p>
     <ErrorLine :error="add.error.value" />
     <button class="button" type="submit" :disabled="add.isPending.value">{{ add.isPending.value ? "Adding…" : "Add and make a temporary password" }}</button>
   </form>

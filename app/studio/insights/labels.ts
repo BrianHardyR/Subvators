@@ -1,5 +1,5 @@
 // Small helpers shared by the dashboard: a form's words in its main language, answers' labels and order.
-import type { FormDefinition, Question } from "@shared/form.js";
+import type { FormDefinition, Question } from "../../../shared/form.js";
 
 export type Key = string | number;
 
@@ -12,7 +12,7 @@ export const fmtDate = (iso: string | null | undefined): string =>
 export const fitWords = (s: string, n: number): string => {
   if (s.length <= n) return s;
   const cut = s.slice(0, Math.max(1, n - 1));
-  const sp = cut.lastIndexOf(" ");
+  const sp = s.slice(0, n).lastIndexOf(" "); // a space right after the cut still ends a whole word
   return `${(sp > n * 0.4 ? cut.slice(0, sp) : cut).replace(/[\s,;:–-]+$/, "")}…`;
 };
 export const short = (s: unknown, n = 60): string => { const t = String(s ?? ""); return t.length > n ? t.slice(0, n - 1) + "…" : t; };

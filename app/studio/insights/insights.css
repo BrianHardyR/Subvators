@@ -3,10 +3,10 @@
 .ins h1 { margin-bottom: 0; overflow-wrap: anywhere; }
 .ins .lead { margin: 0; }
 .controls { display: flex; gap: 8px; align-items: center; max-width: 640px; }
-.controls select { flex: 1 1 0; min-width: 0; width: auto; height: 44px; padding: 0 26px 0 10px; font-size: 16px; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
+.controls select { flex: 1 1 0; min-width: 0; width: auto; height: 48px; min-height: 48px; padding: 0 26px 0 10px; font-size: 16px; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
 @media (max-width: 360px) { .dataseg button { padding: 0 8px; } .controls select { padding: 0 20px 0 8px; } }
 .dataseg { flex: 0 0 auto; display: inline-flex; gap: 2px; padding: 0; background: var(--shade); border-radius: 12px; }
-.dataseg button { min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: transparent; color: var(--ink); font: 600 14px var(--sans); cursor: pointer; }
+.dataseg button { min-height: 48px; padding: 0 12px; border: 0; border-radius: 12px; background: transparent; color: var(--ink); font: 600 14px var(--sans); cursor: pointer; }
 .dataseg button[aria-pressed=true] { background: var(--forest); color: var(--paper); }
 .dataseg button:not([aria-pressed=true]):hover { background: var(--white); }
 .dataseg button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }

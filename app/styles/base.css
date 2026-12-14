@@ -134,7 +134,7 @@ body.sheet-open { overflow: hidden; }
 .recent .meta, .recent.empty span { font-size: 13px; color: var(--muted); margin-top: auto; }
 .recent.empty { flex-basis: 100%; }
 .recenttop { display: flex; justify-content: space-between; align-items: center; color: var(--burgundy); }
-.recent.lead { background: var(--forest); border-color: var(--forest); color: var(--paper); }
+.recent.lead { margin: 0; background: var(--forest); border-color: var(--forest); color: var(--paper); }
 .recent.lead .recenttop { color: var(--gold); }
 .recent.lead .meta { color: #d9e3dc; }
 .badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 10px; background: var(--shade); color: var(--muted); white-space: nowrap; }
