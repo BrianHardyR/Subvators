@@ -41,6 +41,8 @@ const ICONS = {
   play: '<circle cx="12" cy="12" r="8.5"/><path d="M10 8.5v7l5.5-3.5z"/>',
   // Insights: clearing filters, downloading, and the chart views
   filter: '<path d="M4 5h16l-6 7.5V19l-4 2v-8.5z"/>',
+  // A funnel sending its filter outwards: a chart whose pick filters the other charts.
+  "filter-out": '<path d="M3 5h13l-5 6.5V18l-3 2v-8.5z"/><path d="M15 15h6m-2.5-2.5L21 15l-2.5 2.5"/>',
   "filter-x": '<path d="M3 5h13l-5 6.5V18l-3 2v-8.5z"/><path d="m17 10 4 4M21 10l-4 4"/>',
   download: '<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>',
   "v-bars": '<path d="M4 6h12M4 12h16M4 18h8"/>',

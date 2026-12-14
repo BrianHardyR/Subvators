@@ -8,6 +8,9 @@ const custom = (key: keyof AnalysisValues): boolean => JSON.stringify(S.settings
 const c3 = (xs: number[]): [string, string, string] => [num(xs[0] ?? 0), num(xs[1] ?? 0), num(xs[2] ?? 0)];
 
 const GLOSSARY: Record<string, string | (() => string)> = {
+  // Whom a chart counts (Scope.vue).
+  "Filters the other charts": "Your pick on this chart filters every other chart. This chart isn't narrowed by its own pick, so every answer stays visible to pick from: it counts the people matching your other filters.",
+  "Matching filters": "This chart counts only the people matching every filter in the bar above.",
   "Positive correlation": "As one answer increases, the other tends to increase as well.",
   "Negative correlation": "As one answer increases, the other tends to decrease.",
   "Association": "The answers to one question are distributed differently across the groups of the other. An association has no direction.",
