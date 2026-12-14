@@ -1,7 +1,7 @@
 # Subvators Surveys: specification
 
-Status: in use, December 2026. Studio, the phone form and Insights are live. The server, Studio and the
-phone form are TypeScript and Vue; Insights moves next.
+Status: in use, December 2026. Studio (with Insights) and the phone form are live, written in Vue and
+TypeScript, as is the server.
 
 Subvators Surveys adds questionnaires, live results and analysis to the
 Subvators website. It replaces the outside survey app used for the Bidibidi FM
@@ -665,14 +665,12 @@ SQLite host.
 | Vue 3.5.46 | MIT | The pages |
 | Vite 8.4.0, @vitejs/plugin-vue 6.0.11 | MIT | Builds the pages |
 | TypeScript 6.0.3, vue-tsc 3.3.14, tsx 4.23.15 | Apache-2.0 / MIT | Type checking; running TypeScript locally and in tests |
-| @tanstack/vue-query 5.108.4, @tanstack/query-persist-client-core 5.108.4 | MIT | The one data layer for the Vue pages, kept on the phone between visits |
-| @tanstack/query-core 5.108.7 | MIT | The data layer of the pages not yet moved to Vue (`vendor/`) |
+| @tanstack/vue-query 5.108.4 | MIT | The one data layer for the Vue pages |
 | qrcode-generator 1.4.4 | MIT | QR codes for form links (bundled from npm) |
 | dc.js 4.2.7 | Apache-2.0 | Linked dashboard charts |
 | crossfilter2 1.5.4 | Apache-2.0 | Filtering engine |
 | D3 7.9.2 | ISC | Chart drawing |
 | Leaflet 1.9.4 | BSD-2-Clause | Map |
-| jStat 1.9.6 | MIT | Test statistics in the browser |
 | scipy, statsmodels (development only) | BSD | Reference numbers that `app/studio/insights/stats.ts` is tested against |
 | @libsql/client 0.18 | MIT | Database client |
 | @anthropic-ai/sdk 1.20 | Apache-2.0 | AI drafting |
