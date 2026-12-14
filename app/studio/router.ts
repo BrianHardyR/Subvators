@@ -61,6 +61,7 @@ const routes: RouteRecordRaw[] = [
   { path: "/team/enumerators/new", name: "enumerator-new", component: () => import("./pages/team/NewEnumerator.vue"), meta: page("team", { scope: "enumerators" }) },
   { path: "/team/enumerators/:id", name: "enumerator", component: () => import("./pages/team/Enumerator.vue"), meta: page("team", { scope: "enumerators" }) },
   { path: "/team/privacy", name: "privacy", component: () => import("./pages/team/Privacy.vue"), meta: page("team", { scope: "team" }) },
+  { path: "/team/website", name: "web-settings", component: () => import("./pages/team/WebSettings.vue"), meta: page("team", { scope: "website" }) },
   { path: "/team/connections", name: "connections", component: () => import("./pages/team/Connections.vue"), meta: page("team") },
   { path: "/team/data", name: "data", component: () => import("./pages/team/YourData.vue"), meta: page("team", { scope: "team" }) },
   { path: "/team/help", name: "help", component: () => import("./pages/team/Help.vue"), meta: page("team") },

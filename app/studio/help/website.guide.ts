@@ -1,0 +1,15 @@
+import type { Guide } from "./guide.js";
+
+export default {
+  id: "website",
+  title: "Changing the website's buttons and links",
+  when: "When the website's buttons, contact email, social links or footer links need to change, without waiting for a developer.",
+  area: "Team",
+  steps: [
+    "Open Team › Web settings (you need the Website access; admins have it).",
+    "Under Buttons, change the words on each button and choose where it goes: a part of the homepage, a web address, an email or a phone number.",
+    "Under Contact, set the email address the footer's button writes to. Search engines show it too.",
+    "Add the social networks you use under Social links; leave the others empty and they are hidden. Add up to four more footer links.",
+    "Check How it looks, then Save. The website shows the changes within about 5 minutes; open it with View the website.",
+  ],
+} satisfies Guide;

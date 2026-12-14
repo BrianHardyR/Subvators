@@ -22,6 +22,7 @@ export const keys = {
   roster: ["enumerators"] as const,
   team: ["team"] as const,
   privacy: ["privacy"] as const,
+  website: ["website"] as const,
   backup: ["backup"] as const,
   /** Insights data: ["insights", form, version, "live" | "test"]; a shorter prefix refreshes every view. */
   insights: (form?: string, ...scope: string[]) => (form === undefined ? ["insights"] : ["insights", form, ...scope]) as readonly string[],

@@ -77,6 +77,7 @@ test("each scope opens its routes and nothing else", async () => {
     ["results", () => get(`insights/data?form=${form}`, member)],
     ["results", () => post("insights/targets", { form: sample.id, targets: null }, member)],
     ["enumerators", () => get("enumerators", member)],
+    ["website", () => get("website/settings", member)],
   ];
   await give([]);
   for (const [scope, run] of checks) {

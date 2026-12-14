@@ -101,9 +101,14 @@ Every page here needs the `results` scope.
 | Enumerators | `/team/enumerators` | `enumerators` | Field team list with forms per person; **Add enumerator**; older form-only codes |
 | Enumerator | `/team/enumerators/new`, `/team/enumerators/:id` | `enumerators` | Name, forms assigned, new code, share link, stop/restart |
 | Privacy notice | `/team/privacy` | `team` (admins) | Controller, contact, retention, preview |
+| Web settings (under Website) | `/team/website` | `website` | The public website's buttons, contact email, social links and footer links, a preview, View the website; changes show within about 5 minutes |
 | Connections | `/team/connections` | everyone | Database, AI help, search status |
 | Your data | `/team/data` | `team` (admins) | Backup download, database warning |
 | Help | `/team/help`, `/team/help/:guide` | everyone | Every how-to guide; replay the tours |
+
+The Team page groups its sections: You; People (Members, Enumerators); Website (Web settings,
+and later Enquiries; shown only with `website`); Setup (Privacy notice, Connections, Your data);
+Support (Help).
 
 `team` comes only with the admin role, so there is one way to be an admin; the other
 scopes are switched on or off per member on their page.
@@ -133,5 +138,6 @@ Guides are short (a title, when you'd use it, 3-6 steps). One file per guide in
 | Reading the dashboard | Insights |
 | Testing a form with made-up answers | Test answers |
 | What respondents are told (privacy) | Privacy notice |
+| Changing the website's buttons and links | Web settings |
 | Keeping a backup | Your data |
 | First-time setup (breakglass) | Sign-in screen |

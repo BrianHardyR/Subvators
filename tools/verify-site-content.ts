@@ -137,6 +137,11 @@ requireIncludes('founder role', 'Founder and Lead Visionary, Subvators Hub');
 requireIncludes('advisory headline', 'Turn community priorities into fundable partnerships.');
 requireNotIncludes('old advisory headline removed', 'Build the concept, prove the case, connect the coalition.');
 requireIncludes('contact headline', 'Make grassroots innovation visible, credible and fundable.');
+// The parts Studio's web settings fill in on the server (api/_lib/website.ts) keep their markers.
+for (const name of ['header-button', 'hero-buttons', 'footer-actions']) {
+  requireIncludes('web settings marker ' + name, '<!-- web:' + name + ' -->');
+  requireIncludes('web settings end marker ' + name, '<!-- /web:' + name + ' -->');
+}
 requireIncludes('site script', '<script type="module" src="./site/site.ts"></script>');
 requireNotIncludes('old platform eyebrow', 'Kenya-based grassroots innovation platform');
 requireNotIncludes('old platform meta', 'partnership platform for health, wealth and Earth');

@@ -1,0 +1,274 @@
+// Web settings: changed in Studio with the "website" scope, checked by one set of rules, and filled into the
+// public homepage ("/") by the router function, escaped, with the defaults when nothing (or nothing usable)
+// is stored, CDN cache headers, the page's security headers and no cookies.
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { useTestDatabase, post as send, get as fetchGet, reply, errorOf, cookieOf, signInAdmin, BASE } from "./helpers.js";
+import { db, resetForTests } from "../api/_lib/db.js";
+import { GET, HEAD } from "../api/router.js";
+import { PAGE_CACHE, FALLBACK_CACHE, PAGE_HEADERS, escapeHtml, renderHome } from "../api/_lib/website.js";
+import { checkWebSettings, homeTemplateFile, DEFAULT_WEB_SETTINGS, MAX_FOOTER_LINKS, SECTIONS, type WebSettings } from "../shared/web-settings.js";
+import { SCOPES, type Scope } from "../shared/scopes.js";
+import type { WebSettingsRefused, WebSettingsReply, WebSettingsSaved } from "../shared/api/website.js";
+import type { MemberAdded } from "../shared/api/team-members.js";
+
+const BREAKGLASS = "vercel-breakglass-value-0077";
+useTestDatabase("web", { BREAKGLASS_PASSWORD: BREAKGLASS });
+
+// The built homepage the function fills in, as app/build.ts leaves it (here: the source page, under its own name).
+const OUT = `sv-test-${process.pid}`;
+const source = readFileSync("app/index.html", "utf8");
+const templateFile = join(process.cwd(), homeTemplateFile(OUT));
+const previousOut = process.env.SV_OUT;
+process.env.SV_OUT = OUT;
+mkdirSync(dirname(templateFile), { recursive: true });
+writeFileSync(templateFile, source);
+after(() => {
+  rmSync(dirname(templateFile), { recursive: true, force: true });
+  if (previousOut === undefined) delete process.env.SV_OUT; else process.env.SV_OUT = previousOut;
+});
+
+let admin = "", member = "";
+const EMAIL = "web@example.org";
+const page = (method = "GET"): Promise<Response> => (method === "HEAD" ? HEAD : GET)(new Request(`${BASE}/api/router?__path=website/page`, { method }));
+const save = (settings: unknown, cookie = admin): Promise<Response> => send("website/settings", { settings }, cookie);
+const settingsWith = (change: Partial<WebSettings>): WebSettings => ({ ...structuredClone(DEFAULT_WEB_SETTINGS), ...change });
+const problemsOf = (input: unknown): string[] => { const c = checkWebSettings(input); return c.ok ? [] : c.problems.map((p) => `${p.field}: ${p.message}`); };
+const jsonLd = (html: string): { "@graph": Record<string, unknown>[] } => {
+  const m = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html);
+  assert.ok(m, "the page has its JSON-LD");
+  return JSON.parse(m[1] ?? "") as { "@graph": Record<string, unknown>[] };
+};
+const org = (html: string): Record<string, unknown> => jsonLd(html)["@graph"].find((n) => n["@type"] === "NGO") ?? {};
+
+async function give(scopes: Scope[]): Promise<void> {
+  const r = await send("team/update", { email: EMAIL, action: "scopes", scopes }, admin);
+  assert.equal(r.status, 200, await r.clone().text());
+}
+
+test("setup: an admin and a member", async () => {
+  admin = await signInAdmin(BREAKGLASS);
+  const temp = (await reply<MemberAdded>(await send("team", { name: "Web Editor", email: EMAIL }, admin))).temporaryPassword;
+  member = cookieOf(await send("auth/login", { email: EMAIL, password: temp }));
+  member = cookieOf(await send("auth/password", { current: temp, next: "the long rains in kitale" }, member));
+  assert.ok(admin && member);
+});
+
+test("the source page is exactly what the defaults make, with every section a button can go to", () => {
+  for (const name of ["header-button", "hero-buttons", "footer-actions"]) {
+    assert.ok(source.includes(`<!-- web:${name} -->`) && source.includes(`<!-- /web:${name} -->`), `marker ${name}`);
+  }
+  assert.equal(renderHome(source, DEFAULT_WEB_SETTINGS), source);
+  for (const s of SECTIONS) assert.ok(source.includes(` id="${s.id}"`), `section #${s.id} is on the page`);
+  assert.equal(org(source).email, DEFAULT_WEB_SETTINGS.contactEmail);
+  assert.deepEqual(org(source).sameAs, [DEFAULT_WEB_SETTINGS.social.instagram]);
+});
+
+test("only people with the website scope can read or change the settings", async () => {
+  assert.equal((await fetchGet("website/settings")).status, 401);
+  assert.equal((await save(DEFAULT_WEB_SETTINGS, "")).status, 401);
+  // Members start without it.
+  assert.equal((await fetchGet("website/settings", member)).status, 403);
+  assert.match(await errorOf(await fetchGet("website/settings", member)), /don't have access to Website/);
+  assert.equal((await save(DEFAULT_WEB_SETTINGS, member)).status, 403);
+  // Every other scope together doesn't open it either.
+  await give(SCOPES.map((s) => s.id).filter((s): s is Scope => s !== "website" && s !== "team"));
+  assert.equal((await fetchGet("website/settings", member)).status, 403);
+  await give(["website"]);
+  const d = await reply<WebSettingsReply>(await fetchGet("website/settings", member));
+  assert.deepEqual(d.settings, DEFAULT_WEB_SETTINGS);
+  assert.equal(d.updatedAt, null);
+  // Admins have every scope.
+  assert.equal((await fetchGet("website/settings", admin)).status, 200);
+  // A save sent from another site's page is refused like every other change.
+  assert.equal((await send("website/settings", { settings: DEFAULT_WEB_SETTINGS }, member, { origin: "https://evil.example" })).status, 403);
+});
+
+test("the rules: https, mailto, tel and the page's sections only; real emails; short labels", () => {
+  assert.deepEqual(problemsOf(DEFAULT_WEB_SETTINGS), []);
+  const bad = (change: Partial<WebSettings>, field: string, message: RegExp): void => {
+    const c = checkWebSettings(settingsWith(change));
+    assert.equal(c.ok, false, `${field} should be refused`);
+    const p = c.ok ? undefined : c.problems.find((x) => x.field === field);
+    assert.ok(p, `a problem for ${field}: ${problemsOf(settingsWith(change)).join("; ")}`);
+    assert.match(p.message, message);
+  };
+  for (const url of ["javascript:alert(1)", "JaVaScRiPt:alert(1)", " javascript:alert(1)", "data:text/html,<b>x</b>", "http://example.org/", "vbscript:x", "//evil.example/", "https://exa mple.org/", "https://example.org/\"onmouseover=\"x", "https://user:pw@example.org/"]) {
+    bad({ headerButton: { label: "Partner", target: url } }, "headerButton.target", /./);
+    bad({ social: { ...DEFAULT_WEB_SETTINGS.social, linkedin: url } }, "social.linkedin", /./);
+    bad({ footerLinks: [{ label: "Link", url }] }, "footerLinks.0.url", /./);
+  }
+  bad({ heroPrimary: { label: "Go", target: "#nowhere" } }, "heroPrimary.target", /no section/);
+  bad({ heroPrimary: { label: "Go", target: "" } }, "heroPrimary.target", /where it goes/);
+  bad({ social: { ...DEFAULT_WEB_SETTINGS.social, whatsapp: "mailto:a@b.org" } }, "social.whatsapp", /https/);
+  bad({ heroSecondary: { label: "Write", target: "mailto:not-an-email" } }, "heroSecondary.target", /email address/);
+  bad({ heroSecondary: { label: "Write", target: "mailto:a@b.org?subject=x" } }, "heroSecondary.target", /email address/);
+  bad({ heroSecondary: { label: "Call", target: "tel:call me" } }, "heroSecondary.target", /phone number/);
+  for (const email of ["", "hello", "hello@", "a@b", "a b@c.org", "a@b.org\"><script>", "x".repeat(250) + "@b.org"]) bad({ contactEmail: email }, "contactEmail", /email/i);
+  bad({ headerButton: { label: "x".repeat(41), target: "#contact" } }, "headerButton.label", /at most 40/);
+  bad({ headerButton: { label: "   ", target: "#contact" } }, "headerButton.label", /some words/);
+  bad({ contactButtonLabel: "y".repeat(41) }, "contactButtonLabel", /at most 40/);
+  bad({ footerLinks: [{ label: "z".repeat(41), url: "https://a.org/" }] }, "footerLinks.0.label", /at most 40/);
+  bad({ footerLinks: Array.from({ length: MAX_FOOTER_LINKS + 1 }, (_, i) => ({ label: `L${i}`, url: "https://a.org/" })) }, "footerLinks", /at most 4/);
+  // What is allowed, tidied.
+  const ok = checkWebSettings(settingsWith({
+    headerButton: { label: "  Talk   to us ", target: " mailto:team@example.org " },
+    heroPrimary: { label: "Call", target: "tel:+254700000000" },
+    heroSecondary: { label: "Read", target: "https://example.org/report?x=1&y=2#top" },
+    footerLinks: [{ label: "Advisory", url: "#advisory" }],
+    social: { ...DEFAULT_WEB_SETTINGS.social, instagram: "", youtube: "https://www.youtube.com/@subvators" },
+  }));
+  assert.ok(ok.ok, problemsOf(ok).join("; "));
+  assert.equal(ok.settings.headerButton.label, "Talk to us");
+  assert.equal(ok.settings.headerButton.target, "mailto:team@example.org");
+  assert.equal(ok.settings.contactForm, null);
+});
+
+test("bad settings are refused by the server with every problem by field, and nothing is stored", async () => {
+  const r = await save(settingsWith({ headerButton: { label: "Go", target: "javascript:alert(1)" }, contactEmail: "nope" }));
+  assert.equal(r.status, 400);
+  const body = await reply<WebSettingsRefused>(r);
+  assert.deepEqual(body.problems.map((p) => p.field).sort(), ["contactEmail", "headerButton.target"]);
+  assert.ok(body.error);
+  assert.equal((await reply<WebSettingsReply>(await fetchGet("website/settings", admin))).updatedAt, null);
+});
+
+test("with nothing saved, / is the built page unchanged, cached by the CDN, with the page's headers and no cookies", async () => {
+  const r = await page();
+  assert.equal(r.status, 200);
+  assert.equal(await r.text(), source);
+  assert.match(r.headers.get("content-type") ?? "", /^text\/html/);
+  assert.equal(r.headers.get("cache-control"), PAGE_CACHE);
+  assert.match(PAGE_CACHE, /public/);
+  assert.match(PAGE_CACHE, /s-maxage=300/);
+  assert.equal(r.headers.get("set-cookie"), null);
+  for (const [k, v] of Object.entries(PAGE_HEADERS)) assert.equal(r.headers.get(k), v, k);
+  // A signed-in visitor gets the same page and no cookie either: nothing per person is read or set.
+  const signedIn = await GET(new Request(`${BASE}/api/router?__path=website/page`, { headers: { cookie: admin } }));
+  assert.equal(await signedIn.text(), source);
+  assert.equal(signedIn.headers.get("set-cookie"), null);
+  const head = await page("HEAD");
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), "");
+});
+
+test("vercel.json sends / to the function, ships the built page with it, and gives / the same headers", () => {
+  type Rule = { source: string; headers: { key: string; value: string }[] };
+  const v = JSON.parse(readFileSync("vercel.json", "utf8")) as { rewrites: { source: string; destination: string }[]; headers: Rule[]; functions: Record<string, { includeFiles?: string }> };
+  assert.deepEqual(v.rewrites.find((r) => r.source === "/"), { source: "/", destination: "/api/router?__path=website/page" });
+  assert.equal(v.functions["api/router.ts"]?.includeFiles, homeTemplateFile("dist"));
+  const forRoot = Object.fromEntries(v.headers.filter((h) => h.source === "/" || h.source === "/(.*)").flatMap((h) => h.headers.map((x) => [x.key, x.value])));
+  assert.deepEqual(forRoot, PAGE_HEADERS);
+  // The build moves the homepage out of dist/ (a dist/index.html would be served instead of the function).
+  assert.match(readFileSync("app/build.ts", "utf8"), /rename\(resolve\(out, "index\.html"\), to\)/);
+});
+
+test("saved settings are filled in, escaped, and the JSON-LD stays valid", async () => {
+  const sneaky = `<script>alert("x")</script> & 'co'`;
+  const settings = settingsWith({
+    headerButton: { label: sneaky, target: "#evidence" },
+    heroPrimary: { label: "Our partners", target: "#ledger" },
+    heroSecondary: { label: "Email us", target: "mailto:partners@example.org" },
+    contactEmail: "partners@example.org",
+    contactButtonLabel: "Say hello",
+    social: { ...DEFAULT_WEB_SETTINGS.social, linkedin: "https://www.linkedin.com/company/subvators/", tiktok: "https://www.tiktok.com/@subvators?a=1&b=2" },
+    footerLinks: [{ label: "Annual report", url: "https://example.org/report.pdf" }, { label: "Call", url: "tel:+254700000000" }],
+  });
+  const r = await save(settings);
+  assert.equal(r.status, 200, await r.clone().text());
+  const saved = await reply<WebSettingsSaved>(r);
+  assert.equal(saved.settings.headerButton.label, sneaky.replace(/\s+/g, " "));
+  assert.equal(saved.updatedBy, "breakglass");
+
+  const html = await (await page()).text();
+  assert.ok(!html.includes(sneaky), "the label is never written as HTML");
+  assert.ok(!html.includes("<script>alert"), "no script from a label");
+  assert.ok(html.includes(`<a class="button button-primary nav-cta" href="#evidence">${escapeHtml(sneaky)}</a>`));
+  assert.ok(html.includes("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &#39;co&#39;"));
+  assert.ok(html.includes(`<a class="button button-primary" href="#ledger">Our partners</a>`));
+  assert.ok(html.includes(`<a class="button button-outline" href="mailto:partners@example.org">Email us</a>`));
+  assert.ok(html.includes(`<a class="button button-paper" href="mailto:partners@example.org">Say hello</a>`));
+  assert.ok(html.includes(`<a class="text-link" href="https://example.org/report.pdf">Annual report</a>`));
+  assert.ok(html.includes(`<a class="text-link" href="tel:+254700000000">Call</a>`));
+  assert.ok(html.includes(`<a class="text-link" href="https://www.tiktok.com/@subvators?a=1&amp;b=2">TikTok</a>`), "& in an address is escaped");
+  // Social links in their fixed order, after the footer links; the old ones are gone.
+  const footer = /<!-- web:footer-actions -->([\s\S]*?)<!-- \/web:footer-actions -->/.exec(html)?.[1] ?? "";
+  assert.deepEqual([...footer.matchAll(/>([^<]+)<\/a>/g)].map((m) => m[1]), ["Say hello", "Annual report", "Call", "Instagram", "LinkedIn", "TikTok"]);
+  assert.ok(!html.includes("hello@subvatorshub.org"));
+  assert.ok(!html.includes(">subvators.org</a>"));
+  // Everything outside the marked parts and the JSON-LD is untouched.
+  const strip = (s: string): string => s.replace(/<!-- web:([a-z-]+) -->[\s\S]*?<!-- \/web:\1 -->/g, "").replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, "");
+  assert.equal(strip(html), strip(source));
+  // Search-engine details: valid JSON with the new email and profiles, and nothing else changed.
+  const o = org(html);
+  assert.equal(o.email, "partners@example.org");
+  assert.deepEqual(o.sameAs, ["https://www.instagram.com/subvators_hub3/", "https://www.linkedin.com/company/subvators/", "https://www.tiktok.com/@subvators?a=1&b=2"]);
+  assert.equal(o.name, "Subvators Hub");
+  assert.equal(jsonLd(html)["@graph"].length, 2);
+});
+
+test("no value can close the JSON-LD script, even one the rules would refuse", () => {
+  const s = settingsWith({ contactEmail: "a@b.org", social: { ...DEFAULT_WEB_SETTINGS.social, x: "https://x.com/</script><script>alert(1)</script>" } });
+  const html = renderHome(source, s);
+  const ld = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? "";
+  assert.ok(!ld.includes("<"), "no < inside the JSON-LD");
+  assert.deepEqual((JSON.parse(ld) as { "@graph": { sameAs?: string[] }[] })["@graph"][0]?.sameAs?.[1], "https://x.com/</script><script>alert(1)</script>");
+  // No social links: sameAs is left out rather than empty.
+  const none = renderHome(source, settingsWith({ social: { instagram: "", linkedin: "", facebook: "", x: "", youtube: "", whatsapp: "", tiktok: "" } }));
+  assert.equal(org(none).sameAs, undefined);
+  assert.ok(!/class="text-link" href="https:\/\/www\.instagram/.test(none));
+});
+
+test("Studio's view refreshes through the settings area of the change feed", async () => {
+  const c = await db();
+  const before = Number((await c.execute("SELECT v FROM app_changes WHERE key = 'settings'")).rows[0]?.v ?? 0);
+  assert.equal((await save(DEFAULT_WEB_SETTINGS)).status, 200);
+  const now = Number((await c.execute("SELECT v FROM app_changes WHERE key = 'settings'")).rows[0]?.v ?? 0);
+  assert.ok(now > before);
+  assert.match(readFileSync("app/lib/live.ts", "utf8"), /case "settings": return \[[^\]]*keys\.website/);
+});
+
+test("saving keeps the contact form's stored settings (the next step) as they are", async () => {
+  const c = await db();
+  await c.execute({ sql: "UPDATE app_settings SET value = json_set(value, '$.contactForm', json('{\"on\":true}')) WHERE key = 'website'", args: [] });
+  assert.equal((await save(settingsWith({ contactButtonLabel: "Write to us" }))).status, 200);
+  const row = (await c.execute("SELECT value FROM app_settings WHERE key = 'website'")).rows[0];
+  const stored = JSON.parse(String(row?.value)) as { contactForm: unknown; contactButtonLabel: string };
+  assert.deepEqual(stored.contactForm, { on: true });
+  assert.equal(stored.contactButtonLabel, "Write to us");
+});
+
+test("damaged settings, or a database that can't be read, serve the built page as it is", async () => {
+  const c = await db();
+  await c.execute({ sql: "UPDATE app_settings SET value = '{\"headerButton\":{\"label\":\"x\",\"target\":\"javascript:alert(1)\"}}' WHERE key = 'website'", args: [] });
+  const damaged = await page();
+  assert.equal(await damaged.text(), source);
+  assert.equal(damaged.headers.get("cache-control"), PAGE_CACHE);
+  // The database refused (here: a production deployment pointed at the wrong database).
+  const saved = { ...process.env };
+  Object.assign(process.env, { VERCEL: "1", VERCEL_ENV: "production", TURSO_DATABASE_URL: "libsql://another.turso.io", TURSO_AUTH_TOKEN: "t" });
+  resetForTests();
+  try {
+    const r = await page();
+    assert.equal(r.status, 200);
+    assert.equal(await r.text(), source);
+    assert.equal(r.headers.get("cache-control"), FALLBACK_CACHE);
+    assert.equal(r.headers.get("set-cookie"), null);
+  } finally {
+    for (const k of ["VERCEL", "VERCEL_ENV", "TURSO_DATABASE_URL", "TURSO_AUTH_TOKEN"]) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+    resetForTests();
+  }
+});
+
+test("without the built page the function says so instead of serving something else", async () => {
+  rmSync(templateFile);
+  try {
+    const r = await page();
+    assert.equal(r.status, 503);
+    assert.equal(r.headers.get("cache-control"), "no-store");
+  } finally {
+    writeFileSync(templateFile, source);
+  }
+});

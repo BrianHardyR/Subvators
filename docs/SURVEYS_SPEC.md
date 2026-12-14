@@ -31,7 +31,7 @@ All parts share the website's colours, fonts and design rules (`DESIGN.md`).
 
 | Part | Address | Who uses it |
 | --- | --- | --- |
-| Website | `/` | Public, unchanged |
+| Website | `/` | Public. Plain HTML from `app/index.html`; its buttons, contact email and links come from Studio's Web settings (see below) |
 | Form | `/s/<form-id>` | Respondents, or enumerators interviewing them |
 | Studio | `/studio` | Team: create, translate, test and publish forms; manage enumerator codes |
 | Insights | `/studio/insights/<form-id>` (part of Studio; old `/insights/<form-id>` links redirect) | Team: live progress, dashboard, analysis, models, exports |
@@ -39,11 +39,38 @@ All parts share the website's colours, fonts and design rules (`DESIGN.md`).
 
 Studio and Insights need a team login. Forms are reached by link.
 
+### The homepage and Web settings
+
+The website's buttons (header "Partner", the two hero buttons), contact email (the footer's email
+button and the `email` in the page's JSON-LD), social links (Instagram, LinkedIn, Facebook, X,
+YouTube, WhatsApp, TikTok: footer links and the JSON-LD `sameAs`) and up to four more footer links
+are set in Studio under Team › Website › Web settings, with the `website` scope. They are stored in
+`app_settings` under `website`; the rules for each field are in `shared/web-settings.ts`
+(`checkWebSettings`, used by the server and by Studio): `https://` addresses only, except `mailto:`,
+`tel:` and the page's own sections (`#contact` and the others listed there), real email addresses,
+and labels of at most 40 characters. The same object has a `contactForm` entry kept for the
+website's contact form (the next step), which saving web settings leaves as it is.
+
+`/` is not a file. `app/build.ts` moves the page Vite built from `dist/index.html` to
+`build/<out>/home.html` (a `dist/index.html` would be served for `/` as a file, before any rewrite),
+`vercel.json` rewrites `/` to `/api/router?__path=website/page`, and its `functions` entry ships the
+page with the router function (`includeFiles: build/dist/home.html`). Vercel runs the build command
+(the static build) before it bundles the functions, so the file exists when `includeFiles` is read.
+The function fills the settings into the parts of the page marked `<!-- web:NAME -->` ...
+`<!-- /web:NAME -->` (every value escaped; the JSON-LD rewritten with `<` escaped) and answers with
+`Cache-Control: public, max-age=0, s-maxage=300, stale-while-revalidate=86400`, so Vercel's CDN keeps
+one copy for everyone and a change shows within about 5 minutes, without a redeploy. It reads no
+cookies and sets none. The marked parts of `app/index.html` are exactly what the default settings
+make, so if the settings can't be read the page is served as built (cached for a minute), and it
+works without JavaScript either way. The function sends the same security headers as `vercel.json`
+gives `/` (a test keeps them equal). The local dev server does the same: files first, then the
+rewrites, a rewrite to `/api/...` running the function.
+
 ### Code layout
 
 | Folder | What is in it |
 | --- | --- |
-| `api/` | The two Vercel Functions (`router.ts`, `search.ts`); route handlers in `api/_routes/`, shared server code in `api/_lib/`. |
+| `api/` | The two Vercel Functions (`router.ts`, `search.ts`); route handlers in `api/_routes/`, shared server code in `api/_lib/`. `router.ts` also serves the homepage `/` (`api/_routes/website/page.ts`). |
 | `shared/` | Types used by both the API and the pages: the form format (`form.ts`) and each route's reply (`api/*.ts`). |
 | `app/` | The pages Vite builds and `build.ts`, which builds the site into `dist/`. `app/studio/` is Studio (pages in `pages/<area>/`, the editor in `editor/`, the Insights dashboard's engine, statistics and chart parts in `insights/`, one how-to guide per file in `help/`); `app/lib/` is code every page shares (requests, queries, live updates, modals, tours, the share sheet); `app/styles/base.css` is the shared look. The public website is `app/index.html` (plain HTML, so it reads without scripts) with `app/site/site.ts` and `site.css`. |
 | `images/`, `shared/photos.ts` | The media library (originals, never deployed) and the list of photos the site uses: the build makes each into WebP at 480, 960 and 1440 px at `/img/<id>-s.webp`, `-m`, `-l`, plus PNG logos, app icons and the link-preview image `/img/og.jpg`. `robots.txt`, `sitemap.xml`, `404.html`, `favicon.ico` and `apple-touch-icon.png` are copied as they are. Studio, `/s` and `/api` send `X-Robots-Tag: noindex`; only the website is indexed. |
@@ -67,7 +94,7 @@ Vercel Hobby, checked against Vercel's documentation in December 2026:
 | Function length | 5 minutes per call | AI drafting streams its reply |
 | Scheduled jobs | Once a day at most | None: the retention tidy-up runs when team pages load (see Retention) |
 | Logs | 1 hour | The app records its own errors in the database |
-| Functions per deployment | 12 | Two functions: `api/router.ts` serves every `/api/*` address (handlers live in `api/_routes/`), and `api/search.ts` runs search. A test fails if this passes 12. |
+| Functions per deployment | 12 | Two functions: `api/router.ts` serves every `/api/*` address (handlers live in `api/_routes/`) and the homepage, and `api/search.ts` runs search. A test fails if this passes 12. |
 
 Turso free plan (third-party figures; confirm in the Turso dashboard): several
 gigabytes of storage, about 500 million row reads and 10 million row writes a
@@ -583,7 +610,7 @@ Tables:
 | `team_users` | Team members: name, role, what they can do (`scopes`, a JSON list; empty means the member defaults), password hash, must-change-password flag |
 | `login_attempts` | Recent failed sign-ins, used to slow down password guessing |
 | `app_log` | Errors and notable events, since Vercel keeps logs for one hour only |
-| `app_settings` | Organisation-wide settings as JSON by key: `privacy` (the notice and retention period) and `retention-run` (when deletion last ran and how many answers it removed) |
+| `app_settings` | Organisation-wide settings as JSON by key: `privacy` (the notice and retention period), `retention-run` (when deletion last ran and how many answers it removed) and `website` (Web settings, see section 2) |
 | `app_changes` | A counter per area that database triggers raise on every change: `responses:<form>`, `forms`, `enumerators`, `links:<form>`, `team`, `settings`, `themes:<form>` |
 
 **Live updates:** `GET /api/changes` (anyone signed in: they are only numbers) returns every area's counter. Pages ask for it
@@ -676,7 +703,7 @@ SQLite host.
   | `forms` | Forms | Make, edit, publish and close forms; links; test answers and draft previews; assigning enumerators to forms; AI drafting, questions and translation |
   | `results` | Results | Insights (data, targets, models, analysis), downloads, AI themes and explanations; searching written answers |
   | `enumerators` | Enumerators | Team › Enumerators: adding, editing and removing enumerators and their codes (also needed, with `forms`, to add someone new from a form's Assign page, since that makes a code) |
-  | `website` | Website | The public website's settings (Web settings, built next) |
+  | `website` | Website | Team › Web settings: the public website's buttons, contact email, social and footer links |
   | `enquiries` | Enquiries | Seeing website enquiries (built later) |
   | `enquiries.manage` | Work on enquiries | Stage, owner, notes, delete and export enquiries (built later); includes `enquiries` |
   | `team` | Team and setup | Members and their scopes, the privacy notice, backups, deleting a form with real answers |
@@ -769,7 +796,8 @@ site never depends on another site at run time.
    without signal, before any fieldwork.
 
 Each step is tested on phone and desktop widths before the next begins. The
-public website stays unchanged throughout.
+public website's content stays unchanged throughout; only its Web settings
+(buttons, contact email and links) are changed from Studio.
 
 ## 12. Still open
 

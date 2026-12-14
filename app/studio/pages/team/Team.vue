@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Team: you, the people you work with, and how Studio is set up. Each section opens its own page.
 // Only the sections the person's scopes cover are listed (Members, Privacy notice and Your data are for
-// admins; Enumerators needs the enumerators scope).
+// admins; Enumerators needs the enumerators scope; Website needs the website scope).
 import { computed } from "vue";
 import ListRow from "@/studio/components/ListRow.vue";
 import PageIntro from "@/studio/components/PageIntro.vue";
@@ -19,6 +19,7 @@ const me = useMe();
 const can = useCan();
 const admin = computed(() => can("team"));
 const field = computed(() => can("enumerators"));
+const web = computed(() => can("website"));
 const members = useApi<MembersReply>(keys.team, "/api/team", { enabled: admin });
 const roster = useApi<FieldTeam>(keys.roster, "/api/enumerators", { enabled: field });
 const privacy = useApi<PrivacyReply>(keys.privacy, "/api/team/privacy", { enabled: admin });
@@ -49,6 +50,9 @@ const privacyLine = computed(() => {
   <SectionList v-if="admin || field" heading="People">
     <ListRow v-if="admin" title="Members" :sub="memberLine" :to="{ name: 'members' }" />
     <ListRow v-if="field" title="Enumerators" :sub="rosterLine" :to="{ name: 'enumerators' }" />
+  </SectionList>
+  <SectionList v-if="web" heading="Website">
+    <ListRow title="Web settings" sub="Buttons, contact email, social and footer links" :to="{ name: 'web-settings' }" />
   </SectionList>
   <SectionList heading="Setup">
     <ListRow v-if="admin" title="Privacy notice" :sub="privacyLine" :to="{ name: 'privacy' }" />

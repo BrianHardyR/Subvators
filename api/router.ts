@@ -37,8 +37,10 @@ import * as team from "./_routes/team/index.js";
 import * as teamUpdate from "./_routes/team/update.js";
 import * as teamBackup from "./_routes/team/backup.js";
 import * as teamPrivacy from "./_routes/team/privacy.js";
+import * as websiteSettings from "./_routes/website/settings.js";
+import * as websitePage from "./_routes/website/page.js";
 
-type Route = Partial<Record<"GET" | "POST", Handler>>;
+type Route = Partial<Record<"GET" | "POST" | "HEAD", Handler>>;
 
 const ROUTES: Record<string, Route> = {
   "health": health,
@@ -76,6 +78,9 @@ const ROUTES: Record<string, Route> = {
   "team/update": teamUpdate,
   "team/backup": teamBackup,
   "team/privacy": teamPrivacy,
+  "website/settings": websiteSettings,
+  // The public homepage: vercel.json rewrites "/" here.
+  "website/page": websitePage,
 };
 
 export function routeFor(request: Request): Route | null {
@@ -98,7 +103,8 @@ async function handle(request: Request): Promise<Response> {
   if (crossSite(request)) return error(403, "Requests from other sites aren't accepted.");
   const mod = routeFor(request);
   if (!mod) return error(404, "Not found.");
-  const handler = request.method === "GET" || request.method === "POST" ? mod[request.method] : undefined;
+  // HEAD only where a route answers it (the homepage, for link checkers and crawlers).
+  const handler = request.method === "GET" || request.method === "POST" || request.method === "HEAD" ? mod[request.method] : undefined;
   if (!handler) return Response.json({ error: "Method not allowed." }, { status: 405, headers: { allow: Object.keys(mod).join(", ") } });
   return handler(request);
 }
@@ -106,3 +112,4 @@ async function handle(request: Request): Promise<Response> {
 // Handlers throw HttpError for answers like "Please sign in." or "Request too large."
 export const GET = answerErrors(handle);
 export const POST = GET;
+export const HEAD = GET;

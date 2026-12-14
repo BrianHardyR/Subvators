@@ -28,6 +28,7 @@
     <link rel="preload" href="/fonts/figtree-latin-4ba7d3d0.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/fonts/fonts.css">
     <link rel="stylesheet" href="./site/site.css">
+    <!-- The organisation's "email" and "sameAs" come from Studio's web settings (api/_lib/website.ts). -->
     <script type="application/ld+json">
       {"@context": "https://schema.org", "@graph": [
         {"@type": "NGO", "@id": "https://subvators.org/#org", "name": "Subvators Hub", "alternateName": "Subvators",
@@ -62,7 +63,9 @@
             <a href="#ledger">Partners</a>
             <a href="#evidence">Evidence</a>
             <a href="#advisory">Advisory</a>
+            <!-- web:header-button -->
             <a class="button button-primary nav-cta" href="#contact">Partner</a>
+            <!-- /web:header-button -->
           </nav>
         </header>
 
@@ -78,8 +81,10 @@
                 that shape public health, livelihoods, protection and opportunity.
               </p>
               <div class="button-row" data-fade style="--d: 450ms" aria-label="Primary actions">
+                <!-- web:hero-buttons -->
                 <a class="button button-primary" href="#ledger">See partners</a>
                 <a class="button button-outline" href="#contact">Partner with us</a>
+                <!-- /web:hero-buttons -->
               </div>
             </div>
 
@@ -574,9 +579,11 @@
               strengthening or responsible AI-enabled evidence systems.
             </p>
             <div class="footer-actions">
+              <!-- web:footer-actions -->
               <a class="button button-paper" href="mailto:hello@subvatorshub.org">Start a conversation</a>
               <a class="text-link" href="https://subvators.org/">subvators.org</a>
               <a class="text-link" href="https://www.instagram.com/subvators_hub3/">Instagram</a>
+              <!-- /web:footer-actions -->
             </div>
           </div>
         </footer>

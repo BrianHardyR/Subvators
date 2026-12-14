@@ -226,6 +226,10 @@
   ],
   "rewrites": [
     {
+      "source": "/",
+      "destination": "/api/router?__path=website/page"
+    },
+    {
       "source": "/api/search",
       "destination": "/api/search"
     },
@@ -247,7 +251,8 @@
   ],
   "functions": {
     "api/router.ts": {
-      "maxDuration": 300
+      "maxDuration": 300,
+      "includeFiles": "build/dist/home.html"
     },
     "api/search.ts": {
       "maxDuration": 60,

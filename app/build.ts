@@ -1,14 +1,18 @@
 // Builds the site into dist/, which Vercel serves: Vite builds the pages in app/ (the public website, Studio,
 // the phone form), the website's photos are made into web sizes (shared/photos.ts), and the fonts, icons,
 // robots.txt, sitemap and 404 page are copied as they are.
+// The homepage is the one page not left in dist/: it is moved to build/<out>/home.html, where the function that
+// serves "/" fills in the web settings (api/_lib/website.ts). A dist/index.html would be served for "/" as a
+// file, and the function would never run.
 // Runs as part of `npm run vercel-build`; lives in app/ because .vercelignore leaves scripts/ out of deploys.
-import { cp, rm, mkdir, readdir, readFile } from "node:fs/promises";
+import { cp, rm, mkdir, readdir, readFile, rename } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { build } from "vite";
 import sharp from "sharp";
 import { ICON_WIDTHS, LOGO_WIDTHS, PHOTOS, WIDTHS } from "../shared/photos.js";
+import { homeTemplateFile } from "../shared/web-settings.js";
 import { appRoot, pages } from "./pages.js";
 
 const site = resolve(appRoot, "..");
@@ -26,7 +30,19 @@ await webImages();
 const names = Object.keys(pages);
 await build({ configFile: resolve(site, "vite.config.ts"), logLevel: "warn" });
 if ("s" in pages) await phoneWorker();
+await moveHomepage();
 console.log(`Built dist/: ${(await readdir(out)).length} entries; pages: ${names.join(", ")}.`);
+
+// The built homepage goes to build/<out>/home.html (vercel.json ships it with api/router.ts).
+async function moveHomepage(): Promise<void> {
+  const to = resolve(site, homeTemplateFile(out));
+  await mkdir(dirname(to), { recursive: true });
+  await rename(resolve(out, "index.html"), to);
+  const html = await readFile(to, "utf8");
+  for (const name of ["header-button", "hero-buttons", "footer-actions"]) {
+    if (!html.includes(`<!-- web:${name} -->`) || !html.includes(`<!-- /web:${name} -->`)) throw new Error(`The built homepage lost its <!-- web:${name} --> markers, so web settings can't be filled in.`);
+  }
+}
 
 // The phone form's service worker (app/s/sw.ts at /s/sw.js): it keeps the page and every hashed file it loads,
 // in a cache named after those files, so each release replaces the last one's copy.
