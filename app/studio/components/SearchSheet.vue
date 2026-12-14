@@ -46,7 +46,8 @@ const q = ref(startWith.value);
 startWith.value = "";
 const scope = ref<Scope>("all");
 const remote = ref<Item[] | null>(null);
-const remoteState = ref<"loading" | "ok" | null>(null);
+/** Search by meaning: waiting (and slow once the models are loading), done, or failed with a reason. */
+const remoteState = ref<"loading" | "slow" | "ok" | "failed" | null>(null);
 const extra = ref<string | null>(null);
 const box = ref<HTMLElement | null>(null);
 const input = ref<HTMLInputElement | null>(null);
@@ -143,14 +144,15 @@ const shown = computed<Item[]>(() => {
   return list.filter((it) => { const k = `${it.kind}|${it.title}`; if (seen.has(k)) return false; seen.add(k); return true; });
 });
 const recentForms = computed(() => (forms.data.value?.forms ?? []).slice(0, 4).map((f) => formItem(f, `Form · ${statusOf(f).text}`)));
-const note = computed(() => {
-  if (!text.value) return "";
-  let n = plural(shown.value.length, "result", "results");
-  if (remoteState.value === "loading") n += " · looking for matches by meaning…";
-  else if (remoteState.value === "ok") n += " · matched by meaning, then re-ranked";
-  if (extra.value) n += ` · ${extra.value}`;
-  return n;
+/** The one-line state under the search field: a spinner while meaning search runs, then the count. */
+const state = computed<{ icon: IconName | "spin"; label: string; more?: string } | null>(() => {
+  if (!text.value) return null;
+  if (remoteState.value === "slow") return { icon: "spin", label: "Starting search", more: "up to a minute the first time" };
+  if (remoteState.value === "loading") return { icon: "spin", label: "Searching by meaning" };
+  if (remoteState.value === "failed") return { icon: "stop", label: plural(shown.value.length, "result", "results"), more: extra.value ?? undefined };
+  return { icon: remoteState.value === "ok" ? "spark" : "search", label: plural(shown.value.length, "result", "results"), more: extra.value ?? undefined };
 });
+const searching = computed(() => remoteState.value === "loading" || remoteState.value === "slow");
 
 let seq = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -163,7 +165,7 @@ async function runSearch(): Promise<void> {
   if (t.length < 3 || scope.value === "team" || !seesForms.value) return;
   remoteState.value = "loading";
   // The first search after a quiet spell loads the models (up to a minute); say so instead of looking stuck.
-  const slow = setTimeout(() => { if (mine === seq) extra.value = "warming up, the first search can take up to a minute"; }, 4000);
+  const slow = setTimeout(() => { if (mine === seq && remoteState.value === "loading") remoteState.value = "slow"; }, 4000);
   try {
     const data = await getJson<SearchReply>(`/api/search?q=${encodeURIComponent(t)}&scope=${scope.value}`);
     if (mine !== seq) return;
@@ -181,10 +183,11 @@ async function runSearch(): Promise<void> {
     extra.value = data.note ?? null;
   } catch (err) {
     if (mine !== seq) return;
-    remoteState.value = null;
+    remoteState.value = "failed";
     extra.value = err instanceof ApiError && err.status
-      ? (err.status === 404 ? null : err.message || "search by meaning isn't available right now")
-      : "couldn't reach search";
+      ? (err.status === 404 ? null : err.message || "Search by meaning isn't available right now.")
+      : "Couldn't reach search by meaning.";
+    if (!extra.value) remoteState.value = null;
   } finally {
     clearTimeout(slow);
   }
@@ -246,7 +249,12 @@ onUnmounted(() => {
       <div class="pills scopes" role="group" aria-label="Search in">
         <button v-for="s in SCOPES" :key="s.id" type="button" :aria-pressed="scope === s.id" @click="scope = s.id; input?.focus()">{{ s.label }}</button>
       </div>
-      <p class="hint" aria-live="polite">{{ note }}</p>
+      <p class="searchstate" role="status" aria-live="polite">
+        <template v-if="state">
+          <span v-if="state.icon === 'spin'" class="spin" aria-hidden="true" /><Icon v-else :name="state.icon" />
+          <span class="stnow">{{ state.label }}</span><span v-if="state.more" class="stmore">{{ state.more }}</span>
+        </template>
+      </p>
       <ul class="results">
         <template v-if="!text">
           <template v-if="recentSearches.length">
@@ -273,7 +281,10 @@ onUnmounted(() => {
               <span class="ic"><Icon :name="it.icon" /></span><span class="txt"><strong>{{ it.title }}</strong><span>{{ it.sub }}</span></span><Icon name="chevron" />
             </button>
           </li>
-          <li v-if="!shown.length && remoteState !== 'loading'" class="hint empty">Nothing close. Try other words, or another language.</li>
+          <template v-if="searching">
+            <li v-for="n in (shown.length ? 1 : 3)" :key="'s' + n" class="skel-row" aria-hidden="true"><span class="skel-lines"><span class="skel skel-w60" /><span class="skel skel-w40" /></span></li>
+          </template>
+          <li v-else-if="!shown.length" class="hint empty">Nothing close. Try other words, or another language.</li>
         </template>
       </ul>
     </div>

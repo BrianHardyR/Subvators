@@ -232,6 +232,12 @@ body.sheet-open { overflow: hidden; }
 .searchfield input { flex: 1; border: 0; padding: 12px 0; font: 16px var(--sans); background: transparent; color: var(--ink); outline: none; }
 .scopes { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .scopes button { flex: 0 0 auto; }
+/* One line under the search field: an icon (a spinner while searching by meaning) and a short state. */
+.searchstate { display: flex; align-items: center; gap: 8px; min-height: 24px; margin: 0; color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; }
+.searchstate .i, .searchstate .spin { flex: none; width: 16px; height: 16px; color: var(--forest); }
+.searchstate .stnow { color: var(--ink); font-weight: 600; }
+.searchstate .stmore { overflow: hidden; text-overflow: ellipsis; }
+.searchstate .stmore::before { content: "· "; }
 .results .group { font: 700 15px var(--serif); margin: 10px 0 0; }
 
 @media (min-width: 900px) {
