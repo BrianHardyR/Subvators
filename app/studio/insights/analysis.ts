@@ -46,7 +46,7 @@ export function buildVars(dash: Dashboard): Var[] {
       const labels: Record<string, string> = {};
       for (const n of g.names) labels[n] = n;
       vars.push({
-        id: `themes:${g.key}`, num: `${num} ${g.other ? "“Other” themes" : "themes"}`, anchor: `themes-${g.key}`,
+        id: `themes:${g.key}`, num: `${num} ${g.other ? "“Other” themes" : "themes"}`, anchor: g.other ? `themes-${g.key}` : anchor,
         label: `${g.other ? "Themes in “Other”" : "Themes"}: ${dash.label(q.text)}`, kind: "category", order: g.names, labels,
         get: (r) => { const t = themeOf(g, r.uid, r.a); return t === NOT_THEMED ? null : t; },
       });

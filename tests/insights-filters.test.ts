@@ -222,11 +222,14 @@ test("bars keep their places while filtering", () => {
 });
 
 // ---------- AI themes: a chart like any question ----------
-test("saved AI themes are a chart after their question: one theme per writer, people in none last", () => {
+test("a grouped written question is one themes chart; \"Other\" themes sit in their question's card", () => {
   const D = data(11, 120), dash = new Dashboard(D);
   const ids = dash.bySection("questions").map((e) => e.id);
-  assert.equal(ids[ids.indexOf("q:why") + 1], "themes:why");
+  assert.ok(!ids.includes("q:why"), "the written question's card is its themes chart");
   assert.equal(ids[ids.indexOf("q:needs") + 1], "themes:needs_other");
+  assert.equal(dash.entry("themes:needs_other")?.within, "q:needs");
+  assert.equal(dash.entry("themes:why")?.within, undefined);
+  assert.equal(dash.entry("themes:why")?.title, "Why", "titled with the question itself");
   const t = dash.entry("themes:why") as Entry;
   assert.deepEqual(t.keys, ["Some", "More", NOT_THEMED]);
   assert.ok(t.views.includes("pie") && t.views.includes("table"));
@@ -244,6 +247,12 @@ test("saved AI themes are a chart after their question: one theme per writer, pe
   const o = dash.entry("themes:needs_other") as Entry;
   assert.equal(dash.counts(o).base, dash.rowsExcept(o).filter((d) => typeof d.r.a.needs_other === "string").length);
   assert.match(o.title, /Other/);
+  // The answers under the chart follow the filters: a picked theme shows its answers.
+  dash.clearAll();
+  dash.toggle(t, "Some");
+  assert.ok(dash.written("why").length > 0 && dash.written("why").every((d) => Number(d.r.uid.slice(1)) % 3 === 0));
+  // Without themes, the written question is a card of answers.
+  assert.equal(new Dashboard({ ...D, themes: {} }).entry("q:why")?.kind, "quotes");
 });
 
 test("theme names are made unique, and a grouping for a question that can't have one is ignored", () => {

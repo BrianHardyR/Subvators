@@ -3,13 +3,15 @@
 //   header - the question, what kind it is, the base (information only)
 //   tools  - the view switch and "Clear this filter" (controls only)
 //   body   - the chart, pie, table or other view
-//   side   - breakdown table, "Other" answers, what AI themes mean (beside the chart on wide screens)
+//   side   - breakdown table, "Other" answers and their AI themes, what AI themes mean (beside the chart on wide screens)
+//   after  - a grouped written question's answers, which follow the filters (a picked theme shows its answers)
 // Views: one-answer questions with 2-8 answers: Bars, Pie, Stacked, Table; several-answer questions:
 // Bars, Table; 0-10 ratings: Bars, Groups, Table; other ratings and numbers: Bars, Summary, Table;
-// interviews per day: Bars, Running total, Table. AI themes are charts like a one-answer question.
+// interviews per day: Bars, Running total, Table. A written question grouped into AI themes is a chart
+// like a one-answer question, with its answers under the chart (the "after" slot).
 // The card holds no filter state: every view shows the Dashboard's filters and changes them the same way
 // (tap an answer to pick it or unpick it; picked answers are highlighted and the rest dimmed).
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, ref } from "vue";
 import Icon, { type IconName } from "@/studio/components/Icon.vue";
 import type { Dashboard, Entry, View } from "../engine.js";
 import type { Key } from "../labels.js";
@@ -26,8 +28,9 @@ import TableView from "../views/TableView.vue";
 import Crosstab from "./Crosstab.vue";
 import OthersList from "./OthersList.vue";
 import ThemeNotes from "./ThemeNotes.vue";
+import ThemeBlock from "./ThemeBlock.vue";
 import { NOT_THEMED } from "../themes.js";
-import { themesAnchor } from "../theme-run.js";
+import { useWidth } from "../width.js";
 
 const props = defineProps<{ dash: Dashboard; entry: Entry }>();
 const VIEWS: Record<View, { name: string; icon: IconName }> = {
@@ -70,29 +73,16 @@ const colours = computed(() => {
 });
 // People in no theme are a neutral grey, not a category colour.
 const colourOf = (k: Key): string => (k === NOT_THEMED ? "#9aa39c" : colours.value.get(k) ?? "#9aa39c");
-// The card's scroll target: its question, or its grouping for a theme chart.
-const anchor = props.entry.themes ? themesAnchor(props.entry.themes.key) : props.entry.q ? `q-${props.entry.q.id}` : undefined;
+// Charts drawn inside this card ("Other" answers grouped into AI themes).
+const inside = computed(() => props.dash.entries.filter((x) => x.within === props.entry.id));
 
 // ---------- the card's width, for labels and drawings ----------
 const body = ref<HTMLElement | null>(null);
-const width = ref(320);
-let ro: ResizeObserver | null = null;
-onMounted(() => {
-  width.value = body.value?.clientWidth || 320;
-  let t: ReturnType<typeof setTimeout> | undefined;
-  ro = new ResizeObserver(() => {
-    const w = body.value?.clientWidth ?? 0;
-    if (!w || w === width.value) return;
-    clearTimeout(t);
-    t = setTimeout(() => { width.value = w; }, 100);
-  });
-  if (body.value) ro.observe(body.value);
-});
-onUnmounted(() => ro?.disconnect());
+const width = useWidth(body);
 </script>
 
 <template>
-  <article class="card" :class="[entry.tile, { qsec: entry.section === 'questions' }]" :id="anchor" :data-q="entry.kind === 'themes' ? undefined : entry.q?.id" :data-entry="entry.id">
+  <article class="card" :class="[entry.tile, { qsec: entry.section === 'questions' }]" :id="entry.q ? `q-${entry.q.id}` : undefined" :data-q="entry.q?.id" :data-entry="entry.id">
     <header class="cardhead">
       <h3>{{ entry.title }}</h3>
       <p v-if="entry.sub" class="sub">{{ entry.sub }}</p>
@@ -126,7 +116,9 @@ onUnmounted(() => ro?.disconnect());
       <Crosstab v-if="entry.section === 'questions'" :dash="dash" :entry="entry" />
       <slot name="side" />
       <OthersList v-if="entry.others" :dash="dash" :entry="entry" />
+      <ThemeBlock v-for="x in inside" :key="x.id" :dash="dash" :entry="x" />
       <ThemeNotes v-if="entry.themes" :dash="dash" :group="entry.themes" />
     </div>
+    <slot name="after" />
   </article>
 </template>

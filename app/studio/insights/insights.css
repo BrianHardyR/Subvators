@@ -378,3 +378,10 @@ svg.pie { flex: 0 0 auto; }
 .dlrow { display: flex; flex-wrap: wrap; gap: 10px; }
 .dlrow .button { margin: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 @media (max-width: 559px) { .dlrow { flex-direction: column; } .dlrow .button { width: 100%; } }
+
+/* A grouped written question's answers, after its chart; "Other" themes inside their question's card. */
+.quotelist { margin-top: var(--stack); }
+.quotelist h4, .themeblock h4 { margin: 0 0 var(--space-1); font-size: 14px; }
+.themeblock { display: grid; gap: var(--stack); align-content: start; min-width: 0; }
+.themeblock header .base { margin: 0; }
+.themeblock .reset { justify-self: start; margin: 0; }

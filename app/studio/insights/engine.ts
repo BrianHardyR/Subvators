@@ -46,6 +46,8 @@ export type Entry = {
   varId?: string;
   /** A theme chart's grouping: what each theme means, and the question it came from. */
   themes?: ThemeGroup;
+  /** Drawn inside another entry's card (its id), not as a card of its own: "Other" themes sit in their question's card. */
+  within?: string;
   /** Bars across ("row"), columns ("bar"), or nothing to draw. */
   chart: "row" | "bar" | "none";
 };
@@ -86,6 +88,8 @@ export class Dashboard {
   get area(): Area | null { return this.f.area; }
   /** Rows passing every filter. */
   filtered(): Row[] { return this.f.rows(); }
+  /** Rows passing every filter with a written answer in `field` (a question id, or "<id>_other"). */
+  written(field: string): Row[] { return this.f.rows().filter((d) => { const a = d.r.a[field]; return typeof a === "string" && a.trim() !== ""; }); }
   /** Rows passing every filter except `skip`'s own ("area" skips the map area). */
   rowsExcept(skip: Skip): Row[] { return this.f.rows(skip === null ? null : skip === "area" ? AREA : skip.id); }
   /** The rows a chart counts: every filter except its own, answered. */
@@ -186,12 +190,13 @@ export class Dashboard {
     this.def.questions.forEach((q, i) => {
       const tag = `Q${i + 1}`;
       if (q.type === "consent") return; // only consenting interviews are analysed; refusals are counted under progress
-      if (q.type === "text") this.addQuotes(q, tag);
+      // A written question grouped into AI themes is one card: the themes chart, with the answers under it.
+      const own = this.themes.find((g) => g.q === q && !g.other), other = this.themes.find((g) => g.q === q && g.other);
+      if (q.type === "text") { if (own) this.addThemes(own, tag); else this.addQuotes(q, tag); }
       else if (q.type === "number") this.addNumber(q, tag);
       else if (q.type === "score") this.addScore(q, tag);
       else this.addAnswers(q, tag);
-      // Saved AI themes follow the question they group.
-      for (const g of this.themes) if (g.q === q) this.addThemes(g, tag);
+      if (other) this.addThemes(other, tag);
     });
   }
 
@@ -256,7 +261,10 @@ export class Dashboard {
     });
   }
 
-  /** A saved AI grouping as a chart: one theme per person who wrote an answer, like a one-answer question. */
+  /**
+   * A saved AI grouping as a chart: one theme per person who wrote an answer, like a one-answer question.
+   * A written question's themes are its card; "Other" themes are drawn inside their question's card.
+   */
   private addThemes(g: ThemeGroup, tag: string): void {
     const keysOf = (d: Row): Key => g.of.get(d.r.uid) ?? NOT_THEMED;
     const answered = (d: Row): boolean => wrote(g, d.r.a);
@@ -268,8 +276,11 @@ export class Dashboard {
     const q = this.label(g.q.text);
     this.add({
       id: `themes:${g.key}`, kind: "themes", section: "questions", q: g.q, themes: g, varId: `themes:${g.key}`,
-      title: g.other ? `Themes in “Other” answers: ${q}` : `Themes: ${q}`,
-      sub: `${tag} · ${g.other ? "“Other” answers" : "written answers"} grouped by AI; each answer is in one theme at most`,
+      ...(g.other ? { within: `q:${g.q.id}` } : {}),
+      title: g.other ? `“Other” answers: ${q}` : q,
+      sub: g.other
+        ? `What people wrote for “Other”, grouped by AI into ${g.names.length} themes; each answer is in one theme at most`
+        : `${tag} · written answers, grouped by AI into ${g.names.length} themes; each answer is in one theme at most`,
       labels, keys, keysOf, answered, chart: "row",
       views: ["bars", ...(whole ? (["pie", "stack"] as View[]) : []), "table"],
       ...(whole ? { whole: { order: keys, ordinal: false } } : {}),

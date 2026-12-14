@@ -450,10 +450,13 @@ match; if a filter leaves one group of the breakdown, it says there is nothing t
 compare instead of showing a one-column table and a meaningless test. **AI themes** are saved once generated (per form, question, version and
 test/real) and come back on reload until someone chooses Regenerate. A grouping puts each
 answer in one theme at most, so it is read like a one-answer question
-(`app/studio/insights/themes.ts`): a chart card right after the question it groups ("Themes:
-…", or "Themes in “Other” answers: …"), counting the people who wrote an answer, with "Not in
-a theme" last in grey (answers the AI left out and answers sent after grouping). It has
-Bars, Pie and Stacked (up to 8 groups) and Table; tapping a theme filters every chart;
+(`app/studio/insights/themes.ts`). The question keeps one card: a grouped written question's
+card becomes its themes chart, with its answers under it (a picked theme shows that theme's
+answers); "Other" themes are drawn inside their question's card, under its "Other" answers.
+Follow-up questions ("If yes, explain…") stay cards of their own. Theme charts count the people
+who wrote an answer, with "Not in a theme" last in grey (answers the AI left out and answers
+sent after grouping). A written
+question's themes have Bars, Pie and Stacked (up to 8 groups) and Table; "Other" themes show as bars; tapping a theme filters every chart;
 "Break down by" splits it like any question, with a chi-square test that leaves out people
 in no theme; themes can themselves be the breakdown, and appear in What's related and
 Models; downloads get a `<question>_theme` column after the answer. Beside the chart, each
