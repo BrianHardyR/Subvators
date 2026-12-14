@@ -578,6 +578,63 @@
               ecosystem development, action-policy research, institutional
               strengthening or responsible AI-enabled evidence systems.
             </p>
+            <!-- The contact form comes from Studio's web settings (api/_lib/website.ts) and posts to /api/public/contact. -->
+            <!-- web:contact-form -->
+            <div class="contact" data-contact>
+              <h3 class="title contact-title" id="contact-form-title">Send us a message</h3>
+              <p class="contact-intro">Tell us who you are and what you have in mind. The Subvators Hub team reads every message.</p>
+              <form class="contact-form" method="post" action="/api/public/contact" aria-labelledby="contact-form-title" data-contact-form data-thanks="Thank you. Your message has reached the Subvators Hub team and we will be in touch soon.">
+                <p class="contact-status" role="alert" tabindex="-1" data-contact-status></p>
+                <div class="contact-field">
+                  <label for="cf-name">Your name</label>
+                  <input id="cf-name" name="name" type="text" autocomplete="name" maxlength="100" required>
+                </div>
+                <div class="contact-field">
+                  <label for="cf-organisation">Organisation <span class="contact-optional">(optional)</span></label>
+                  <input id="cf-organisation" name="organisation" type="text" autocomplete="organization" maxlength="150">
+                </div>
+                <div class="contact-field">
+                  <label for="cf-email">Email</label>
+                  <input id="cf-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+                </div>
+                <div class="contact-field">
+                  <label for="cf-phone">Phone <span class="contact-optional">(optional)</span></label>
+                  <input id="cf-phone" name="phone" type="tel" autocomplete="tel" maxlength="40">
+                </div>
+                <div class="contact-field">
+                  <label for="cf-type">What is it about?</label>
+                  <select id="cf-type" name="type" required>
+                    <option value="">Choose one</option>
+                    <option value="partner">Partner</option>
+                    <option value="donor">Donor/Funder</option>
+                    <option value="research">Research/University</option>
+                    <option value="media">Media</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+                <div class="contact-field">
+                  <label for="cf-message">Message</label>
+                  <textarea id="cf-message" name="message" rows="5" maxlength="5000" required></textarea>
+                </div>
+                <div class="contact-field contact-check">
+                  <input id="cf-consent" name="consent" type="checkbox" value="yes" required>
+                  <label for="cf-consent">Subvators Hub may contact me about this enquiry.</label>
+                </div>
+                <div class="contact-trap" aria-hidden="true">
+                  <label for="cf-website">Leave this empty</label>
+                  <input id="cf-website" name="website" type="text" tabindex="-1" autocomplete="off">
+                </div>
+                <input type="hidden" name="t" value="">
+                <input type="hidden" name="page" value="">
+                <input type="hidden" name="via" value="">
+                <input type="hidden" name="ref" value="">
+                <input type="hidden" name="utm_source" value="">
+                <input type="hidden" name="utm_medium" value="">
+                <input type="hidden" name="utm_campaign" value="">
+                <button class="button button-paper" type="submit">Send message</button>
+              </form>
+            </div>
+            <!-- /web:contact-form -->
             <div class="footer-actions">
               <!-- web:footer-actions -->
               <a class="button button-paper" href="mailto:hello@subvatorshub.org">Start a conversation</a>

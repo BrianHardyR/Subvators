@@ -303,6 +303,62 @@ export const MIGRATIONS: Migration[] = [
       `ALTER TABLE team_users ADD COLUMN scopes TEXT CHECK (scopes IS NULL OR json_valid(scopes))`,
     ],
   },
+  {
+    id: 17,
+    name: "enquiries from the website's contact form, with notes and a history",
+    sql: [
+      // One row per message sent with the contact form (POST /api/public/contact). type_id stays the kind's id
+      // when its label is renamed in Web settings; type_label is the label it had when sent. Where it came from:
+      // the page, the button that led to the form (via), the site before (referrer, its host only) and utm_*.
+      // stage_at is when the stage last changed (retention counts "Not a fit" from then); first_reply_at is set
+      // the first time it moves to Contacted or In conversation; read_at the first time someone opens it.
+      `CREATE TABLE enquiries (
+        id TEXT PRIMARY KEY,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        name TEXT NOT NULL,
+        organisation TEXT NOT NULL DEFAULT '',
+        email TEXT NOT NULL,
+        phone TEXT NOT NULL DEFAULT '',
+        type_id TEXT NOT NULL DEFAULT '',
+        type_label TEXT NOT NULL DEFAULT '',
+        message TEXT NOT NULL DEFAULT '',
+        consent_at TEXT NOT NULL,
+        source TEXT NOT NULL DEFAULT '',
+        via TEXT NOT NULL DEFAULT '',
+        referrer TEXT NOT NULL DEFAULT '',
+        utm_source TEXT NOT NULL DEFAULT '',
+        utm_medium TEXT NOT NULL DEFAULT '',
+        utm_campaign TEXT NOT NULL DEFAULT '',
+        stage TEXT NOT NULL DEFAULT 'new' CHECK (stage IN ('new', 'contacted', 'in_conversation', 'won', 'not_a_fit')),
+        stage_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        owner_email TEXT,
+        follow_up_on TEXT,
+        first_reply_at TEXT,
+        read_at TEXT,
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      )`,
+      `CREATE INDEX idx_enquiries_created ON enquiries (created_at)`,
+      `CREATE INDEX idx_enquiries_stage ON enquiries (stage, stage_at)`,
+      // Notes the team writes (kind 'note') and the history of changes (kind 'event': stage, owner, follow-up),
+      // in one list per enquiry. Deleting an enquiry deletes its notes (the route does it; foreign keys aren't on).
+      `CREATE TABLE enquiry_notes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        enquiry_id TEXT NOT NULL REFERENCES enquiries(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL DEFAULT 'note' CHECK (kind IN ('note', 'event')),
+        author_email TEXT,
+        text TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      )`,
+      `CREATE INDEX idx_enquiry_notes_enquiry ON enquiry_notes (enquiry_id, id)`,
+      // Live updates: every change to an enquiry or its notes moves the "enquiries" area (see migration 12).
+      `CREATE TRIGGER chg_enquiries_insert AFTER INSERT ON enquiries BEGIN INSERT INTO app_changes (key, v, at) VALUES ('enquiries', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_enquiries_update AFTER UPDATE ON enquiries BEGIN INSERT INTO app_changes (key, v, at) VALUES ('enquiries', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_enquiries_delete AFTER DELETE ON enquiries BEGIN INSERT INTO app_changes (key, v, at) VALUES ('enquiries', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_enquiry_notes_insert AFTER INSERT ON enquiry_notes BEGIN INSERT INTO app_changes (key, v, at) VALUES ('enquiries', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_enquiry_notes_update AFTER UPDATE ON enquiry_notes BEGIN INSERT INTO app_changes (key, v, at) VALUES ('enquiries', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+      `CREATE TRIGGER chg_enquiry_notes_delete AFTER DELETE ON enquiry_notes BEGIN INSERT INTO app_changes (key, v, at) VALUES ('enquiries', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET v = v + 1, at = excluded.at; END`,
+    ],
+  },
 ];
 
 export async function migrate(client: Client): Promise<number> {

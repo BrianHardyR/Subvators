@@ -47,12 +47,83 @@ export type WebSettings = {
   social: Record<SocialId, string>;
   /** Up to MAX_FOOTER_LINKS more links in the footer, shown before the social links. */
   footerLinks: WebLink[];
-  /**
-   * The website's contact form (the next step: enquiries). Kept here so all website settings live in one
-   * place; null until it is built. Saving web settings keeps whatever is stored here as it is.
-   */
-  contactForm: null;
+  /** The contact form in the footer (#contact): what it asks, its words, and whether it shows. Enquiries sent with it go to Studio › Team › Enquiries. */
+  contactForm: ContactFormSettings;
 };
+
+/** The questions the contact form can ask, in the order they show. Name and email are always asked. */
+export const CONTACT_FIELDS = [
+  { id: "name", what: "Name", fixed: true },
+  { id: "organisation", what: "Organisation", fixed: false },
+  { id: "email", what: "Email", fixed: true },
+  { id: "phone", what: "Phone", fixed: false },
+  { id: "type", what: "What it is about", fixed: false },
+  { id: "message", what: "Message", fixed: false },
+] as const;
+export type ContactFieldId = (typeof CONTACT_FIELDS)[number]["id"];
+/** One question on the form: its words, whether it shows, and whether it must be answered (only when shown). */
+export type ContactField = { label: string; shown: boolean; required: boolean };
+/** A kind of enquiry. The id is kept when the label is renamed, so enquiries already sent keep their kind. */
+export type EnquiryType = { id: string; label: string };
+
+export type ContactFormSettings = {
+  /** Off: the footer shows only its buttons and links. */
+  enabled: boolean;
+  heading: string;
+  intro: string;
+  fields: Record<ContactFieldId, ContactField>;
+  /** The kinds of enquiry offered (when the "type" question shows), 1 to MAX_TYPES. */
+  types: EnquiryType[];
+  /** The words beside the box people must tick to send. */
+  consent: string;
+  submitLabel: string;
+  /** Shown in place of the form once a message is sent. */
+  thanks: string;
+  /** Enquiries marked "Not a fit" are deleted this many months after they were marked; null keeps them. */
+  keepNotAFitMonths: number | null;
+};
+
+export const MAX_TYPES = 8;
+export const MAX_HEADING = 80;
+export const MAX_TEXT = 300;
+export const MAX_CONSENT = 200;
+/** How long "Not a fit" enquiries can be kept, in months (or null: until someone deletes them). */
+export const KEEP_CHOICES = [3, 6, 12, 18, 24, 36] as const;
+const TYPE_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+/** What the form is when nothing is saved: on, with these words. All plain ASCII (app/index.html is ASCII). */
+export const DEFAULT_CONTACT_FORM: ContactFormSettings = {
+  enabled: true,
+  heading: "Send us a message",
+  intro: "Tell us who you are and what you have in mind. The Subvators Hub team reads every message.",
+  fields: {
+    name: { label: "Your name", shown: true, required: true },
+    organisation: { label: "Organisation", shown: true, required: false },
+    email: { label: "Email", shown: true, required: true },
+    phone: { label: "Phone", shown: true, required: false },
+    type: { label: "What is it about?", shown: true, required: true },
+    message: { label: "Message", shown: true, required: true },
+  },
+  types: [
+    { id: "partner", label: "Partner" },
+    { id: "donor", label: "Donor/Funder" },
+    { id: "research", label: "Research/University" },
+    { id: "media", label: "Media" },
+    { id: "other", label: "Other" },
+  ],
+  consent: "Subvators Hub may contact me about this enquiry.",
+  submitLabel: "Send message",
+  thanks: "Thank you. Your message has reached the Subvators Hub team and we will be in touch soon.",
+  keepNotAFitMonths: 12,
+};
+
+/** A new kind's id, made from its label (and kept from then on, whatever the label becomes). */
+export function typeIdFor(label: string, taken: readonly string[]): string {
+  const base = label.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "type";
+  let id = base, n = 2;
+  while (taken.includes(id)) id = `${base}-${n++}`;
+  return id;
+}
 
 export const MAX_LABEL = 40;
 export const MAX_URL = 500;
@@ -67,7 +138,7 @@ export const DEFAULT_WEB_SETTINGS: WebSettings = {
   contactButtonLabel: "Start a conversation",
   social: { instagram: "https://www.instagram.com/subvators_hub3/", linkedin: "", facebook: "", x: "", youtube: "", whatsapp: "", tiktok: "" },
   footerLinks: [{ label: "subvators.org", url: "https://subvators.org/" }],
-  contactForm: null,
+  contactForm: DEFAULT_CONTACT_FORM,
 };
 
 /** A problem with one field: `field` is its path, e.g. "heroPrimary.target" or "footerLinks.1.label". */
@@ -105,15 +176,72 @@ export function targetProblem(v: string): string | null {
 const tidy = (v: unknown): string => (typeof v === "string" ? v : v == null ? "" : String(v)).replace(/\s+/g, " ").trim();
 const tidyAddress = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 
-function labelProblem(v: string, what: string): string | null {
+function labelProblem(v: string, what: string, max = MAX_LABEL): string | null {
   if (!v) return `Give the ${what} some words.`;
   if (/[\u0000-\u001f\u007f]/.test(v)) return "Use plain text.";
-  return v.length > MAX_LABEL ? `Use at most ${MAX_LABEL} characters.` : null;
+  return v.length > max ? `Use at most ${max} characters.` : null;
+}
+
+/**
+ * Checks the contact form's settings (field paths start with "contactForm."). Missing parts take their
+ * default, so older saved settings keep working. Name and email always show and are always required.
+ */
+function checkContactForm(input: unknown, note: (field: string, message: string | null) => void): ContactFormSettings {
+  const D = DEFAULT_CONTACT_FORM;
+  const raw = input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
+  const text = (key: "heading" | "intro" | "consent" | "submitLabel" | "thanks", what: string, max: number, optional = false): string => {
+    const v = key in raw ? tidy(raw[key]) : D[key];
+    if (!(optional && !v)) note(`contactForm.${key}`, labelProblem(v, what, max));
+    return v;
+  };
+  const enabled = "enabled" in raw ? raw.enabled !== false : D.enabled;
+  const heading = text("heading", "heading", MAX_HEADING);
+  const intro = text("intro", "introduction", MAX_TEXT, true);
+  const consent = text("consent", "consent box", MAX_CONSENT);
+  const submitLabel = text("submitLabel", "send button", MAX_LABEL);
+  const thanks = text("thanks", "thank-you message", MAX_TEXT);
+
+  const givenFields = raw.fields && typeof raw.fields === "object" && !Array.isArray(raw.fields) ? (raw.fields as Record<string, unknown>) : {};
+  const fields = Object.fromEntries(CONTACT_FIELDS.map((f) => {
+    const g = givenFields[f.id] && typeof givenFields[f.id] === "object" ? (givenFields[f.id] as Record<string, unknown>) : null;
+    const label = g && "label" in g ? tidy(g.label) : D.fields[f.id].label;
+    note(`contactForm.fields.${f.id}.label`, labelProblem(label, "question", MAX_LABEL));
+    const shown = f.fixed ? true : g && "shown" in g ? g.shown === true : D.fields[f.id].shown;
+    const required = f.fixed ? true : shown && (g && "required" in g ? g.required === true : D.fields[f.id].required);
+    return [f.id, { label, shown, required }];
+  })) as Record<ContactFieldId, ContactField>;
+
+  const givenTypes = "types" in raw ? raw.types : D.types;
+  const types: EnquiryType[] = [];
+  if (!Array.isArray(givenTypes)) note("contactForm.types", "Send the kinds of enquiry as a list.");
+  else {
+    if (givenTypes.length > MAX_TYPES) note("contactForm.types", `Use at most ${MAX_TYPES} kinds of enquiry.`);
+    if (!givenTypes.length && fields.type.shown) note("contactForm.types", "Add at least one kind of enquiry, or hide the question.");
+    givenTypes.slice(0, MAX_TYPES).forEach((v, i) => {
+      const o = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
+      const t = { id: tidyAddress(o.id).toLowerCase(), label: tidy(o.label) };
+      note(`contactForm.types.${i}.label`, labelProblem(t.label, "kind of enquiry", MAX_LABEL));
+      if (!TYPE_ID.test(t.id)) note(`contactForm.types.${i}.label`, "This kind is missing its id. Remove it and add it again.");
+      else if (types.some((x) => x.id === t.id)) note(`contactForm.types.${i}.label`, "Two kinds have the same id. Remove one and add it again.");
+      else if (types.some((x) => x.label.toLowerCase() === t.label.toLowerCase())) note(`contactForm.types.${i}.label`, "Another kind already has these words.");
+      types.push(t);
+    });
+  }
+
+  let keepNotAFitMonths: number | null = D.keepNotAFitMonths;
+  if ("keepNotAFitMonths" in raw) {
+    const k = raw.keepNotAFitMonths;
+    keepNotAFitMonths = k == null || k === "" ? null : Number(k);
+    if (keepNotAFitMonths !== null && !(KEEP_CHOICES as readonly number[]).includes(keepNotAFitMonths)) {
+      note("contactForm.keepNotAFitMonths", `Choose ${KEEP_CHOICES.join(", ")} months, or keep them.`);
+    }
+  }
+  return { enabled, heading, intro, fields, types, consent, submitLabel, thanks, keepNotAFitMonths };
 }
 
 /**
  * Checks settings sent by Studio. Returns the tidied settings, or every problem found (each with the field
- * it belongs to). Fields left out keep their default. contactForm is never taken from the input.
+ * it belongs to). Fields left out keep their default (a missing or null contactForm is the default form).
  */
 export function checkWebSettings(input: unknown): WebCheck {
   if (!input || typeof input !== "object" || Array.isArray(input)) return { ok: false, problems: [{ field: "", message: "Send the web settings." }] };
@@ -158,8 +286,10 @@ export function checkWebSettings(input: unknown): WebCheck {
     });
   }
 
+  const contactForm = checkContactForm(raw.contactForm, note);
+
   if (problems.length) return { ok: false, problems };
-  return { ok: true, settings: { headerButton, heroPrimary, heroSecondary, contactEmail, contactButtonLabel, social, footerLinks, contactForm: null } };
+  return { ok: true, settings: { headerButton, heroPrimary, heroSecondary, contactEmail, contactButtonLabel, social, footerLinks, contactForm } };
 }
 
 /** The settings as stored (possibly from an older version, or damaged): what can be used, else the defaults. */

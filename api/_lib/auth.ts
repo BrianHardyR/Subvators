@@ -193,3 +193,23 @@ export function enumeratorCode(): string {
   const part = () => Array.from({ length: 3 }, () => abc.charAt(randomInt(abc.length))).join("");
   return `${part()}-${part()}`;
 }
+
+// The website's contact form carries a token saying when its page was made, signed with a key of its own
+// purpose, so a message sent seconds after (a script) or from a copy days old can be told apart. The token
+// holds nothing else: the homepage is one cached copy for everyone. Throws without SESSION_SECRET.
+export function formToken(at = Date.now()): string {
+  const t = Math.floor(at).toString(36);
+  return `${t}.${sign("contact-form", t).slice(0, 22)}`;
+}
+
+/** When a contact form token was made (ms), or null when it isn't one of ours. */
+export function formTokenTime(raw: unknown): number | null {
+  const [t, mac] = String(raw ?? "").split(".");
+  if (!t || !mac || !/^[0-9a-z]{1,12}$/.test(t)) return null;
+  let good: string;
+  try { good = sign("contact-form", t).slice(0, 22); } catch { return null; }
+  const a = Buffer.from(good), b = Buffer.from(mac);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  const at = parseInt(t, 36);
+  return Number.isFinite(at) ? at : null;
+}
