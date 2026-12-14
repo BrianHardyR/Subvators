@@ -34,6 +34,17 @@ const routes: RouteRecordRaw[] = [
   { path: "/forms/:form/test", name: "form-test", component: () => import("./pages/forms/TestAnswers.vue"), meta: page("forms") },
 
   { path: "/insights", name: "insights", component: () => import("./pages/home/InsightsList.vue"), meta: page("insights") },
+  // One dashboard per form; its sections share the filters, the version and the test-answers switch.
+  {
+    path: "/insights/:form", component: () => import("./pages/insights/Dashboard.vue"), meta: page("insights"),
+    children: [
+      { path: "", name: "insights-form", component: () => import("./pages/insights/Progress.vue"), meta: page("insights") },
+      { path: "collection", name: "insights-collection", component: () => import("./pages/insights/Collection.vue"), meta: page("insights") },
+      { path: "questions", name: "insights-questions", component: () => import("./pages/insights/Questions.vue"), meta: page("insights") },
+      { path: "analysis", name: "insights-analysis", component: () => import("./pages/insights/Analysis.vue"), meta: page("insights") },
+      { path: "download", name: "insights-download", component: () => import("./pages/insights/Download.vue"), meta: page("insights") },
+    ],
+  },
 
   { path: "/team", name: "team", component: () => import("./pages/team/Team.vue"), meta: page("team") },
   { path: "/team/you", name: "you", component: () => import("./pages/team/You.vue"), meta: page("team") },

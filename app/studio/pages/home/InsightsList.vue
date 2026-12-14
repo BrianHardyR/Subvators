@@ -22,11 +22,11 @@ const sub = (f: FormSummary): string =>
     <p v-if="!forms.length" class="hint empty">No forms yet. Insights appear once a form has answers.</p>
     <ul v-else class="cards">
       <li v-for="f in forms" :key="f.id">
-        <a class="row-card" :href="`/insights/${encodeURIComponent(f.id)}`">
+        <RouterLink class="row-card" :to="{ name: 'insights-form', params: { form: f.id } }">
           <span class="ic" :class="{ forest: f.responses > 0 }"><Icon name="chart" /></span>
           <span class="txt"><strong>{{ f.title }}</strong><span>{{ sub(f) }}</span></span>
           <Icon name="chevron" />
-        </a>
+        </RouterLink>
       </li>
     </ul>
   </QueryState>

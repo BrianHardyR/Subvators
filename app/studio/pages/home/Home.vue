@@ -117,7 +117,7 @@ watch(() => home.data.value, async (d) => {
             </template>
             <p v-else class="pmeta">{{ plural(f.responses, "answer", "answers") }} in total<template v-if="f.lastAnswer"> · last {{ ago(f.lastAnswer) }}</template> · no target set yet</p>
             <div class="pacts">
-              <a class="button small gold" :href="`/insights/${encodeURIComponent(f.id)}`"><Icon name="chart" />Open Insights</a>
+              <RouterLink class="button small gold" :to="{ name: 'insights-form', params: { form: f.id } }"><Icon name="chart" />Open Insights</RouterLink>
               <button class="button small ghost" type="button" :disabled="sharing === f.id" @click="share(f)"><Icon name="share" />{{ sharing === f.id ? "Getting your link…" : "Share link" }}</button>
             </div>
           </article>

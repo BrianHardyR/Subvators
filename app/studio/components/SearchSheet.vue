@@ -157,7 +157,7 @@ async function runSearch(): Promise<void> {
         icon: isAnswer ? "quote" : "forms",
         title: isAnswer ? `“${r.text}”` : r.text,
         sub: `${r.sub}${r.more ? ` · +${r.more} more like this` : ""}${r.test ? " · test answer" : ""}`,
-        ...(isAnswer ? { href: `/insights/${encodeURIComponent(r.form)}${r.test ? "?test=1" : ""}` } : { to: { name: "form", params: { form: r.form } } }),
+        ...(isAnswer ? { to: { name: "insights-form", params: { form: r.form }, query: r.test ? { test: "1" } : {} } } : { to: { name: "form", params: { form: r.form } } }),
       };
     });
     remoteState.value = "ok";

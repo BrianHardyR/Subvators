@@ -60,48 +60,6 @@
       ]
     },
     {
-      "source": "/insights",
-      "headers": [
-        {
-          "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
-        },
-        {
-          "key": "X-Frame-Options",
-          "value": "DENY"
-        },
-        {
-          "key": "Cross-Origin-Opener-Policy",
-          "value": "same-origin"
-        },
-        {
-          "key": "Permissions-Policy",
-          "value": "camera=(), microphone=(), payment=(), usb=(), geolocation=(self)"
-        }
-      ]
-    },
-    {
-      "source": "/insights/(.*)",
-      "headers": [
-        {
-          "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
-        },
-        {
-          "key": "X-Frame-Options",
-          "value": "DENY"
-        },
-        {
-          "key": "Cross-Origin-Opener-Policy",
-          "value": "same-origin"
-        },
-        {
-          "key": "Permissions-Policy",
-          "value": "camera=(), microphone=(), payment=(), usb=(), geolocation=(self)"
-        }
-      ]
-    },
-    {
       "source": "/s",
       "headers": [
         {
@@ -175,6 +133,18 @@
       ]
     }
   ],
+  "redirects": [
+    {
+      "source": "/insights",
+      "destination": "/studio/insights",
+      "permanent": true
+    },
+    {
+      "source": "/insights/:id",
+      "destination": "/studio/insights/:id",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/search",
@@ -191,10 +161,6 @@
     {
       "source": "/s/:id",
       "destination": "/s"
-    },
-    {
-      "source": "/insights/:id",
-      "destination": "/insights"
     }
   ],
   "regions": ["dub1"],

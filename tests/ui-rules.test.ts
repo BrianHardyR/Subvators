@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 // Every stylesheet, and the <style> blocks of the Vue components.
 const vueFiles = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
   d.isDirectory() ? vueFiles(`${dir}/${d.name}`) : d.name.endsWith(".vue") ? [`${dir}/${d.name}`] : []);
-const files = ["app/styles/base.css", "app/studio/studio.css", "insights/insights.css", "app/s/app.css", ...vueFiles("app")];
+const files = ["app/styles/base.css", "app/studio/studio.css", "app/studio/insights/insights.css", "app/s/app.css", ...vueFiles("app")];
 const cssOf = (f: string): string => {
   const src = readFileSync(new URL("../" + f, import.meta.url), "utf8");
   return f.endsWith(".vue") ? [...src.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1] ?? "").join("\n") : src;

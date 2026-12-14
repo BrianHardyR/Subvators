@@ -36,7 +36,7 @@ export type Entry = {
   order: Key[] | null;
   keysOf: (d: Row) => Key | Key[];
   answered: (d: Row) => boolean;
-  valueOf?: (d: Row) => number;
+  numberOf?: (d: Row) => number;
   meanCheck?: () => { s: number; n: number };
   views: View[];
   /** Pie and stacked views: the answers that make the whole, and whether they are ordered. */
@@ -339,7 +339,7 @@ export class Dashboard {
       id: `q:${q.id}`, kind: "score", section: "questions", q, title: this.label(q.text), sub: `${tag} · rating from ${qlo} to ${qhi}; click a number to filter`,
       ...(mixed ? { mixedNote: `This rating's range changed (${Object.entries(mixed).map(([v, r]) => `version ${v} ${r[0]} to ${r[1]}`).join(", ")}), so a number doesn't mean the same in every version and no average is shown. Pick one version above to compare like with like.` } : {}),
       dim, group: fixedGroup(dim.group<Key, number>().reduceCount(), keys), base: () => base.value(), labels, order: keys,
-      keysOf: (d) => num(d) ?? -1, answered: (d) => num(d) != null, valueOf: (d) => num(d) ?? NaN, meanCheck: () => mean.value(),
+      keysOf: (d) => num(d) ?? -1, answered: (d) => num(d) != null, numberOf: (d) => num(d) ?? NaN, meanCheck: () => mean.value(),
       extra: () => { const m = mean.value(); return m.n && !mixed ? `Average ${(m.s / m.n).toFixed(1)} on ${qlo} to ${qhi}` : ""; },
       chartType: "bar",
       // Groups (0-6 / 7-8 / 9-10 and the net score) are a 0-10 convention; other ranges get Summary instead.
@@ -366,7 +366,7 @@ export class Dashboard {
     this.add({
       id: `q:${q.id}`, kind: "number", section: "questions", q, title, sub,
       dim, group: fixedGroup(dim.group<Key, number>().reduceCount(), keys), base: () => base.value(), labels, order: keys,
-      keysOf: keyOf, answered: (d) => num(d) != null, valueOf: (d) => num(d) ?? NaN, chartType: "row", views: ["bars", "summary", "table"],
+      keysOf: keyOf, answered: (d) => num(d) != null, numberOf: (d) => num(d) ?? NaN, chartType: "row", views: ["bars", "summary", "table"],
     });
   }
 
@@ -401,8 +401,8 @@ function checkEntry(dash: Dashboard, entry: Entry): string[] {
     if ((want.get(String(g.key)) ?? 0) !== g.value) problems.push(`${name(g.key)}: shown ${g.value}, recount ${want.get(String(g.key)) ?? 0}`);
   }
   for (const [k, n] of want) if (!seen.has(k)) problems.push(`${name(k)}: ${n} answers not shown`);
-  if (entry.meanCheck && entry.valueOf) {
-    const m = entry.meanCheck(), vals = rows.map(entry.valueOf);
+  if (entry.meanCheck && entry.numberOf) {
+    const m = entry.meanCheck(), vals = rows.map(entry.numberOf);
     const mean = vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : 0, shownMean = m.n ? m.s / m.n : 0;
     if (Math.abs(mean - shownMean) > 1e-9 || m.n !== vals.length) problems.push(`average shown ${shownMean.toFixed(2)}, recount ${mean.toFixed(2)}`);
   }

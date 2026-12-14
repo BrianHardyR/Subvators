@@ -61,7 +61,7 @@ const stack = computed(() => {
   return (props.entry.whole?.order ?? []).map((k) => ({ key: k, value: m.get(k) ?? 0 }));
 });
 // Groups for 0-10 ratings: 0-6, 7-8, 9-10, and the high share minus the low share.
-const answeredValues = computed(() => (tick(), props.entry.valueOf ? props.dash.rowsExcept(props.entry).filter(props.entry.answered).map(props.entry.valueOf) : []));
+const answeredValues = computed(() => (tick(), props.entry.numberOf ? props.dash.rowsExcept(props.entry).filter(props.entry.answered).map(props.entry.numberOf) : []));
 const scoreGroups = computed(() => {
   const vals = answeredValues.value;
   const defs = [{ name: "0 to 6", keys: [0, 1, 2, 3, 4, 5, 6] }, { name: "7 or 8", keys: [7, 8] }, { name: "9 or 10", keys: [9, 10] }];
@@ -140,14 +140,20 @@ function makeBar(el: HTMLElement): void {
     if (e.days) c.xAxis().tickFormat((k: string) => label(k));
     bar = c;
   }
-  props.dash.attach(e, bar);
+}
+// Charts join the dashboard after their first render: dc's bar charts can't take a filter before then.
+const attached = new Set<object>();
+function join(c: RowChartT | BarChartT | PieChartT): void {
+  if (attached.has(c)) return;
+  attached.add(c);
+  props.dash.attach(props.entry, c);
+  if (props.entry.filters.length) c.redraw();
 }
 function makePie(el: HTMLElement): void {
   const e = props.entry, order = e.whole?.order ?? [];
   pie = new PieChart(el, props.dash.chartGroup).dimension(e.dim).group(e.group)
     .colors(colourOf).colorAccessor((d) => d.key).renderLabel(false).transitionDuration(200).title(title)
     .ordering((d) => order.indexOf(d.key));
-  props.dash.attach(e, pie);
 }
 function draw(): void {
   if (view.value === "bars" && bar && host.value) {
@@ -159,11 +165,12 @@ function draw(): void {
     const days = props.entry.days;
     if (days) { const every = Math.max(1, Math.ceil((days.length * 56) / Math.max(1, w - 44))); (bar as BarChartT).xAxis().tickValues(days.filter((_, i) => i % every === 0)); }
     bar.render();
+    join(bar);
   }
   if (view.value === "pie" && pieHost.value && pieBox.value) {
     if (!pie) makePie(pieHost.value);
     const pw = pieBox.value.clientWidth, d = Math.max(140, Math.min(240, pw < 520 ? pw : pw * 0.45));
-    pie?.width(d).height(d).radius(d / 2 - 4).innerRadius(d * 0.28).render();
+    if (pie) { pie.width(d).height(d).radius(d / 2 - 4).innerRadius(d * 0.28).render(); join(pie); }
   }
 }
 

@@ -109,20 +109,17 @@ test("TanStack Query is the one data layer: every Vue page through Vue Query and
   // The phone form: the form is a query and each interview a mutation in the same library, saved on the phone.
   assert.match(readFileSync("app/s/outbox.ts", "utf8"), /from "@tanstack\/vue-query"/);
   assert.match(readFileSync("app/s/outbox.ts", "utf8"), /setMutationDefaults\(\["submit"\]/, "interviews wait as TanStack mutations");
-  assert.ok(!/fetch\(\s*path/.test(readFileSync("insights/insights.js", "utf8")), "insights/insights.js goes through insights/data.js");
 });
 test("Studio, Insights and the phone form ask with our own modals, never the browser's pop-ups", () => {
-  const files = [...appFiles(), "insights/insights.js", "insights/analysis.js"];
-  for (const f of files) {
+  for (const f of appFiles()) {
     const src = readFileSync(new URL("../" + f, import.meta.url), "utf8");
     assert.doesNotMatch(src, /(^|[^.\w])(window\.)?(confirm|prompt|alert)\(/m, f + " uses a browser pop-up");
   }
-  assert.match(readFileSync("insights/index.html", "utf8"), /\/insights\/studio-parts\.js/, "Insights loads the modal helper Studio uses");
 });
-test("Search is in the nav bar on every Studio and Insights screen", () => {
+test("Search is in the nav bar on every Studio screen, Insights included", () => {
   const nav = (html: string): string => (/<nav class="tabbar"[\s\S]*?<\/nav>/.exec(html) || [""])[0];
   const app = readFileSync("app/studio/App.vue", "utf8");
   assert.match(nav(app), /aria-keyshortcuts="\/"[^>]*@click="searching = true"/);
   assert.match(app, /route\.query\.search/, "/studio?search opens it");
-  assert.match(nav(readFileSync("insights/index.html", "utf8")), /href="\/studio\?search"/);
+  assert.match(readFileSync("app/studio/router.ts", "utf8"), /path: "\/insights\/:form", component: \(\) => import\("\.\/pages\/insights\/Dashboard\.vue"\)/, "Insights is a Studio page, under the same nav bar");
 });

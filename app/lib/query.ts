@@ -26,6 +26,8 @@ export const keys = {
   health: ["health"] as const,
   aiStatus: ["ai-status"] as const,
   backup: ["backup"] as const,
+  /** Insights data: ["insights", form, version, "live" | "test"]; a shorter prefix refreshes every view. */
+  insights: (form?: string, ...scope: string[]) => (form === undefined ? ["insights"] : ["insights", form, ...scope]) as readonly string[],
 };
 
 /** A read: GET path, cached under key. Both may be refs or getters, e.g. when they depend on the route. */

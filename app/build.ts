@@ -14,14 +14,12 @@ const out = resolve(site, process.env.SV_OUT || "dist");
 // The public website (static, not part of the app).
 const WEBSITE = ["index.html", "script.js", "styles.css", "favicon.ico", "fonts", "images"];
 // Old pages still to move to Vue, and the shared files they use. Each leaves this list when it moves.
-const OLD_PAGES = ["insights"];
+const OLD_PAGES: string[] = [];
 // Code those old pages share with the Vue pages, written once in app/ and bundled to the address the old
 // page loads it from. Leaves this list with the page that uses it.
-const LEGACY_BUNDLES = [
-  { entry: "app/legacy/insights.ts", out: "insights/studio-parts.js" },
-];
+const LEGACY_BUNDLES: { entry: string; out: string }[] = [];
 // Stylesheets shared the same way: [source, address].
-const LEGACY_FILES = [["app/styles/base.css", "insights/base.css"]] as const;
+const LEGACY_FILES: (readonly [source: string, address: string])[] = [];
 
 await rm(out, { recursive: true, force: true });
 await mkdir(out);

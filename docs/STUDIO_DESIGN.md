@@ -37,7 +37,8 @@ added, it goes into an existing section or gets a section of its own here first.
 
 ## 2. Page map
 
-Addresses are the Studio app's routes. `:form` is a form id, `:id` an item id.
+Addresses are the Studio app's routes, under `/studio` (so Insights is `/studio/insights/...`).
+`:form` is a form id, `:id` an item id.
 
 ### Home `/`
 Recent forms, forms in progress, needs attention, recent searches. Search opens from here
@@ -56,7 +57,7 @@ and from the tab bar.
   | Link | `/forms/:form/links/:code` | QR, copy, share, rename, stop/restart, its numbers |
   | Enumerators | `/forms/:form/enumerators` | Who is assigned; **Assign** from the team list or add someone new |
   | Test answers | `/forms/:form/test` | Add made-up answers, see them in Insights, remove them |
-  | Insights | link to `/insights/:form` | |
+  | Insights | link to `/insights/:form` | Opens the form's dashboard |
   Links shows only when respondents can answer on their own phones; Enumerators only when
   enumerators collect answers.
 
@@ -71,7 +72,13 @@ and from the tab bar.
   | Questions | `/insights/:form/questions` |
   | Analysis | `/insights/:form/analysis` (models, comparisons, themes) |
   | Download | `/insights/:form/download` (CSV and what each column means) |
-  Filters chosen in one section stay on while moving between them.
+  Filters chosen in one section (chart selections, map area, AI theme), the version and the
+  Live / Test switch (`?test=1`, `?version=`) stay on while moving between them and through
+  live updates. Analysis has two views, What's related and Models (`?view=models`).
+  The old `/insights/<form-id>` page is gone; Vercel redirects it (and `/insights`) here,
+  keeping the query string. Code: pages in `app/studio/pages/insights/`, the engine
+  (crossfilter dimensions and the recount checks), statistics, CSV and chart parts in
+  `app/studio/insights/`.
 
 ### Team `/team`
 | Section | Address | Who sees it | What is on it |

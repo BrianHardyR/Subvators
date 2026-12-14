@@ -351,3 +351,14 @@ button.fpbody { cursor: pointer; }
 .termedit input:focus { outline: 2px solid var(--forest); outline-offset: 1px; }
 .termedit .tenote { margin-top: 10px; font-size: 13px; color: var(--muted); }
 .termedit .teacts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 12px; }
+
+/* Sections: tabs on wide screens, a list on the Progress page on phones (same addresses) */
+.instabs { display: none; }
+.segtabs a { flex: 0 0 auto; display: inline-flex; align-items: center; min-height: 44px; padding: 8px 18px; border-radius: 10px; color: var(--ink); font: 600 15px var(--sans); text-decoration: none; }
+.segtabs a[aria-current=page] { background: var(--forest); color: var(--paper); }
+.segtabs a:not([aria-current=page]):hover { background: var(--white); }
+.segtabs a:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
+@media (min-width: 760px) { .instabs { display: flex; } .inslist { display: none; } }
+.ins .intro { margin: 0; }
+.ins .how { justify-self: start; }
+.colnotes td:first-child { white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }

@@ -12,10 +12,11 @@ const EVERY = 8_000;
 export function keysForArea(area: string): (readonly unknown[])[] {
   const [kind, form = ""] = area.split(":");
   switch (kind) {
-    case "responses": return [keys.home, keys.forms, keys.form(form), keys.links(form), keys.formEnumerators(form)];
-    case "forms": return [keys.home, keys.forms, ["form"]];
-    case "enumerators": return [keys.home, keys.roster, ["form-enumerators"]];
-    case "links": return [keys.links(form), keys.home];
+    case "responses": return [keys.home, keys.forms, keys.form(form), keys.links(form), keys.formEnumerators(form), keys.insights(form)];
+    case "forms": return [keys.home, keys.forms, ["form"], keys.insights()];
+    case "enumerators": return [keys.home, keys.roster, ["form-enumerators"], keys.insights()];
+    case "links": return [keys.links(form), keys.home, keys.insights(form)];
+    case "themes": return [keys.insights(form)];
     case "team": return [keys.team];
     case "settings": return [keys.privacy, keys.home];
     default: return [];

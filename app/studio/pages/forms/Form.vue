@@ -65,7 +65,7 @@ const publishingLine = computed(() => {
         <ListRow v-if="respondentsAnswer(form) && form.published" title="Links" sub="A link for each place you share it, with opens and answers" :to="{ name: 'form-links', params: { form: form.id } }" />
         <ListRow v-if="enumeratorsAnswer(form)" title="Enumerators" sub="Who collects answers for it" :to="{ name: 'form-enumerators', params: { form: form.id } }" />
         <ListRow title="Test answers" sub="Made-up answers to try the dashboard, kept apart from real ones" :to="{ name: 'form-test', params: { form: form.id } }" />
-        <ListRow title="Insights" sub="Dashboard, analysis and downloads" :href="`/insights/${enc}`" />
+        <ListRow title="Insights" sub="Dashboard, analysis and downloads" :to="{ name: 'insights-form', params: { form: form.id } }" />
       </SectionList>
     </template>
   </QueryState>

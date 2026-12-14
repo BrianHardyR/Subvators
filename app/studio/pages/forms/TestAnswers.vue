@@ -9,11 +9,13 @@ import { usePage } from "@/studio/page.js";
 import { postJson } from "@/lib/api.js";
 import { confirmDialog } from "@/lib/dialog.js";
 import { plural } from "@/lib/format.js";
-import { queryClient } from "@/lib/query.js";
+import { keys, queryClient } from "@/lib/query.js";
+import { useRouter } from "vue-router";
 
 const { id, form } = useFormFromRoute();
 usePage(() => ({ title: "Test answers", back: { to: { name: "form", params: { form: id.value } }, label: form.value?.title ?? "Form" } }));
 
+const router = useRouter();
 const busy = ref("");
 const problem = ref<unknown>(null);
 const done = ref("");
@@ -22,7 +24,8 @@ async function add(): Promise<void> {
   problem.value = null;
   try {
     const r = await postJson<SampleAnswersReply>("/api/forms/sample-answers", { id: id.value, count: 300 });
-    location.href = `/insights/${encodeURIComponent(id.value)}?test=1&version=${r.version}`;
+    await queryClient.invalidateQueries({ queryKey: keys.insights(id.value) });
+    await router.push({ name: "insights-form", params: { form: id.value }, query: { test: "1", version: String(r.version) } });
   } catch (err) { problem.value = err; busy.value = ""; }
 }
 async function clear(): Promise<void> {

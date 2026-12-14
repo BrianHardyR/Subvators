@@ -34,7 +34,7 @@ All parts share the website's colours, fonts and design rules (`DESIGN.md`).
 | Website | `/` | Public, unchanged |
 | Form | `/s/<form-id>` | Respondents, or enumerators interviewing them |
 | Studio | `/studio` | Team: create, translate, test and publish forms; manage enumerator codes |
-| Insights | `/insights/<form-id>` | Team: live progress, dashboard, analysis, models, exports |
+| Insights | `/studio/insights/<form-id>` (part of Studio; old `/insights/<form-id>` links redirect) | Team: live progress, dashboard, analysis, models, exports |
 | API | `/api/*` | Vercel Functions used by the parts above |
 
 Studio and Insights need a team login. Forms are reached by link.
@@ -45,10 +45,8 @@ Studio and Insights need a team login. Forms are reached by link.
 | --- | --- |
 | `api/` | The two Vercel Functions (`router.ts`, `search.ts`); route handlers in `api/_routes/`, shared server code in `api/_lib/`. |
 | `shared/` | Types used by both the API and the pages: the form format (`form.ts`) and each route's reply (`api/*.ts`). |
-| `app/` | The Vue pages and `build.ts`, which builds the site into `dist/`. `app/studio/` is Studio (pages in `pages/<area>/`, the editor in `editor/`, one how-to guide per file in `help/`); `app/lib/` is code every page shares (requests, queries, live updates, modals, tours, the share sheet); `app/styles/base.css` is the shared look. |
+| `app/` | The Vue pages and `build.ts`, which builds the site into `dist/`. `app/studio/` is Studio (pages in `pages/<area>/`, the editor in `editor/`, the Insights dashboard's engine, statistics and chart parts in `insights/`, one how-to guide per file in `help/`); `app/lib/` is code every page shares (requests, queries, live updates, modals, tours, the share sheet); `app/styles/base.css` is the shared look. |
 | `app/s/` | The phone form (`/s/<form-id>`): its screens, the outbox that keeps interviews on the phone (`outbox.ts`), and its service worker (`sw.ts`, given its file list by `build.ts`). Its rules for one interview (what shows, what is sent) are in `shared/phone.ts`. |
-| `app/legacy/` | Small entry points that bundle shared code for Insights, which isn't moved yet, to the addresses it loads it from. They go when it moves. |
-| `insights/` | Insights, still plain JavaScript, copied into `dist/` as it is until it moves to Vue. |
 | `scripts/` | Local development only: the dev server (builds the site, then serves `dist/` with the API; `NO_BUILD=1` skips the build, `SV_OUT` picks another output folder), the fake AI, database migration. Never deployed. |
 | `tests/` | `node --test` suites, run through tsx. |
 
@@ -113,22 +111,22 @@ ease, listening frequency). Insights shows the rating's own range; Groups (0-6 /
   "‹ Insights"). The account button is always on the right.
 - **First-visit tours** (`app/lib/tour.ts`). A short tour, one step at a time, points at
   each part of the page the first time someone sees it: Studio Home (with an "add your
-  team first" step for the setup account), New form, the editor and Insights. Each shows
+  team first" step for the setup account), New form and the editor. Insights has no tour; its
+  intro links the "Reading the dashboard" guide instead. Each shows
   once per browser (kept in localStorage; a private window shows it again). Team › How-to
   guides replays them. The written how-to guides are separate: see STUDIO_DESIGN.md. The phone form shows
   a one-time "How this works" card on its start screen, worded for enumerators or for
   people filling it in themselves.
 - **Search in the nav bar.** The nav bar (bottom on phones, side rail on laptops) has
   Search as its fifth item on every Studio screen, so it is one tap away; "/" opens it
-  too. In Insights the same item (and "/") opens Studio with the search sheet on top
-  (`/studio?search`).
-- **Modals, never browser pop-ups** (`app/lib/dialog.ts`, bundled for Insights too). Every
+  too, Insights included.
+- **Modals, never browser pop-ups** (`app/lib/dialog.ts`). Every
   confirm, question and error notice opens in a page-styled modal (`<dialog>`, so focus
   stays inside and Escape or a tap outside cancels). Destructive ones are burgundy and
   start on Cancel; deleting a form with answers keeps "Delete for good" disabled until
   the link name is typed. A button's spinner starts only after the person says yes. A
   test fails if `confirm(`, `prompt(` or `alert(` comes back.
-- **Loading states** (Studio's `QueryState` component; `insights/busy.js` until Insights moves). Screens show grey
+- **Loading states** (Studio's `QueryState` component). Screens show grey
   placeholder shapes while they load (Home campaigns, form lists, a form's page, the
   editor, the team, enumerators, the Insights dashboard). Buttons doing a job show a
   spinner and what is happening ("Signing in…", "Saving…", "Publishing…", "Adding 300
@@ -314,12 +312,11 @@ For local work, `FAKE_AI=1 npm run dev` gives the AI buttons canned replies.
 - Open answers appear as a filtered list of quotes. "Other, please specify"
   answers are grouped, by hand or with AI suggestions.
 - Breakdown toggle: show a chart split by gender, age band or location.
-- Map that filters with the charts. dc.leaflet (Apache-2.0) is the first
-  choice; it was written for older versions of D3 and Leaflet, so if it does not
-  work with current versions, a small map that redraws on each filter change
-  replaces it.
+- Map that filters with the charts: Leaflet with circle markers at the rounded
+  locations, redrawn on each filter change (dc.leaflet was written for older D3 and
+  Leaflet, so it isn't used).
 
-**How it is built (step 4).** `/insights/<form-id>` (team only) loads
+**How it is built (step 4).** `/studio/insights/<form-id>` (team only) loads
 `/api/insights/data`: the form, its versions and the consenting interviews
 (refusals are counted, never sent). Defaults to the newest version with answers;
 "all versions together" matches questions by id. The page controls sit on one row, even on a phone: a
@@ -350,11 +347,14 @@ match; if a filter leaves one group of the breakdown, it says there is nothing t
 compare instead of showing a one-column table and a meaningless test. **AI themes** are saved once generated (per form, question, version and
 test/real) and come back on reload until someone chooses Regenerate; each theme can
 filter the whole page, and opening its examples survives filtering (no rebuild). The table's answers are buttons, so filtering
-also works from the keyboard. The page has two sections: "The
-collection" (counts, targets, interviews per day, map, enumerators, finished or
-stopped early, language) in a mixed-size grid, then "Questions", one
-full-width section per question in the order asked, with breakdowns and extras
-below the chart and a jump menu. The map redraws with the
+also works from the keyboard. The dashboard has five sections, each with its own address
+(see STUDIO_DESIGN.md): Progress (counts, targets, enumerators), "The collection"
+(interviews per day, map, enumerators, links, finished or stopped early, language) in a
+mixed-size grid, "Questions" (one full-width card per question in the order asked, with
+breakdowns and extras below the chart and a jump menu), Analysis and Download (the CSV with
+what each column means). On a phone the dashboard opens on a list of the sections; on wider
+screens they are tabs. The filters, the version and the Live / Test switch carry across
+sections and survive live updates. The map redraws with the
 filters; dragging across it draws a box that filters to that area ("Move map"
 switches the drag back to panning). Sample targets are
 stored per form (`form_settings`) and use the formula above. "Download shown
@@ -368,7 +368,7 @@ breakdown toggle move to step 5 with the crosstabs.
 **How it is built (step 5).** Everything runs in the browser on the answers Insights has
 already loaded, so it is instant and follows the dashboard's filters. There is no extra
 server function.
-- **Statistics library:** `insights/stats.js` holds the statistics:
+- **Statistics library:** `app/studio/insights/stats.ts` holds the statistics:
   - chi-square with Cramér's V
   - Spearman's rho
   - Kruskal–Wallis with epsilon-squared
@@ -377,7 +377,7 @@ server function.
   - linear regression
 
   Its results are checked against scipy 1.18 and statsmodels 0.15 in
-  `tests/surveys-stats.test.mjs`, using reference numbers from those libraries kept in
+  `tests/surveys-stats.test.ts`, using reference numbers from those libraries kept in
   `tests/fixtures/stats-reference.json`. It replaces the planned Python function: there
   is no cold start, it doesn't count towards the function limit, and the numbers match.
 - **Break down by** (filter bar): every chart gets a crosstab by the chosen question,
@@ -418,7 +418,7 @@ server function.
     Spearman's ρ 0.1 / 0.3 / 0.5; ε² 0.01 / 0.06 / 0.14; Cramér's V 0.1 / 0.3 / 0.5 divided
     by √k, where k is the table's smaller side minus one (two groups 0.1 / 0.3 / 0.5,
     three 0.07 / 0.21 / 0.35, five or more 0.05 / 0.15 / 0.25). The rules live in
-    `SVStats.effectCuts`, `effectLabel`, `stars` and `gloss` (insights/stats.js, unit
+    `SVStats.effectCuts`, `effectLabel`, `stars` and `gloss` (app/studio/insights/stats.ts, unit
     tested); labels, gauges and matrix shading all read them.
   - The values are editable per form, the same way definitions are shown: tapping a term
     with values (Cramér's V, Spearman's ρ, ε², Significance, p, q, the minimum
@@ -515,7 +515,7 @@ carries on sending. The database, key and mutation names are the ones the earlie
 so interviews already waiting on a phone when it updates are sent as they are; interviews saved by
 the app before TanStack are moved across on first open. A service worker (`/s/sw.js`) keeps the
 page and its files on the phone, so the form opens without signal once it has been opened with signal.
-Insights still uses a vendored query-core (`insights/data.js`) until it moves to Vue.
+Insights is a Studio page, so it reads through the same queries and refreshes with the same live updates.
 
 **Publishing settings (the form page's Publishing section):** publish a version, discard a draft
 version, set a closing date and time, close now, reopen, and delete.
@@ -672,9 +672,8 @@ SQLite host.
 | crossfilter2 1.5.4 | Apache-2.0 | Filtering engine |
 | D3 7.9.2 | ISC | Chart drawing |
 | Leaflet 1.9.4 | BSD-2-Clause | Map |
-| dc.leaflet 0.5.6 | Apache-2.0 | Map linked to filters (if compatible) |
 | jStat 1.9.6 | MIT | Test statistics in the browser |
-| scipy, statsmodels (development only) | BSD | Reference numbers that `insights/stats.js` is tested against |
+| scipy, statsmodels (development only) | BSD | Reference numbers that `app/studio/insights/stats.ts` is tested against |
 | @libsql/client 0.18 | MIT | Database client |
 | @anthropic-ai/sdk 1.20 | Apache-2.0 | AI drafting |
 | @huggingface/transformers 4.3.2 (with onnxruntime-node) | Apache-2.0 / MIT | Runs the search models in the function |
@@ -682,9 +681,9 @@ SQLite host.
 | bge-reranker-base (Xenova 8-bit build) | MIT | Search reranking |
 | Besley, Figtree | SIL Open Font License | Brand fonts, served from the site so forms work offline |
 
-Libraries are copied into the repository at pinned versions (`insights/vendor/`,
-checked against cdnjs's published SHA-512 hashes; fonts in `fonts/`), so the
-site never depends on another site at run time. dc.js is looking for new maintainers; it
+Libraries are npm packages at exact versions, bundled into the site by Vite (dc.js, crossfilter2, D3
+and Leaflet load only with the Insights dashboard; dc shares the one D3 through an npm override);
+fonts are in `fonts/`. So the site never depends on another site at run time. dc.js is looking for new maintainers; it
 is stable, and the pinned copy can be maintained here if needed.
 
 ## 11. Build order
