@@ -45,8 +45,9 @@ Studio and Insights need a team login. Forms are reached by link.
 | --- | --- |
 | `api/` | The two Vercel Functions (`router.ts`, `search.ts`); route handlers in `api/_routes/`, shared server code in `api/_lib/`. |
 | `shared/` | Types used by both the API and the pages: the form format (`form.ts`) and each route's reply (`api/*.ts`). |
-| `app/` | The Vue pages and `build.ts`, which builds the site into `dist/`. `app/studio/` is Studio (pages in `pages/<area>/`, the editor in `editor/`, the Insights dashboard's engine, statistics and chart parts in `insights/`, one how-to guide per file in `help/`); `app/lib/` is code every page shares (requests, queries, live updates, modals, tours, the share sheet); `app/styles/base.css` is the shared look. |
+| `app/` | The pages Vite builds and `build.ts`, which builds the site into `dist/`. `app/studio/` is Studio (pages in `pages/<area>/`, the editor in `editor/`, the Insights dashboard's engine, statistics and chart parts in `insights/`, one how-to guide per file in `help/`); `app/lib/` is code every page shares (requests, queries, live updates, modals, tours, the share sheet); `app/styles/base.css` is the shared look. The public website is `app/index.html` (plain HTML, so it reads without scripts) with `app/site/site.ts` and `site.css`. |
 | `app/s/` | The phone form (`/s/<form-id>`): its screens, the outbox that keeps interviews on the phone (`outbox.ts`), and its service worker (`sw.ts`, given its file list by `build.ts`). Its rules for one interview (what shows, what is sent) are in `shared/phone.ts`. |
+| `tools/` | Checks for the public website against `DESIGN.md` and `docs/WEBSITE_CONTENT.md` (`npm run verify`). |
 | `scripts/` | Local development only: the dev server (builds the site, then serves `dist/` with the API; `NO_BUILD=1` skips the build, `SV_OUT` picks another output folder), the fake AI, database migration. Never deployed. |
 | `tests/` | `node --test` suites, run through tsx. |
 
@@ -607,7 +608,7 @@ SQLite host.
 - **Deployment guard.** The Turso integration gives each deployment a new database, so
   production only accepts the live one: `LIVE_DATABASE_ID` in `api/_lib/db.js` (or
   `SUBVATORS_DATABASE_ID`), unless `SUBVATORS_DATABASE_URL`/`TOKEN` pin a database by
-  hand. Vercel's build step (`npm run vercel-build` → `api/_lib/deploy-guard.mjs`) fails a
+  hand. Vercel's build step (`npm run vercel-build` → `api/_lib/deploy-guard.ts`) fails a
   production deployment whose database is different, empty or has no team accounts, so
   it never goes live; requests are refused the same way as a second line of defence.
   Previews are not checked.

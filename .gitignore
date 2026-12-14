@@ -13,3 +13,6 @@ preview/edge-*/
 **/*-profile/
 **/Default/Login Data*
 **/Network/Cookies*
+
+# Brainstorm tool run state (process ids), not project files.
+.superpowers/**/state/

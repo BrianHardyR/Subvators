@@ -7,5 +7,5 @@
     "lib": ["es2023"],
     "types": ["node"]
   },
-  "include": ["api/**/*.ts", "shared/**/*.ts", "app/build.ts", "app/pages.ts", "vite.config.ts", "scripts/**/*.ts", "tests/**/*.ts"]
+  "include": ["api/**/*.ts", "tools/**/*.ts", "shared/**/*.ts", "app/build.ts", "app/pages.ts", "vite.config.ts", "scripts/**/*.ts", "tests/**/*.ts"]
 }

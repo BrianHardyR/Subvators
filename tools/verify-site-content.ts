@@ -3,9 +3,9 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 const root = process.cwd();
-const htmlPath = path.join(root, 'index.html');
-const cssPath = path.join(root, 'styles.css');
-const jsPath = path.join(root, 'script.js');
+const htmlPath = path.join(root, 'app', 'index.html');
+const cssPath = path.join(root, 'app', 'site', 'site.css');
+const jsPath = path.join(root, 'app', 'site', 'site.ts');
 const vercelPath = path.join(root, 'vercel.json');
 const vercelIgnorePath = path.join(root, '.vercelignore');
 const contentPath = path.join(root, 'docs', 'WEBSITE_CONTENT.md');
@@ -18,45 +18,45 @@ const normalizedText = html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
 const searchableHtml = normalizedHtml + ' ' + normalizedText;
 const searchableSite = searchableHtml + ' ' + css + ' ' + js;
 
-const failures = [];
-const pass = [];
+const failures: string[] = [];
+const pass: string[] = [];
 
-function requireIncludes(label, needle) {
+function requireIncludes(label: string, needle: string) {
   if (searchableHtml.includes(needle)) pass.push(label);
   else failures.push(label + ': missing "' + needle + '"');
 }
 
-function requireNotIncludes(label, needle) {
+function requireNotIncludes(label: string, needle: string) {
   if (!searchableHtml.includes(needle)) pass.push(label);
   else failures.push(label + ': forbidden "' + needle + '"');
 }
 
-function requireFile(label, filePath) {
+function requireFile(label: string, filePath: string) {
   if (existsSync(path.join(root, filePath))) pass.push(label);
   else failures.push(label + ': missing ' + filePath);
 }
 
-function requireSiteIncludes(label, needle) {
+function requireSiteIncludes(label: string, needle: string) {
   if (searchableSite.includes(needle)) pass.push(label);
   else failures.push(label + ': missing site token "' + needle + '"');
 }
 
-function requireSiteNotIncludes(label, needle) {
+function requireSiteNotIncludes(label: string, needle: string) {
   if (!searchableSite.includes(needle)) pass.push(label);
   else failures.push(label + ': forbidden site token "' + needle + '"');
 }
 
-function requireContentIncludes(label, needle) {
+function requireContentIncludes(label: string, needle: string) {
   if (contentSource.includes(needle)) pass.push(label);
   else failures.push(label + ': missing content source token "' + needle + '"');
 }
 
-function requireContentNotIncludes(label, needle) {
+function requireContentNotIncludes(label: string, needle: string) {
   if (!contentSource.includes(needle)) pass.push(label);
   else failures.push(label + ': forbidden content source token "' + needle + '"');
 }
 
-function requireCssRuleIncludes(label, selector, needle) {
+function requireCssRuleIncludes(label: string, selector: string, needle: string) {
   const selectorIndex = css.indexOf(selector + ' {');
   const ruleEnd = selectorIndex === -1 ? -1 : css.indexOf('}', selectorIndex);
   const rule = selectorIndex === -1 || ruleEnd === -1 ? '' : css.slice(selectorIndex, ruleEnd + 1);
@@ -66,12 +66,12 @@ function requireCssRuleIncludes(label, selector, needle) {
 
 const heroMarkup = (html.match(/<section class="hero[\s\S]*?<\/section>/)?.[0] || '').replace(/\s+/g, ' ').replace(/<\/?em>/g, '');
 
-function requireHeroIncludes(label, needle) {
+function requireHeroIncludes(label: string, needle: string) {
   if (heroMarkup.includes(needle)) pass.push(label);
   else failures.push(label + ': missing hero token "' + needle + '"');
 }
 
-function requireHeroNotIncludes(label, needle) {
+function requireHeroNotIncludes(label: string, needle: string) {
   if (!heroMarkup.includes(needle)) pass.push(label);
   else failures.push(label + ': forbidden hero token "' + needle + '"');
 }
@@ -136,7 +136,7 @@ requireIncludes('founder role', 'Founder and Lead Visionary, Subvators Hub');
 requireIncludes('advisory headline', 'Turn community priorities into fundable partnerships.');
 requireNotIncludes('old advisory headline removed', 'Build the concept, prove the case, connect the coalition.');
 requireIncludes('contact headline', 'Make grassroots innovation visible, credible and fundable.');
-requireIncludes('static script', '<script src="script.js"></script>');
+requireIncludes('site script', '<script type="module" src="./site/site.ts"></script>');
 requireNotIncludes('old platform eyebrow', 'Kenya-based grassroots innovation platform');
 requireNotIncludes('old platform meta', 'partnership platform for health, wealth and Earth');
 requireNotIncludes('old viability headline', 'Building fundable, viable and scalable grassroots innovations');
@@ -161,10 +161,10 @@ requireNotIncludes('stories section aria hidden removed', 'aria-hidden="true" da
 requireSiteNotIncludes('old story grid CSS removed', '.story-grid');
 requireSiteNotIncludes('old story card CSS removed', '.story-card')
 const brandMarkup = html.match(/<a class="brand"[\s\S]*?<\/a>/)?.[0] || '';
-if (brandMarkup.includes('src="images/logo.PNG"')) pass.push('navigation uses full logo');
+if (brandMarkup.includes('src="/images/logo.PNG"')) pass.push('navigation uses full logo');
 else failures.push('navigation logo: expected images/logo.PNG full logo');
 const founderMarkup = html.match(/<section class="section founder[\s\S]*?<\/section>/)?.[0] || '';
-if (founderMarkup.includes('src="images/people/founder/')) pass.push('founder section uses founder image');
+if (founderMarkup.includes('src="/images/people/founder/')) pass.push('founder section uses founder image');
 else failures.push('founder section image: expected image from images/people/founder/');
 if (!founderMarkup.includes('src="images/logo.PNG"')) pass.push('founder section no logo placeholder');
 else failures.push('founder section image: still uses logo placeholder');
@@ -196,13 +196,14 @@ else failures.push('hero collage script: missing partner photo sequence');
 for (const caption of ['Royal Spotlight: Yaden&rsquo;s Story', 'Bokoboko Wellness Haven', 'Bokoboko Eco-Healing Resort', 'Nature&rsquo;s Wealth: Herbal Healing', 'Youth Voices Through Performance', "Earth enterprise, wellness - Kenya's 1st Lady", 'Carledorian Coffee: Brewing with a Purpose']) {
   requireIncludes('evidence story caption ' + caption, caption);
 }
-for (const src of [...js.matchAll(/(?:YADEN|SPILLS|CARLEDORIAN|INTARCH) \+ "([^"]+)"/g)]) {
+for (const src of [...js.matchAll(/`\$\{(?:YADEN|SPILLS|CARLEDORIAN|INTARCH)\}([^`]+)`/g)]) {
+  src[0] = src[0].slice(3);
   if (src[0].startsWith('INTARCH')) { requireFile('hero image exists ' + src[1], 'images/events/Intarch/' + src[1]); continue; }
   const prefix = src[0].startsWith('YADEN') ? 'Yaden East Africa/WhatsApp Image 2026-06-30 at ' : src[0].startsWith('SPILLS') ? 'Spills of Eden/WhatsApp Image 2026-06-30 at ' : 'Carledorian/WhatsApp Image 2026-06-29 at ';
   requireFile('hero image exists ' + src[1], 'images/events/' + prefix + src[1]);
 }
 
-const imgMatches = [...html.matchAll(/<img\s+[^>]*src="([^"]+)"/g)].map((match) => match[1]).filter((src) => !src.startsWith('http'));
+const imgMatches = [...html.matchAll(/<img\s+[^>]*src="([^"]+)"/g)].map((match) => match[1] ?? '').filter((src) => !src.startsWith('http'));
 for (const src of imgMatches) requireFile('image exists ' + src, src);
 
 if (!existsSync(vercelPath)) {

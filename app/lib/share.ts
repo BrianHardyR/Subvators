@@ -25,10 +25,10 @@ const CSS = `
 .svshare .qr svg { display: block; width: 100%; height: 100%; }
 .svshare .url { margin: 0; font: 600 16px/1.4 var(--sans); color: var(--burgundy); overflow-wrap: anywhere; user-select: all; }
 .svshare .note { margin: 0; font-size: 15px; line-height: 1.45; color: var(--muted); }
-.svshare .acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.svshare .acts { display: grid; gap: 8px; } /* one column: every action the same width */
 .svshare button { min-height: 48px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--forest); background: var(--white); color: var(--forest); font: 600 16px var(--sans); cursor: pointer; }
-.svshare button.main { background: var(--forest); color: var(--white); grid-column: 1 / -1; }
-.svshare button.close { border-color: transparent; background: none; grid-column: 1 / -1; }
+.svshare button.main { background: var(--forest); color: var(--white); }
+.svshare button.close { border-color: transparent; background: none; }
 .svshare button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }`;
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string | null, text?: string): HTMLElementTagNameMap[K] {

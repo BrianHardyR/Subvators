@@ -1,5 +1,5 @@
-// Builds the site into dist/, which Vercel serves: the public website is copied as it is, and the Vue pages
-// in app/ (Studio, the phone form) are built by Vite.
+// Builds the site into dist/, which Vercel serves: Vite builds the pages in app/ (the public website, Studio,
+// the phone form), and the website's photos, fonts and icon are copied as they are.
 // Runs as part of `npm run vercel-build`; lives in app/ because .vercelignore leaves scripts/ out of deploys.
 import { cp, rm, mkdir, readdir, readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
@@ -11,8 +11,8 @@ import { appRoot, pages } from "./pages.js";
 const site = resolve(appRoot, "..");
 // SV_OUT builds somewhere else than dist/ (for checking several changes side by side).
 const out = resolve(site, process.env.SV_OUT || "dist");
-// The public website (static, not part of the app).
-const WEBSITE = ["index.html", "script.js", "styles.css", "favicon.ico", "fonts", "images"];
+// Files served as they are, at the same addresses.
+const WEBSITE = ["favicon.ico", "fonts", "images"];
 
 await rm(out, { recursive: true, force: true });
 await mkdir(out);
@@ -22,7 +22,7 @@ for (const f of WEBSITE) {
 const names = Object.keys(pages);
 await build({ configFile: resolve(site, "vite.config.ts"), logLevel: "warn" });
 if ("s" in pages) await phoneWorker();
-console.log(`Built dist/: ${(await readdir(out)).length} entries; Vue pages: ${names.join(", ")}.`);
+console.log(`Built dist/: ${(await readdir(out)).length} entries; pages: ${names.join(", ")}.`);
 
 // The phone form's service worker (app/s/sw.ts at /s/sw.js): it keeps the page and every hashed file it loads,
 // in a cache named after those files, so each release replaces the last one's copy.

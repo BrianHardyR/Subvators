@@ -126,7 +126,7 @@ components:
 
 # Subvators Hub Design System
 
-This file is the single source of truth for the site's design. `styles.css`
+This file is the single source of truth for the site's design. `app/site/site.css`
 implements it through the tokens in its `:root` block and uses no colour, size
 or weight outside those tokens. `npm run verify` fails if that drifts.
 

@@ -4,19 +4,19 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const index = readFileSync(join(root, "index.html"), "utf8");
-const css = readFileSync(join(root, "styles.css"), "utf8");
-const js = readFileSync(join(root, "script.js"), "utf8");
+const index = readFileSync(join(root, "app", "index.html"), "utf8");
+const css = readFileSync(join(root, "app", "site", "site.css"), "utf8");
+const js = readFileSync(join(root, "app", "site", "site.ts"), "utf8");
 
-const failures = [];
-const expect = (condition, message) => { if (!condition) failures.push(message); };
-const count = (source, pattern) => (source.match(pattern) || []).length;
+const failures: string[] = [];
+const expect = (condition: boolean, message: string) => { if (!condition) failures.push(message); };
+const count = (source: string, pattern: RegExp) => (source.match(pattern) || []).length;
 
 // ---- structure ----
 // Fonts come from this site (fonts/fonts.css), never from Google, so no outside service sees visitors.
 const fontsCss = readFileSync(join(root, "fonts", "fonts.css"), "utf8");
 expect(index.includes('href="/fonts/fonts.css"') && fontsCss.includes("'Besley'") && fontsCss.includes("'Figtree'"), "index.html must load Besley and Figtree from /fonts/fonts.css.");
-expect(!/fonts\.(googleapis|gstatic)\.com/.test(index + css), "index.html and styles.css must not load fonts from Google.");
+expect(!/fonts\.(googleapis|gstatic)\.com/.test(index + css), "index.html and site.css must not load fonts from Google.");
 expect(count(index, /<section class="(?:hero|section)\b/g) === 9 && index.includes('<footer class="section'), "The page must keep its ten sections (nine in main plus the contact footer).");
 expect(count(index, /class="partner(?: is-open)?"/g) >= 5, "Partner ecosystem must list at least five partners.");
 expect(count(index, /class="tile"/g) === 11, "Evidence stories must show eleven photos.");
@@ -30,8 +30,8 @@ expect(!/rail|data-section-counter|data-hero-word/.test(index), "The side rail, 
 // ---- token discipline in styles.css ----
 const rootEnd = css.indexOf("}", css.indexOf(":root"));
 const rules = css.slice(rootEnd);
-expect(!/#[0-9a-fA-F]{3,8}\b/.test(rules), "styles.css must not use a hex colour outside :root.");
-expect(!/rgba?\(/.test(rules), "styles.css must not use an rgb() colour outside :root.");
+expect(!/#[0-9a-fA-F]{3,8}\b/.test(rules), "site.css must not use a hex colour outside :root.");
+expect(!/rgba?\(/.test(rules), "site.css must not use an rgb() colour outside :root.");
 expect(!/font-weight:\s*\d/.test(rules), "Font weights must come from the weight tokens.");
 expect(!/font-family:\s*(?!\s|var\()/.test(rules), "Font families must come from the family tokens.");
 expect(!/border-radius:\s*(?!\s|var\()/.test(rules), "Corner radii must come from the radius tokens.");
@@ -46,9 +46,9 @@ expect(css.includes("prefers-reduced-motion"), "CSS must handle reduced motion."
 expect(css.includes("position: sticky"), "Header and section heads must stick on large screens.");
 
 // ---- behaviour hooks ----
-expect(js.includes("heroPartnerImages") && js.includes("HERO_STEP_MS"), "script.js must drive the hero collage.");
-expect(js.includes("prefers-reduced-motion"), "script.js must respect reduced motion.");
-expect(js.includes("data-story-viewer"), "script.js must open evidence stories in place.");
+expect(js.includes("heroPartnerImages") && js.includes("HERO_STEP_MS"), "site.ts must drive the hero collage.");
+expect(js.includes("prefers-reduced-motion"), "site.ts must respect reduced motion.");
+expect(js.includes("data-story-viewer"), "site.ts must open evidence stories in place.");
 
 if (failures.length) {
   console.error("Design verification failed:\n- " + failures.join("\n- "));
