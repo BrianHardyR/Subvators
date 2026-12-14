@@ -1,4 +1,4 @@
-/* Insights: builds on studio.css (tokens, panels, buttons). Wide layout for laptops, one column on phones. */
+/* Insights: builds on base.css (tokens, panels, buttons). Wide layout for laptops, one column on phones. Loaded with the dashboard. */
 .ins { display: grid; gap: 18px; }
 .ins h1 { margin-bottom: 0; overflow-wrap: anywhere; }
 .ins .lead { margin: 0; }
@@ -37,15 +37,15 @@
 
 .filterbar { position: sticky; top: 0; z-index: 500; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; background: var(--paper); border-bottom: 1px solid var(--ink); }
 /* One line: count, break down, clear, download. Filter chips and the hint wrap below. */
-#count { white-space: nowrap; flex: none; }
-#count .of { color: var(--muted); font-size: 14px; }
+.filterbar .count { white-space: nowrap; flex: none; }
+.filterbar .count .of { color: var(--muted); font-size: 14px; }
 .iconbtn { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--ink); border-radius: 50%; background: var(--white); color: var(--ink); cursor: pointer; }
 .iconbtn .i { width: 20px; height: 20px; }
 .iconbtn:hover:not([disabled]) { background: var(--shade); }
 .iconbtn[disabled] { border-color: var(--line); color: var(--muted); opacity: .6; cursor: default; }
-#chips:empty { display: none; }
-#count strong { font: 500 1.35rem/1 var(--serif); font-variant-numeric: tabular-nums; }
-#chips { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; order: 5; margin-top: 2px; }
+.filterbar .chips:empty { display: none; }
+.filterbar .count strong { font: 500 1.35rem/1 var(--serif); font-variant-numeric: tabular-nums; }
+.filterbar .chips { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; order: 5; margin-top: 2px; }
 .filterbar .hint { order: 6; }
 /* Filter pills: one per question, answers stacked; a popover clears one answer at a time. */
 .fpill { position: relative; display: inline-flex; align-items: center; max-width: 100%; min-height: 36px; border: 1px solid var(--burgundy); border-radius: 99px; background: var(--white); font: 14px/1.2 var(--sans); }
