@@ -111,7 +111,8 @@ button.fpbody { cursor: pointer; }
 .cardside:empty { display: none; }
 .cardside > * { margin-top: 0; margin-bottom: 0; }
 .qlist { display: grid; gap: var(--card-gap); }
-.qsec { scroll-margin-top: 140px; }
+/* Cards and results a link scrolls to (search, "Jump to a question") stay clear of the sticky bars. */
+.qsec, .relcard, #model-result { scroll-margin-top: 140px; }
 .qsec > .cardhead { max-width: 80ch; }
 .qsec > .cardhead h3 { font: 500 1.3rem/1.35 var(--serif); }
 .qsec .others { margin-top: 0; }

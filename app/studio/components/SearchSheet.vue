@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The search sheet. Instant matching on this device for forms, people and settings; the server adds
-// matches by meaning and by question number (Q4) from /api/search. A question or answer opens its card in Insights. Only what the person's scopes cover is
+// matches by meaning and by question number (Q4) from /api/search: questions, written answers and the analysis
+// (findings, saved models, AI themes), each opening its place in Insights. Only what the person's scopes cover is
 // offered: forms with forms or results, written answers with results, members and setup for admins.
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import EmptyState from "./EmptyState.vue";
@@ -14,7 +15,7 @@ import { signOut as endSession, useCan } from "@/studio/session.js";
 import { alertDialog } from "@/lib/dialog.js";
 import type { FormsList } from "@shared/api/forms.js";
 import type { MembersReply } from "@shared/api/team-members.js";
-import type { SearchReply } from "@shared/api/search.js";
+import type { SearchKind, SearchReply } from "@shared/api/search.js";
 
 const emit = defineEmits<{ close: [] }>();
 const router = useRouter();
@@ -27,8 +28,8 @@ const formTo = (form: string, query: Record<string, string> = {}): RouteLocation
   can("forms") ? { name: "form", params: { form } } : { name: "insights-form", params: { form }, query };
 const members = useApi<MembersReply>(keys.team, "/api/team", { enabled: admin });
 
-type Scope = "all" | "forms" | "answers" | "team";
-type Kind = "forms" | "questions" | "answers" | "team" | "recent";
+type Scope = "all" | "forms" | "answers" | "analysis" | "team";
+type Kind = "forms" | "questions" | "answers" | "analysis" | "team" | "recent";
 /** One result: it opens a page (to), another page of the site (href), or does something (run). */
 type Item = {
   kind: Kind; icon: IconName; title: string; sub: string;
@@ -40,9 +41,14 @@ type Item = {
 const SCOPES = computed<{ id: Scope; label: string }[]>(() => [
   { id: "all", label: "All" },
   ...(seesForms.value ? [{ id: "forms" as const, label: "Forms" }] : []),
-  ...(can("results") ? [{ id: "answers" as const, label: "Answers" }] : []),
+  ...(can("results") ? [{ id: "answers" as const, label: "Answers" }, { id: "analysis" as const, label: "Analysis" }] : []),
   { id: "team", label: "Team and settings" },
 ]);
+/** How each kind of server result is shown: findings, saved models and AI themes are the analysis. */
+const RESULT: Record<SearchKind, { kind: Kind; icon: IconName }> = {
+  form: { kind: "forms", icon: "forms" }, question: { kind: "questions", icon: "forms" }, answer: { kind: "answers", icon: "quote" },
+  finding: { kind: "analysis", icon: "link" }, model: { kind: "analysis", icon: "flask" }, theme: { kind: "analysis", icon: "v-groups" },
+};
 const q = ref(startWith.value);
 startWith.value = "";
 const scope = ref<Scope>("all");
@@ -175,15 +181,17 @@ async function runSearch(): Promise<void> {
     const data = await getJson<SearchReply>(`/api/search?q=${encodeURIComponent(t)}&scope=${scope.value}`);
     if (mine !== seq) return;
     remote.value = data.results.map((r): Item => {
-      const isAnswer = r.kind === "answer";
+      const shown = RESULT[r.kind], test = r.test ? { test: "1" } : {};
       return {
-        kind: isAnswer ? "answers" : r.kind === "question" ? "questions" : "forms",
-        icon: isAnswer ? "quote" : "forms",
-        title: isAnswer ? `“${r.text}”` : r.text,
-        sub: `${r.sub}${r.more ? ` · +${r.more} more like this` : ""}${r.test ? " · test answer" : ""}`,
-        to: r.q && can("results")
-          ? { name: "insights-questions", params: { form: r.form }, query: r.test ? { test: "1" } : {}, hash: `#q-${r.q}` }
-          : isAnswer ? { name: "insights-form", params: { form: r.form }, query: r.test ? { test: "1" } : {} } : formTo(r.form),
+        kind: shown.kind, icon: shown.icon,
+        title: r.kind === "answer" ? `“${r.text}”` : r.text,
+        sub: `${r.sub}${r.more ? ` · +${r.more} more like this` : ""}${r.test ? (r.kind === "answer" ? " · test answer" : shown.kind === "analysis" ? " · from test answers" : "") : ""}`,
+        // A question, an answer or the analysis opens its place in Insights; a form opens its own page.
+        to: r.link && can("results")
+          ? r.link.page === "questions"
+            ? { name: "insights-questions", params: { form: r.form }, query: test, hash: r.link.hash ?? "" }
+            : { name: "insights-analysis", params: { form: r.form }, query: { ...test, ...(r.link.model ? { view: "models", model: r.link.model } : {}) }, hash: r.link.hash ?? "" }
+          : formTo(r.form),
       };
     });
     remoteState.value = "ok";

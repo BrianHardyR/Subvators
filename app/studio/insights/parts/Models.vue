@@ -10,7 +10,8 @@ const state = reactive<{ form: string; index: number; draft: Draft | null }>({ f
 <script setup lang="ts">
 // Models: what goes with an outcome? Logistic or linear regression fitted in the browser on the
 // respondents matching the filters. Models can be saved for the team; the AI can explain a result.
-import { computed, ref, shallowRef } from "vue";
+import { computed, nextTick, onMounted, ref, shallowRef } from "vue";
+import { useRoute } from "vue-router";
 import type { ModelsReply } from "@shared/api/insights.js";
 import type { AiExplainReply } from "@shared/api/ai.js";
 import { postJson } from "@/lib/api.js";
@@ -91,6 +92,15 @@ function runSaved(i: number): void {
   result.value = err ? null : result.value;
   resultError.value = err ?? "";
 }
+// A link from search names a saved model (?model=<name>): it is run and shown straight away.
+const route = useRoute();
+onMounted(async () => {
+  const i = typeof route.query.model === "string" ? models.value.findIndex((m) => m.name === route.query.model) : -1;
+  if (i < 0) return;
+  runSaved(i);
+  await nextTick();
+  document.getElementById("model-result")?.scrollIntoView({ block: "start" });
+});
 function edit(i: number): void { const m = models.value[i]; if (m) Object.assign(state, { index: i, draft: toDraft(m) }); }
 function fresh(): void { Object.assign(state, { index: -1, draft: null }); result.value = null; }
 

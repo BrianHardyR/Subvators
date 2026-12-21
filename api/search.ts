@@ -13,7 +13,7 @@ import { models } from "./_lib/models.js";
 // Bring the index up to date at most once a minute per running instance; searches in between use it as is.
 const SYNC_EVERY = 60_000;
 let lastSync = 0, syncing: Promise<SyncResult> | null = null;
-const SCOPES: SearchScope[] = ["all", "forms", "answers"];
+const SCOPES: SearchScope[] = ["all", "forms", "answers", "analysis"];
 const isScope = (s: string | null): s is SearchScope => SCOPES.some((x) => x === s);
 
 // Not behind api/router.ts, so it answers thrown HttpErrors (such as "Please sign in.") itself.
@@ -26,7 +26,7 @@ export const GET = answerErrors(async (request) => {
   let scope: SearchScope = isScope(asked) ? asked : "all";
   // Without results, what people answered is never searched: "all" means forms and questions only.
   if (!can(user, "results")) {
-    if (scope === "answers") return json({ results: [] } satisfies SearchReply);
+    if (scope === "answers" || scope === "analysis") return json({ results: [] } satisfies SearchReply);
     scope = "forms";
   }
   if (q.length < 2) return json({ results: [] } satisfies SearchReply);

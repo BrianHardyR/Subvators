@@ -372,6 +372,27 @@ export const MIGRATIONS: Migration[] = [
       )`,
     ],
   },
+  {
+    id: 19,
+    name: "search also holds the analysis: findings, saved models and AI themes",
+    sql: [
+      // search_index only holds copies of texts kept elsewhere, refilled by the next searches (api/_lib/search.ts),
+      // and SQLite can't widen a CHECK in place: so it is made again with the new kinds. No survey data is touched.
+      `DROP TABLE search_index`,
+      `CREATE TABLE search_index (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL CHECK (kind IN ('form', 'question', 'answer', 'finding', 'model', 'theme')),
+        form_id TEXT NOT NULL,
+        text TEXT NOT NULL,
+        body TEXT NOT NULL,
+        sub TEXT,
+        test INTEGER NOT NULL DEFAULT 0,
+        hash TEXT NOT NULL,
+        emb F32_BLOB(384) NOT NULL
+      )`,
+      `CREATE INDEX idx_search_kind ON search_index (kind, form_id)`,
+    ],
+  },
 ];
 
 export async function migrate(client: Client): Promise<number> {

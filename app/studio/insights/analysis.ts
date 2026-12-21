@@ -210,6 +210,11 @@ export function position(t: Pair): number {
 export const effectValue = (t: Pair): number => (t.test === "Spearman" ? (t.rho ?? 0) : t.effect);
 export type PairKind = "pos" | "neg" | "grp";
 export const kindOf = (t: Pair): PairKind => (t.test === "Spearman" ? ((t.rho ?? 0) > 0 ? "pos" : "neg") : "grp");
+/** What kind of link a pair is, in words: shown on its card and in search. */
+export function kindText(t: Pair): string {
+  const k = kindOf(t);
+  return k === "pos" ? "Positive correlation" : k === "neg" ? "Negative correlation" : t.test === "chi-square" ? "Association" : "Difference between groups";
+}
 
 /** Every pair of comparable questions, tested and corrected for multiple comparisons. */
 export function related(vars: Var[], recs: ResponseRow[]): { tests: Pair[]; found: Pair[]; cands: Var[] } {

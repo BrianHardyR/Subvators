@@ -1,4 +1,5 @@
-// Meaning-based search over forms, questions and written answers (team only).
+// Meaning-based search over forms, questions, written answers and the analysis (team only): "What's
+// related" findings, saved models and AI themes, built by api/_lib/search-analysis.ts.
 // 1. syncIndex keeps one row per searchable text in search_index, with its embedding (a 384-number
 //    vector from an open-source model; see api/_lib/models.ts). Only new or changed texts are embedded.
 // 2. searchIndex finds candidates two ways - nearest vectors (meaning) and plain word matches - then
@@ -10,7 +11,9 @@ import { createHash } from "node:crypto";
 import type { Client } from "@libsql/client";
 import { all } from "./db.js";
 import type { FormDefinition, Question, Text } from "../../shared/form.js";
-import type { SearchKind, SearchResult, SearchScope } from "../../shared/api/search.js";
+import type { SearchKind, SearchLink, SearchResult, SearchScope } from "../../shared/api/search.js";
+import { loadInsights } from "./insights-data.js";
+import { analysisDocs } from "./search-analysis.js";
 
 /** The two models search needs: text to vectors, and a score for how well each text answers a query. */
 export type Models = {
@@ -91,6 +94,15 @@ export async function collectDocs(c: Client): Promise<Doc[]> {
         sub: (num ? num + " · " : "") + clip(tr(q.text, main), 120) + (other ? " (Other)" : "") + " · " + clip(tr(def.title, main) || r.form_id, 80), test: Number(r.is_test) ? 1 : 0 });
     }
   }
+  // The analysis each form opens with in Insights: real answers, or test answers when it has only those.
+  const counts = await all<{ form_id: string; real: number; test: number }>(c, "SELECT form_id, SUM(is_test = 0) AS real, SUM(is_test = 1) AS test FROM responses WHERE consent = 1 GROUP BY form_id");
+  for (const n of counts) {
+    if (!latest.has(n.form_id)) continue;
+    try {
+      const D = await loadInsights(c, n.form_id, Number(n.real) ? 0 : 1, null);
+      if (typeof D !== "string") docs.push(...analysisDocs(D));
+    } catch (err) { console.error("search: the analysis of " + n.form_id + " could not be indexed", err); }
+  }
   return docs;
 }
 
@@ -126,7 +138,9 @@ export async function syncIndex(c: Client, embed: Models["embed"], tag: string, 
   return { indexed: batch.length, removed: stale.length, pending: todo.length - batch.length, total: docs.length };
 }
 
-const KINDS: Record<SearchScope, SearchKind[]> = { all: ["form", "question", "answer"], forms: ["form", "question"], answers: ["answer"] };
+const KINDS: Record<SearchScope, SearchKind[]> = {
+  all: ["form", "question", "answer", "finding", "model", "theme"], forms: ["form", "question"], answers: ["answer"], analysis: ["finding", "model", "theme"],
+};
 
 export async function searchIndex(c: Client, query: string, scope: SearchScope, { embed, rerank, limit = 15 }: Pick<Models, "embed" | "rerank"> & { limit?: number }): Promise<SearchResult[]> {
   const kinds = KINDS[scope] || KINDS.all;
@@ -162,7 +176,8 @@ export async function searchIndex(c: Client, query: string, scope: SearchScope, 
   const starts = (hay: string, t: string): boolean => new RegExp("(^|[^\\p{L}\\p{N}])" + esc(t), "iu").test(hay);
   const whole = (hay: string, t: string): boolean => new RegExp("(^|[^\\p{L}\\p{N}])" + esc(t) + "($|[^\\p{L}\\p{N}])", "iu").test(hay);
   const ids = terms.filter((t) => QNUM.test(t)), plain = terms.filter((t) => !QNUM.test(t));
-  const KIND_ORDER: Record<SearchKind, number> = { form: 0, question: 1, answer: 2 };
+  // With a question number, the question comes first, then the analysis of it, then its answers.
+  const KIND_ORDER: Record<SearchKind, number> = { form: 0, question: 1, theme: 2, finding: 2, model: 2, answer: 3 };
   // A question number typed is a lookup, not a ranking: only what has it is shown, the question before
   // its answers, and any other words typed (a form's name) put the best match first.
   for (const r of byKey.values()) r.byNum = ids.length > 0 && ids.every((t) => whole(r.sub, t));
@@ -173,7 +188,7 @@ export async function searchIndex(c: Client, query: string, scope: SearchScope, 
       .filter((r) => !(r.kind === "answer" && isEmptyAnswer(r.text)))
       .sort((a, b) => b.words - a.words || KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || b.sim - a.sim)
       .slice(0, limit)
-      .map((r) => ({ kind: r.kind, text: r.text, sub: r.sub, form: r.form_id, q: questionOf(r), test: Boolean(Number(r.test)), more: r.more, score: 0 }));
+      .map((r) => ({ kind: r.kind, text: r.text, sub: r.sub, form: r.form_id, link: linkOf(r), test: Boolean(Number(r.test)), more: r.more, score: 0 }));
   }
   // Words count by how rare they are (inverse document frequency, as in BM25): "the", "radio" or a form's
   // name, found in nearly every text, count for almost nothing, so they can't carry weak matches up.
@@ -213,14 +228,24 @@ export async function searchIndex(c: Client, query: string, scope: SearchScope, 
     .filter((r) => r.exact || r.sim >= CLOSE || (r.score >= RERANK_SURE && r.sim >= LOOSE))
     .sort((a, b) => b.rank - a.rank)
     .slice(0, limit)
-    .map((r) => ({ kind: r.kind, text: r.text, sub: r.sub, form: r.form_id, q: questionOf(r), test: Boolean(Number(r.test)), more: r.more, score: Math.round(r.score * 100) / 100 }));
+    .map((r) => ({ kind: r.kind, text: r.text, sub: r.sub, form: r.form_id, link: linkOf(r), test: Boolean(Number(r.test)), more: r.more, score: Math.round(r.score * 100) / 100 }));
 }
 
-/** The question a result belongs to, from its index id: q:<form>:<question> or a:<response>:<question>[_other]. */
-function questionOf(r: IndexRow): string | null {
-  if (r.kind === "form") return null;
-  const key = r.id.slice(r.id.lastIndexOf(":") + 1);
-  return key.endsWith("_other") ? key.slice(0, -6) : key;
+/**
+ * Where a result opens in Insights, from its index id: q:<form>:<question> and a:<response>:<question>[_other]
+ * open the question's card; t:<form>:<question>[_other]:<n> its themes; r:<form>:<a>:<b> the finding's card
+ * (parts encoded, see analysisId); m:<form>:<name> runs the saved model.
+ */
+function linkOf(r: IndexRow): SearchLink | null {
+  const parts = r.id.split(":");
+  const card = (key: string): string => (key.endsWith("_other") ? `#themes-${key}` : `#q-${key}`);
+  switch (r.kind) {
+    case "form": return null;
+    case "question": case "answer": { const key = parts.at(-1) ?? ""; return { page: "questions", hash: `#q-${key.replace(/_other$/, "")}` }; }
+    case "theme": return { page: "questions", hash: card(parts[2] ?? "") };
+    case "finding": return { page: "analysis", hash: `#rel-${decodeURIComponent(parts[2] ?? "")}-${decodeURIComponent(parts[3] ?? "")}` };
+    case "model": return { page: "analysis", hash: "#model-result", model: decodeURIComponent(parts.slice(2).join(":")) };
+  }
 }
 
 // A stand-in for the models in tests and local runs without them (SEARCH_FAKE=1): words and

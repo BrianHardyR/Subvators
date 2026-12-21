@@ -257,7 +257,7 @@ ease, listening frequency). Insights shows the rating's own range; Groups (0-6 /
 - **Each form** has its own screen with large action buttons and its enumerator codes.
 - **Search** opens as a sheet (the "/" key on a laptop). It matches forms, people and
   settings instantly on the device. It also asks `/api/search` for matches by meaning
-  in forms, questions and written answers:
+  in forms, questions, written answers and the analysis:
   - **Its own function**, `api/search.ts`, because the model runtime is large. It
     runs two open-source models inside the function, so no outside service sees the
     text: embeddings from paraphrase-multilingual-MiniLM-L12-v2 (384 numbers per text)
@@ -294,6 +294,19 @@ ease, listening frequency). Insights shows the rating's own range; Groups (0-6 /
     Non-answers ("N/A", "none", "don't know"...) are never indexed, since the
     reranker scored them as matches for almost anything. Identical answers fold into
     one result ("+N more like this"). Test answers are marked.
+  - **The analysis** (`api/_lib/search-analysis.ts`, the "Analysis" scope): "What's
+    related" findings (up to 40 per form, as the sentence their card shows, with
+    "Q5 × Q6 · Association" as their place), saved models (name, what they predict from
+    what, and the lines that stand out) and AI themes (name and description). The server
+    runs the dashboard's own code (`app/studio/insights`) on the view a form opens with:
+    real answers (test answers when it has only those, marked), the newest version with
+    answers, no filters. So a finding seen with filters on can differ. The data comes from
+    the same loader as the dashboard (`api/_lib/insights-data.ts`). Nothing about
+    enumerators is indexed (findings and model lines that involve the enumerator are left
+    out), nor theme examples. A finding opens Analysis at its card, a model runs on the
+    Models tab (`?view=models&model=<name>`), a theme opens its question's card. Q
+    numbers find these too: "Q5" lists Q5, then its themes, findings and models, then
+    its answers. Only people with the results scope get them.
   - **While it works:** the line under the field shows a spinner with "Searching by
     meaning" ("Starting search" after 4 seconds, while the models load on a cold
     start) and grey placeholder rows hold the results' place; then the count. Nothing
@@ -780,7 +793,9 @@ SQLite host.
   Previews are not checked.
 - **Updates never remove data.** Forms and answers live in the Turso database, not in the
   deployment, so a new deployment starts with the same data. Migrations only add tables
-  and columns (a test refuses any that drop or delete). `/api/health` shows the team a short
+  and columns (a test refuses any that drop or delete). The one exception is the search
+  index, which holds only copies and refills itself: migration 19 made it again to hold
+  the analysis. `/api/health` shows the team a short
   fingerprint of the database address (`databaseId`) and the date it was first set up
   (`since`), so two deployments can be compared. Admins see the counts of forms and
   answers on the Team tab ("Your data") and can download a full backup as JSON
