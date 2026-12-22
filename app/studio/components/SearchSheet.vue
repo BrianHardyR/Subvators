@@ -5,6 +5,7 @@
 // offered: forms with forms or results, written answers with results, members and setup for admins.
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import EmptyState from "./EmptyState.vue";
+import { scrollToId } from "@/lib/scroll-to.js";
 import { useRouter, type RouteLocationRaw } from "vue-router";
 import Icon, { type IconName } from "./Icon.vue";
 import { recentSearches, rememberSearch, startWith } from "./home/search.js";
@@ -173,7 +174,8 @@ async function runSearch(): Promise<void> {
   remoteState.value = null;
   extra.value = null;
   const t = text.value;
-  if (t.length < 3 || scope.value === "team" || !seesForms.value) return;
+  // From two characters, so a question number such as "Q7" is looked up too (the server's own minimum).
+  if (t.length < 2 || scope.value === "team" || !seesForms.value) return;
   remoteState.value = "loading";
   // The first search after a quiet spell loads the models (up to a minute); say so instead of looking stuck.
   const slow = setTimeout(() => { if (mine === seq && remoteState.value === "loading") remoteState.value = "slow"; }, 4000);
@@ -181,7 +183,7 @@ async function runSearch(): Promise<void> {
     const data = await getJson<SearchReply>(`/api/search?q=${encodeURIComponent(t)}&scope=${scope.value}`);
     if (mine !== seq) return;
     remote.value = data.results.map((r): Item => {
-      const shown = RESULT[r.kind], test = r.test ? { test: "1" } : {};
+      const shown = RESULT[r.kind], test = r.link?.test ? { test: "1" } : {};
       return {
         kind: shown.kind, icon: shown.icon,
         title: r.kind === "answer" ? `“${r.text}”` : r.text,
@@ -215,7 +217,9 @@ async function choose(it: Item): Promise<void> {
   rememberSearch(q.value);
   if (it.href) return; // a plain link: the browser follows it
   emit("close");
-  if (it.to) await router.push(it.to);
+  // Tapping a result for the place already open (the same card again) is no navigation: bring it into view here.
+  if (it.to && router.resolve(it.to).fullPath === router.currentRoute.value.fullPath && router.currentRoute.value.hash) scrollToId(decodeURIComponent(router.currentRoute.value.hash.slice(1)));
+  else if (it.to) await router.push(it.to);
   else await it.run?.();
 }
 function enter(): void {

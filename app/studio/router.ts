@@ -1,6 +1,7 @@
 // Studio's pages: one address per page, as laid out in docs/STUDIO_DESIGN.md.
 import { createRouter, createWebHistory, type RouteRecordRaw } from "vue-router";
 import type { Scope } from "@shared/scopes.js";
+import { scrollToId } from "@/lib/scroll-to.js";
 
 export type Tab = "home" | "forms" | "insights" | "team";
 declare module "vue-router" {
@@ -76,6 +77,12 @@ const routes: RouteRecordRaw[] = [
 export const router = createRouter({
   history: createWebHistory("/studio/"),
   routes,
-  // A link to a place on a page (#q-4) is scrolled to by that page once its content is drawn.
-  scrollBehavior: (to, _from, saved) => saved ?? (to.hash ? false : { top: 0 }),
+  // Back and forward return to where the person was. A link to a place on a page (#q-q4, a search result)
+  // scrolls there once it is drawn; anything else starts at the top.
+  scrollBehavior: (to, _from, saved) => {
+    if (saved) return saved;
+    if (!to.hash) return { top: 0 };
+    scrollToId(decodeURIComponent(to.hash.slice(1)));
+    return false;
+  },
 });

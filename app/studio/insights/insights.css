@@ -251,7 +251,8 @@ svg.pie { flex: 0 0 auto; }
 .gmark { position: absolute; top: -4px; width: 4px; height: 22px; margin-left: -2px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 2px var(--white); }
 .gauge.signed .gtrack2::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--muted); }
 .glabels { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
-.relcard.flash { box-shadow: 0 0 0 3px var(--gold); transition: box-shadow .2s; }
+/* The card a link or a tap brought into view (app/lib/scroll-to.ts). */
+.relcard.flash, .qsec.flash, #model-result.flash { box-shadow: 0 0 0 3px var(--gold); transition: box-shadow .2s; }
 /* Every pair at a glance */
 .relmap { display: grid; gap: 8px; margin-bottom: 16px; }
 .relmap h3 { margin: 0; font-size: 15px; }

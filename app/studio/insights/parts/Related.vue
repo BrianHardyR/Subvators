@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // "What's related": every pair of questions tested on the respondents matching the filters, corrected
 // for multiple comparisons; only clear links are shown, as a matrix and as one card each.
-import { nextTick, onMounted, onUnmounted, shallowRef, watch } from "vue";
+import { nextTick, onUnmounted, shallowRef, watch } from "vue";
+import { scrollToId } from "@/lib/scroll-to.js";
 import { useRouter, useRoute } from "vue-router";
 import * as S from "../stats.js";
 import { bareP, finding, kindOf, kindText, position, effectValue, related, type Pair, type Var } from "../analysis.js";
@@ -39,20 +40,7 @@ function cellTitle(row: Var, col: Var, t: Pair | undefined): string {
   const k = kindOf(t);
   return `${shortQ(row)} × ${shortQ(col)}: ${k === "pos" ? "positive correlation" : k === "neg" ? "negative correlation" : "association"}, effect size ${S.effectLabel(t)}, q ${bareP(t.q ?? 1)}`;
 }
-function goCard(t: Pair): void {
-  const c = document.getElementById(cardId(t));
-  if (!c) return;
-  c.scrollIntoView({ block: "start", behavior: "smooth" });
-  c.classList.add("flash");
-  setTimeout(() => c.classList.remove("flash"), 1200);
-}
-// A link from search names a finding's card (#rel-<a>-<b>): it is scrolled to and flashed.
-onMounted(async () => {
-  if (!route.hash.startsWith("#rel-")) return;
-  await nextTick();
-  const id = decodeURIComponent(route.hash.slice(1)), t = res.value?.found.find((x) => cardId(x) === id);
-  if (t) goCard(t);
-});
+const goCard = (t: Pair): void => scrollToId(cardId(t), { smooth: true });
 function crosstabFor(t: Pair): { cat: Var; other: Var } | null {
   const cat = [t.a, t.b].find((v) => v.kind === "category" && (v.order ?? []).length <= 12);
   const other = cat === t.a ? t.b : t.a;

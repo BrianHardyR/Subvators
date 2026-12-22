@@ -273,8 +273,17 @@ ease, listening frequency). Insights shows the rating's own range; Groups (0-6 /
     "Q7", "Q 7", "question 7", "qn 7" and "question no. 7" are all read as Q7, and a
     number matches only as a whole word (Q1 is not Q12). A number typed is a lookup,
     not a ranking: only what has it is shown, the question before its answers, and
-    other words typed (a form's name) put the best match first. A question or answer
-    opens its card in Insights (`/studio/insights/<form>/questions#q-<id>`).
+    other words typed (a form's name) put the best match first. The sheet asks the
+    server from two characters, so "Q7" is looked up.
+  - **Opening a result:** a question or answer opens its card in Insights
+    (`/studio/insights/<form>/questions#q-<id>`). A question opens the answers its form
+    has (real, else test), so its card is there; with no answers yet it opens the form.
+    Answers and the analysis open the answers they come from. One helper
+    (`app/lib/scroll-to.ts`, called by the router for any link with `#`) waits for the
+    card to be drawn, scrolls it under the sticky bars, checks again once charts above
+    have settled, and flashes it. It works whether the page is new, already open, or the
+    same result is tapped again; Back returns to where the person was. Checked on phone
+    (390 px) and desktop (1280 px), from Home, Questions and Analysis.
   - **Finding:** three orderings, combined by Reciprocal Rank Fusion (Cormack, Clarke
     and Buettcher, SIGIR 2009; each list adds 1 / (60 + place)):
     1. meaning: the 50 nearest texts, listed if at least loosely close (cosine >= 0.2);

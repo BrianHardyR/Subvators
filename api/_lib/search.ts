@@ -184,11 +184,10 @@ export async function searchIndex(c: Client, query: string, scope: SearchScope, 
   const numbered = [...byKey.values()].filter((r) => r.byNum);
   if (numbered.length) {
     for (const r of numbered) r.words = plain.filter((t) => starts(r.body, t) || starts(r.sub, t)).length;
-    return numbered
+    return results(c, numbered
       .filter((r) => !(r.kind === "answer" && isEmptyAnswer(r.text)))
       .sort((a, b) => b.words - a.words || KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || b.sim - a.sim)
-      .slice(0, limit)
-      .map((r) => ({ kind: r.kind, text: r.text, sub: r.sub, form: r.form_id, link: linkOf(r), test: Boolean(Number(r.test)), more: r.more, score: 0 }));
+      .slice(0, limit), false);
   }
   // Words count by how rare they are (inverse document frequency, as in BM25): "the", "radio" or a form's
   // name, found in nearly every text, count for almost nothing, so they can't carry weak matches up.
@@ -223,12 +222,32 @@ export async function searchIndex(c: Client, query: string, scope: SearchScope, 
   const byReranker = toRead.filter((r) => r.score >= RERANK_SURE).sort((a, b) => b.score - a.score);
   const fused = fuse([byMeaning, byWords, byReranker]);
   toRead.forEach((r) => { r.rank = fused.get(r) ?? 0; });
-  return toRead
+  return results(c, toRead
     .filter((r) => !(r.kind === "answer" && isEmptyAnswer(r.text)))
     .filter((r) => r.exact || r.sim >= CLOSE || (r.score >= RERANK_SURE && r.sim >= LOOSE))
     .sort((a, b) => b.rank - a.rank)
-    .slice(0, limit)
-    .map((r) => ({ kind: r.kind, text: r.text, sub: r.sub, form: r.form_id, link: linkOf(r), test: Boolean(Number(r.test)), more: r.more, score: Math.round(r.score * 100) / 100 }));
+    .slice(0, limit), true);
+}
+
+/**
+ * The results as sent, each with where it opens. A question has no answers of its own, so it opens the
+ * answers its form has: real ones, else test ones; with none yet there is no card to show, so it opens the
+ * form instead (link null). Answers and the analysis open the answers they come from.
+ */
+async function results(c: Client, rows: Candidate[], scored: boolean): Promise<SearchResult[]> {
+  const forms = [...new Set(rows.filter((r) => r.kind === "question").map((r) => r.form_id))];
+  const views = new Map<string, boolean | null>();
+  if (forms.length) {
+    for (const f of await all<{ form_id: string; real: number; test: number }>(c,
+      `SELECT form_id, SUM(is_test = 0) AS real, SUM(is_test = 1) AS test FROM responses WHERE consent = 1 AND form_id IN (${forms.map(() => "?").join(",")}) GROUP BY form_id`, forms)) {
+      views.set(f.form_id, Number(f.real) ? false : Number(f.test) ? true : null);
+    }
+  }
+  return rows.map((r) => {
+    const own = Boolean(Number(r.test)), to = linkOf(r);
+    const test = r.kind === "question" ? views.get(r.form_id) ?? null : own;
+    return { kind: r.kind, text: r.text, sub: r.sub, form: r.form_id, link: to && test !== null ? { ...to, test } : null, test: own, more: r.more, score: scored ? Math.round(r.score * 100) / 100 : 0 };
+  });
 }
 
 /**
@@ -236,7 +255,7 @@ export async function searchIndex(c: Client, query: string, scope: SearchScope, 
  * open the question's card; t:<form>:<question>[_other]:<n> its themes; r:<form>:<a>:<b> the finding's card
  * (parts encoded, see analysisId); m:<form>:<name> runs the saved model.
  */
-function linkOf(r: IndexRow): SearchLink | null {
+function linkOf(r: IndexRow): Omit<SearchLink, "test"> | null {
   const parts = r.id.split(":");
   const card = (key: string): string => (key.endsWith("_other") ? `#themes-${key}` : `#q-${key}`);
   switch (r.kind) {

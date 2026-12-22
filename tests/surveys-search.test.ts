@@ -67,7 +67,7 @@ test("a question number (Q4, as Insights shows it) finds that question and its a
   const qOf = (r: SearchResult | undefined): string | undefined => r?.link?.hash?.replace(/^#q-/, "");
   const hits = await results(q12.toLowerCase());
   assert.equal(hits[0]?.kind, "question", JSON.stringify(hits));
-  assert.deepEqual(hits[0]?.link, { page: "questions", hash: "#q-q12" });
+  assert.deepEqual(hits[0]?.link, { page: "questions", hash: "#q-q12", test: false }); // this form has real answers
   assert.match(hits[0]?.sub ?? "", new RegExp("^" + q12 + " · Question in "));
   // Its written answers come next and link to it; nothing numbered Q1x is taken for Q1.
   assert.ok(hits.some((r) => r.kind === "answer" && qOf(r) === "q12" && r.text.startsWith("We need clean water")));
@@ -90,6 +90,12 @@ test("the analysis is searchable: findings, saved models and AI themes, linking 
   // A second form with made-up test answers: they carry patterns for "What's related" to find.
   const form = { ...sample, id: "ref-fmkk-analysis" };
   assert.ok((await post("forms", { definition: form }, cookie)).ok);
+  // With no answers yet a question has no card in Insights: it opens the form instead.
+  const c0 = await db();
+  while ((await syncIndex(c0, fakeModels.embed, fakeModels.tag)).pending) { /* index the new form */ }
+  const ofForm = async (q: string) => (await searchIndex(c0, q, "forms", fakeModels)).find((r) => r.form === form.id && r.kind === "question");
+  const q12num = "Q" + (form.questions.findIndex((q) => q.id === "q12") + 1);
+  assert.equal((await ofForm(q12num))?.link, null);
   assert.ok((await post("forms/sample-answers", { id: form.id, count: 300 }, cookie)).ok);
   const q1 = form.questions.find((q) => q.id === "q1");
   const yes = q1?.options?.[0]?.id ?? "";
@@ -114,12 +120,14 @@ test("the analysis is searchable: findings, saved models and AI themes, linking 
     assert.ok(!JSON.stringify(docs).includes("Enumerator") && !JSON.stringify(docs).includes("Private words"));
     assert.match(findings[0]?.sub ?? "", /^Q\d+.* × .* · (Association|Difference between groups|Positive correlation|Negative correlation) · /);
 
+    // With only test answers, a question opens the test answers, where its card is.
+    assert.deepEqual((await ofForm(q12num))?.link, { page: "questions", hash: "#q-q12", test: true });
     const themes = await local("boreholes latrines", "analysis");
     assert.equal(themes[0]?.kind, "theme", JSON.stringify(themes));
-    assert.deepEqual(themes[0]?.link, { page: "questions", hash: "#q-q12" });
+    assert.deepEqual(themes[0]?.link, { page: "questions", hash: "#q-q12", test: true });
     assert.equal(themes[0]?.test, true);
     const model = (await local("Who listens weekly", "analysis")).find((r) => r.kind === "model");
-    assert.deepEqual(model?.link, { page: "analysis", hash: "#model-result", model: "Who listens weekly" });
+    assert.deepEqual(model?.link, { page: "analysis", hash: "#model-result", model: "Who listens weekly", test: true });
     assert.match(model?.sub ?? "", /^Model · Q\d+ from Q\d+, Q\d+ · /);
     const f = (await local(findings[0]?.text ?? "", "analysis"))[0];
     assert.equal(f?.kind, "finding");
